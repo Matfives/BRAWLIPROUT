@@ -1,0 +1,24 @@
+# Environnement local et secrets
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Éditeur et fichiers temporaires
+.idea/
+.vscode/
+*.log
+.DS_Store
+Thumbs.db

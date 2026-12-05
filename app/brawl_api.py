@@ -1,0 +1,87 @@
+"""Client limité aux deux routes officielles nécessaires à cette version."""
+
+from urllib.parse import quote
+
+import httpx
+
+from app.config import Settings
+
+API_BASE_URL = "https://api.brawlstars.com/v1/"
+
+
+class BrawlAPIError(Exception):
+    """Message public maîtrisé, sans corps d'erreur ni en-têtes de l'API."""
+
+
+class BrawlClient:
+    def __init__(self, client: httpx.AsyncClient, settings: Settings):
+        self.client = client
+        self.settings = settings
+        self.player_path = "players/" + quote(settings.player_tag, safe="")
+
+    async def _get(self, path: str) -> dict:
+        try:
+            response = await self.client.get(
+                API_BASE_URL + path,
+                headers={"Authorization": f"Bearer {self.settings.token}"},
+                timeout=httpx.Timeout(10.0, connect=5.0),
+                follow_redirects=False,
+            )
+        except httpx.TimeoutException:
+            raise BrawlAPIError(
+                "L’API Brawl Stars met trop de temps à répondre. Réessaie dans un instant."
+            ) from None
+        except httpx.RequestError:
+            raise BrawlAPIError(
+                "L’API Brawl Stars est injoignable. Vérifie ta connexion puis réessaie."
+            ) from None
+
+        if response.status_code in (401, 403):
+            raise BrawlAPIError(
+                "Accès refusé par l’API Brawl Stars : vérifie ton jeton "
+                "BRAWL_API_TOKEN et l’adresse IP publique autorisée sur "
+                "developer.brawlstars.com. L’IP à autoriser est celle de ta "
+                "connexion Internet, pas 127.0.0.1."
+            )
+        if response.status_code == 404:
+            raise BrawlAPIError(
+                "Joueur introuvable. Vérifie BRAWL_PLAYER_TAG dans .env : "
+                "il faut ton tag de joueur, pas ton pseudo ni un tag de club."
+            )
+        if response.status_code == 429:
+            raise BrawlAPIError(
+                "Trop de requêtes vers l’API Brawl Stars. Attends un peu avant d’actualiser."
+            )
+        if response.status_code >= 500:
+            raise BrawlAPIError(
+                "L’API Brawl Stars est temporairement indisponible ou en maintenance. "
+                "Réessaie plus tard."
+            )
+        if response.status_code != 200:
+            raise BrawlAPIError(
+                "L’API Brawl Stars n’a pas pu traiter la demande. "
+                "Vérifie ton tag et réessaie plus tard."
+            )
+        try:
+            data = response.json()
+        except ValueError:
+            raise BrawlAPIError(
+                "L’API Brawl Stars a renvoyé une réponse illisible. Réessaie plus tard."
+            ) from None
+        if not isinstance(data, dict):
+            raise BrawlAPIError(
+                "L’API Brawl Stars a renvoyé une réponse inattendue. Réessaie plus tard."
+            )
+        return data
+
+    async def profile(self) -> dict:
+        data = await self._get(self.player_path)
+        if not isinstance(data.get("tag"), str):
+            raise BrawlAPIError("Le profil renvoyé par l’API est incomplet. Réessaie plus tard.")
+        return data
+
+    async def battlelog(self) -> list:
+        data = await self._get(self.player_path + "/battlelog")
+        if not isinstance(data.get("items"), list):
+            raise BrawlAPIError("Le journal renvoyé par l’API est incomplet. Réessaie plus tard.")
+        return data["items"]

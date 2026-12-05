@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>BRAWLIPROUT — Mon tracker Brawl Stars</title>
+  <link rel="icon" href="{{ url_for('static', path='favicon.svg').path }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css').path }}">
+</head>
+<body>
+  {% macro icon(name, size=20) -%}
+  <svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {% if name == 'trophy' %}
+    <path d="M8 3h8v6a4 4 0 0 1-8 0V3Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 13v5m-4 3h8m-7-3h6v3"/>
+    {% elif name == 'refresh' %}
+    <path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 6a8 8 0 0 1 13.2 2L20 12M4 12l.7 4A8 8 0 0 0 17.9 18"/>
+    {% elif name == 'clock' %}
+    <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+    {% elif name == 'star' %}
+    <path d="m12 2.5 2.9 6 6.6.9-4.8 4.7 1.2 6.6L12 17.6l-5.9 3.1 1.2-6.6-4.8-4.7 6.6-.9Z"/>
+    {% elif name == 'alert' %}
+    <path d="m12 3 10 18H2L12 3Zm0 6v5m0 3h.01"/>
+    {% else %}
+    <path d="M5 5h14v14H5zM8 9h8m-8 4h5"/>
+    {% endif %}
+  </svg>
+  {%- endmacro %}
+
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
+  <header class="site-header shell">
+    <a class="brand" href="/" aria-label="BRAWLIPROUT, accueil">
+      <span class="brand-mark" aria-hidden="true">B<span>!</span></span>
+      <span>BRAWLI<span class="brand-accent">PROUT</span><small>MON TRACKER BRAWL STARS</small></span>
+    </a>
+    <span class="local-badge"><span class="status-dot"></span> Espace personnel · local</span>
+  </header>
+
+  <main id="contenu" class="shell">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow"><span></span> TON TABLEAU DE BORD</p>
+        <h1 id="page-title">Chaque partie <span>compte.</span></h1>
+        <p class="intro-text">Ton profil et tes dernières parties, au même endroit.</p>
+      </div>
+      <form method="get" action="/" class="refresh-form">
+        <button class="refresh-button" type="submit">{{ icon('refresh', 18) }} Actualiser</button>
+        <span class="refresh-hint">Après une partie, fais le point.</span>
+      </form>
+    </section>
+
+    {% if config_error %}
+    <div class="notice" role="alert">
+      {{ icon('alert', 22) }}
+      <div><strong>Connecte ton compte pour commencer</strong><p>{{ config_error }}</p><p>Consulte le README pour configurer ton accès, puis clique sur « Actualiser ».</p></div>
+    </div>
+    {% endif %}
+
+    <section class="profile-card" aria-labelledby="profile-title">
+      <div class="profile-identity">
+        <div class="avatar">{{ icon('star', 39) }}<span class="avatar-dot"></span></div>
+        <div>
+          <p class="eyebrow" id="profile-title">MON PROFIL</p>
+          <h2>{{ profile.name if profile else 'Profil en attente' }}</h2>
+          <p class="player-tag">{{ profile.tag if profile else (player_tag or 'Ton tag apparaîtra ici') }}</p>
+        </div>
+      </div>
+      <div class="trophy-stat">
+        <span class="trophy-icon">{{ icon('trophy', 29) }}</span>
+        <div><p>TROPHÉES ACTUELS</p><strong>{{ profile.trophies if profile else '—' }}</strong></div>
+      </div>
+    </section>
+    {% if profile_error %}
+    <div class="notice section-notice" role="alert">{{ icon('alert') }}<div><strong>Profil indisponible</strong><p>{{ profile_error }}</p></div></div>
+    {% endif %}
+
+    <section class="history" aria-labelledby="history-title">
+      <div class="section-heading">
+        <div class="heading-with-count"><h2 id="history-title">Tes dernières parties</h2><span class="count">{{ battles | length }} / 5</span></div>
+        <span class="sort-label">{{ icon('clock', 15) }} De la plus récente à la plus ancienne</span>
+      </div>
+
+      {% if battles_error %}
+      <div class="notice" role="alert">{{ icon('alert') }}<div><strong>Historique indisponible</strong><p>{{ battles_error }}</p></div></div>
+      {% elif battles %}
+      <div class="battle-table">
+        <div class="battle-columns" aria-hidden="true"><span>DATE &amp; HEURE</span><span>MODE / CARTE</span><span>BRAWLER</span><span>RÉSULTAT</span><span>TROPHÉES</span></div>
+        <ol class="battle-list">
+          {% for battle in battles %}
+          <li class="battle-row">
+            <div class="battle-date">
+              {% if battle.datetime %}
+              <time datetime="{{ battle.datetime }}">{{ battle.date }}<span>{{ battle.time }}</span></time>
+              {% else %}<span class="muted">{{ battle.date }}</span>{% endif %}
+            </div>
+            <div class="battle-event"><strong>{{ battle.mode }}</strong><span>{{ battle.map }}</span></div>
+            <div class="battle-brawler"><span class="mobile-label">Brawler</span><span>{{ battle.brawler }}</span></div>
+            <div class="battle-result"><span class="mobile-label">Résultat</span><span class="result result-{{ battle.result_kind }}">{{ battle.result }}</span></div>
+            <div class="battle-trophies"><span class="mobile-label">Trophées</span><span class="trophy-change {{ battle.trophy_kind }}">{{ battle.trophy_change }}</span></div>
+          </li>
+          {% endfor %}
+        </ol>
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <span class="empty-icon">{{ icon('history', 30) }}</span>
+        <h3>{{ 'Tes parties apparaîtront ici' if config_error else 'Aucune partie récente' }}</h3>
+        <p>{{ 'Configure ton accès à l’API pour retrouver tes cinq dernières parties.' if config_error else 'Le journal est vide. Joue une partie, puis clique sur « Actualiser ».' }}</p>
+      </div>
+      {% endif %}
+
+      <div class="history-meta">
+        <span>Heures affichées : Europe/Paris</span>
+        {% if fetched_at %}<span>Dernière récupération : {{ fetched_at }}</span>{% endif %}
+      </div>
+    </section>
+
+    <aside class="next-step">{{ icon('trophy', 19) }}<p><strong>Une partie à la fois.</strong> Le suivi du winrate, de ta progression et de tes objectifs de prestige arrive à l’étape suivante.</p></aside>
+  </main>
+
+  <footer class="site-footer shell"><span>BRAWLIPROUT <span class="footer-dot">·</span> Ton carnet de jeu personnel</span><span>Projet indépendant, non affilié à Supercell.</span></footer>
+</body>
+</html>

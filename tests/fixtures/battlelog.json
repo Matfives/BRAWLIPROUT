@@ -1,0 +1,65 @@
+{
+  "items": [
+    {
+      "battleTime": "20261205T143300.000Z",
+      "event": {"mode": "heist", "map": "Safe Zone"},
+      "battle": {
+        "mode": "heist", "result": "defeat", "trophyChange": -7,
+        "teams": [
+          [{"tag": "#OTHER1", "brawler": {"name": "BULL"}}],
+          [{"tag": "#OTHER2", "brawler": {"name": "JESSIE"}}, {"tag": "#2ABC123", "brawler": {"name": "BROCK"}}]
+        ]
+      }
+    },
+    {
+      "battleTime": "20261205T145200.000Z",
+      "event": {"mode": "brawlBall", "map": "Backyard Bowl"},
+      "battle": {
+        "mode": "brawlBall", "result": "victory", "trophyChange": 8,
+        "starPlayer": {"tag": "#OTHER1", "brawler": {"name": "MORTIS"}},
+        "teams": [
+          [{"tag": "#OTHER1", "brawler": {"name": "MORTIS"}}],
+          [{"tag": "#OTHER2", "brawler": {"name": "SHELLY"}}, {"tag": "#2ABC123", "brawler": {"name": "SPIKE"}}]
+        ]
+      }
+    },
+    {
+      "battleTime": "20261205T135500.000Z",
+      "event": {"mode": "knockout", "map": "Ancienne partie à exclure"},
+      "battle": {"result": "defeat", "players": [{"tag": "#2ABC123", "brawler": {"name": "OLD BRAWLER"}}]}
+    },
+    {
+      "battleTime": "20261205T144400.000Z",
+      "event": {"mode": "soloShowdown", "map": "Skull Creek"},
+      "battle": {
+        "mode": "soloShowdown", "rank": 3, "trophyChange": 4,
+        "players": [
+          {"tag": "#OTHER1", "brawler": {"name": "LEON"}},
+          {"tag": "#OTHER2", "brawler": {"name": "EDGAR"}},
+          {"tag": "2abc123", "brawler": {"name": "COLT"}}
+        ]
+      }
+    },
+    {
+      "battleTime": "20261205T141100.000Z",
+      "event": {"mode": "gemGrab", "map": "Crystal Arcade"},
+      "battle": {
+        "mode": "gemGrab", "result": "draw", "trophyChange": 0,
+        "teams": [[{"tag": "#OTHER1"}], [{"tag": "#2ABC123", "brawler": {"name": "BIBI"}}]]
+      }
+    },
+    {
+      "battleTime": "20261205T142000.000Z",
+      "event": {"mode": "duoShowdown", "map": "Double Trouble"},
+      "battle": {
+        "mode": "duoShowdown", "rank": 1, "trophyChange": 9,
+        "teams": [[{"tag": "#OTHER1"}], [{"tag": "#OTHER2"}, {"tag": "#2ABC123", "brawler": {"name": "PIPER"}}]]
+      }
+    },
+    {
+      "battleTime": "20261204T090000.000Z",
+      "event": {"map": "Encore plus ancienne"},
+      "battle": {}
+    }
+  ]
+}
