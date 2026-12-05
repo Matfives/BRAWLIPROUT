@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import config, main
+from app.collection import Collector
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TEST_TOKEN = "jeton-fictif-secret-pour-les-tests"
@@ -17,14 +18,12 @@ def archive_path(tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def isolated_config(monkeypatch, tmp_path, archive_path):
-    # La page utilise une configuration et une base temporaires pendant les tests.
+def isolated_config(monkeypatch, tmp_path):
+    # La page utilise une configuration temporaire pendant les tests.
     monkeypatch.setattr(config, "ENV_FILE", tmp_path / ".env")
-    monkeypatch.setattr(main, "ARCHIVE_DB", archive_path)
     monkeypatch.setenv("BRAWL_API_TOKEN", TEST_TOKEN)
     monkeypatch.setenv("BRAWL_PLAYER_TAG", "2abc123")
-    yield
-    main.app.dependency_overrides.clear()
+    monkeypatch.delenv("BRAWL_COLLECT_INTERVAL_SECONDS", raising=False)
 
 
 @pytest.fixture
@@ -38,7 +37,9 @@ def battlelog():
 
 
 @pytest.fixture
-def client_factory(profile, battlelog):
+def collector_factory(archive_path, profile, battlelog):
+    original_collector = main.app.state.collector
+
     def make_client(handler=None):
         requests = []
 
@@ -48,11 +49,20 @@ def client_factory(profile, battlelog):
                 return handler(request)
             return httpx.Response(200, json=battlelog if request.url.path.endswith("/battlelog") else profile)
 
-        async def mock_client():
-            async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-                yield client
+        def mock_client():
+            return httpx.AsyncClient(transport=httpx.MockTransport(respond))
 
-        main.app.dependency_overrides[main.get_http_client] = mock_client
+        main.app.state.collector = Collector(archive_path, mock_client)
+        return main.app.state.collector, requests
+
+    yield make_client
+    main.app.state.collector = original_collector
+
+
+@pytest.fixture
+def client_factory(collector_factory):
+    def make_client(handler=None):
+        _, requests = collector_factory(handler)
         return TestClient(main.app), requests
 
     return make_client

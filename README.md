@@ -5,7 +5,8 @@ Le site affiche ton pseudo, ton tag, tes trophées actuels et leur évolution de
 
 Chaque partie présente sa date et son heure, son mode, sa carte, ton brawler, le résultat
 ou le classement en Showdown, et la variation de trophées si l’API la fournit.
-Le bouton **Actualiser** récupère à nouveau le profil et l’historique auprès de l’API officielle.
+Le serveur récupère le profil et l’historique auprès de l’API officielle, au démarrage puis à intervalle régulier.
+Le bouton **Actualiser** permet de demander une collecte à tout moment.
 Les heures sont converties en **Europe/Paris**, avec le changement d’heure été/hiver.
 
 ## Installation sous Windows (PowerShell)
@@ -36,6 +37,7 @@ Renseigne ton jeton et remplace le tag fictif dans `.env`.
 ```dotenv
 BRAWL_API_TOKEN=
 BRAWL_PLAYER_TAG="#2ABC123"
+BRAWL_COLLECT_INTERVAL_SECONDS=600
 ```
 
 - Crée un compte puis un jeton sur le [portail officiel Brawl Stars](https://developer.brawlstars.com/).
@@ -57,16 +59,27 @@ Ouvre **http://127.0.0.1:8000** dans ton navigateur. Pour arrêter le serveur, p
 dans le terminal. Pour un prochain lancement, seule la commande `uvicorn` ci-dessus est nécessaire.
 Si le port est déjà utilisé, arrête l’autre serveur avant de relancer cette commande.
 
+## Collecte automatique
+
+La première collecte démarre en arrière-plan avec le serveur. Les suivantes continuent même
+si le navigateur est fermé. Le serveur attend **10 minutes** par défaut après chaque collecte.
+Dans `.env`, `BRAWL_COLLECT_INTERVAL_SECONDS` règle cette attente en secondes. Utilise un nombre
+strictement positif, puis redémarre le serveur pour appliquer la modification. Une valeur absente
+ou invalide utilise l’intervalle par défaut. Les variables déjà définies dans l’environnement
+PowerShell ont priorité sur `.env`.
+
+L’accueil affiche les dernières données disponibles. **Actualiser** lance une collecte ou rejoint
+celle déjà en cours pour le même joueur. Chaque collecte fait au plus un appel au profil et un
+appel au journal. Le serveur relit le jeton et le tag avant chaque collecte. Après une partie,
+attends qu’elle soit visible dans l’API, puis actualise pour l’afficher.
+
+Le terminal indique en UTC l’heure, l’origine et le résultat de chaque collecte, par exemple
+`2026-12-05T12:15:30+00:00 collecte automatique | profil=OK | journal=OK (7 reçues)`.
+Si une route échoue, l’autre peut encore être enregistrée dans SQLite. Le serveur réessaie au
+cycle suivant. Avec `--reload`, le processus qui sert le site arrête sa tâche avant que le
+nouveau processus démarre sa propre collecte. **Ctrl+C** arrête le serveur et les collectes.
+
 ## Utilisation et erreurs
-
-Les données sont récupérées à l’ouverture de la page et à chaque clic sur **Actualiser**.
-Après une partie, attends qu’elle apparaisse dans l’API ; si elle n’est pas encore visible,
-réessaie un peu plus tard. Il n’y a ni actualisation automatique ni données de démonstration
-dans l’application normale.
-
-Le serveur relit `.env` à chaque visite : après une correction, clique sur **Actualiser**.
-D’éventuelles variables `BRAWL_API_TOKEN` et `BRAWL_PLAYER_TAG` déjà définies dans l’environnement
-PowerShell ont priorité sur le fichier.
 
 | Situation | Comportement |
 | --- | --- |
@@ -88,7 +101,7 @@ ceux fournis par l’API. Un mode inconnu reste affichable.
 
 ## Archive locale des parties
 
-À chaque ouverture ou clic sur **Actualiser**, une réponse valide du journal est enregistrée
+À chaque collecte automatique ou manuelle, une réponse valide du journal est enregistrée
 dans `battles.sqlite3` à la racine du dépôt. Le serveur réutilise la même réponse pour afficher
 les cinq dernières parties. SQLite est fourni avec Python via le module `sqlite3`.
 
@@ -108,7 +121,7 @@ jusqu’à cinq parties issues de l’archive avec une indication de leur proven
 Le premier profil valide crée un relevé du compte et de chaque brawler présent. Les dates
 sont enregistrées en UTC dans `battles.sqlite3`. Les tables de suivi s’ajoutent au fichier
 existant et les parties déjà archivées sont conservées. Le site réutilise le profil reçu
-à l’ouverture ou avec **Actualiser**. Une panne du journal laisse le suivi du profil
+pendant la collecte. Une panne du journal laisse le suivi du profil
 fonctionner et une panne du profil laisse l’archivage des parties fonctionner.
 
 Le relevé du compte est identifié par le tag normalisé. Pour chaque brawler, le site garde
@@ -142,7 +155,7 @@ Les ressources HTML/CSS sont locales, sans dépendance à un CDN.
 
 `.env`, `.venv/`, `battles.sqlite3` et les fichiers auxiliaires SQLite sont exclus par `.gitignore`.
 Garde ton jeton et ta base sur ton PC. L’archive se remplit à partir du journal de parties récent
-fourni par l’API à chaque visite ou actualisation.
+fourni par l’API à chaque collecte.
 
 ## Tests sans clé réelle
 
@@ -163,6 +176,8 @@ d’un nouvel appel avec la même réponse, puis à 8 après l’ajout d’une p
 écritures simultanées dans la même base.
 Le suivi des trophées est testé avec deux brawlers, des actualisations identiques et simultanées,
 des hausses et baisses, des changements de prestige et une archive de parties créée par la V1.
+Les tests de collecte couvrent le démarrage sans visite, un clic pendant la collecte, la reprise
+après une erreur et l’arrêt du serveur avec une requête ou une écriture en cours.
 
 Le démarrage local peut aussi être vérifié, serveur lancé, depuis un deuxième terminal PowerShell :
 
@@ -187,7 +202,8 @@ La connexion à un vrai compte nécessite ton jeton personnel et une IP autoris�
 
 ```text
 app/
-  main.py             # Page FastAPI, récupération API et archivage
+  main.py             # Page FastAPI et cycle de vie du serveur
+  collection.py       # Collecte partagée et planification
   config.py           # Lecture de .env et normalisation du tag
   brawl_api.py        # Client HTTP officiel et messages d’erreur
   battle_archive.py   # Stockage SQLite et lecture des parties archivées

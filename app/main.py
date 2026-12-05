@@ -1,41 +1,41 @@
-"""Page locale : profil et cinq dernières parties, récupérés à chaque visite."""
+"""Page locale du profil et des cinq dernières parties."""
 
 import asyncio
 import sqlite3
-from datetime import datetime
-from typing import Annotated
+from contextlib import asynccontextmanager
 
-import httpx
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.battle_archive import ARCHIVE_DB, read_archive, save_battles
-from app.brawl_api import BrawlAPIError, BrawlClient
-from app.config import ROOT_DIR, ConfigurationError, Settings
+from app.battle_archive import ARCHIVE_DB, read_archive
+from app.collection import CollectionResult, Collector, collect_periodically
+from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval
 from app.presentation import PARIS, present_battles, present_profile, present_trophy_progress
-from app.trophy_history import save_trophy_points
 
-app = FastAPI(title="BRAWLIPROUT", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    collector = app.state.collector
+    schedule = asyncio.create_task(
+        collect_periodically(collector, load_collect_interval()), name="brawl-collect-schedule"
+    )
+    try:
+        yield
+    finally:
+        schedule.cancel()
+        await asyncio.gather(schedule, return_exceptions=True)
+        await collector.aclose()
+
+
+app = FastAPI(title="BRAWLIPROUT", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app.state.collector = Collector(ARCHIVE_DB)
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="static")
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates")
 
 
-async def get_http_client():
-    async with httpx.AsyncClient() as client:
-        yield client
-
-
-async def fetch_section(coroutine):
-    try:
-        return await coroutine, None
-    except BrawlAPIError as error:
-        return None, str(error)
-
-
 @app.get("/", response_class=HTMLResponse)
-async def dashboard(request: Request, client: Annotated[httpx.AsyncClient, Depends(get_http_client)]):
+async def dashboard(request: Request, refresh: bool = False):
     context = {
         "profile": None,
         "battles": [],
@@ -47,6 +47,7 @@ async def dashboard(request: Request, client: Annotated[httpx.AsyncClient, Depen
         "archive_error": False,
         "trophy_progress": None,
         "fetched_at": None,
+        "collection_in_progress": False,
     }
     try:
         settings = Settings.load()
@@ -54,38 +55,38 @@ async def dashboard(request: Request, client: Annotated[httpx.AsyncClient, Depen
         context["config_error"] = str(error)
     else:
         context["player_tag"] = settings.player_tag
-        api = BrawlClient(client, settings)
-        (profile, profile_error), (items, battles_error) = await asyncio.gather(
-            fetch_section(api.profile()), fetch_section(api.battlelog())
-        )
-        context["profile_error"] = profile_error
-        context["battles_error"] = battles_error
-        if profile is not None or items is not None:
-            context["fetched_at"] = datetime.now(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
-        if profile is not None:
-            context["profile"] = present_profile(profile)
+        collector = request.app.state.collector
+        collecting = collector.is_collecting(settings.player_tag)
+        result = collector.latest(settings.player_tag)
+        if refresh or (result is None and not collecting):
+            result = await collector.collect(settings, "manuelle")
+        else:
+            context["collection_in_progress"] = collecting
+            if result is None:
+                result = CollectionResult()
+        context["profile_error"] = result.profile_error
+        context["battles_error"] = result.battles_error
+        context["archive_count"] = result.archive_count
+        context["archive_error"] = result.archive_error
+        if result.fetched_at is not None:
+            context["fetched_at"] = result.fetched_at.astimezone(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
+        if result.profile is not None:
+            context["profile"] = present_profile(result.profile)
+        if result.trophy_error:
+            context["trophy_progress"] = "Suivi des trophées indisponible."
+        elif result.trophy_progress is not None:
+            progress = result.trophy_progress
+            context["trophy_progress"] = present_trophy_progress(
+                progress.delta, progress.started_at, progress.only_baseline
+            )
+        items = result.items
+        if items is None:
             try:
-                progress = await asyncio.to_thread(
-                    save_trophy_points, ARCHIVE_DB, settings.player_tag, profile
+                context["archive_count"], items = await asyncio.to_thread(
+                    read_archive, collector.archive_path, settings.player_tag
                 )
             except sqlite3.Error:
-                context["trophy_progress"] = "Suivi des trophées indisponible."
-            else:
-                if progress is not None:
-                    context["trophy_progress"] = present_trophy_progress(
-                        progress.delta, progress.started_at, progress.only_baseline
-                    )
-        try:
-            if items is None:
-                context["archive_count"], items = await asyncio.to_thread(
-                    read_archive, ARCHIVE_DB, settings.player_tag
-                )
-            else:
-                context["archive_count"] = await asyncio.to_thread(
-                    save_battles, ARCHIVE_DB, settings.player_tag, items
-                )
-        except sqlite3.Error:
-            context["archive_error"] = True
+                context["archive_error"] = True
         if items is not None:
             context["battles"] = present_battles(items, settings.player_tag)
 
