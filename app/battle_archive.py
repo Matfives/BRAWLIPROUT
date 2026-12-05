@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from collections.abc import Callable
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
@@ -11,6 +12,8 @@ from app.battle_time import parse_battle_time
 from app.config import ROOT_DIR, normalize_tag
 
 ARCHIVE_DB = ROOT_DIR / "battles.sqlite3"
+RANKED_HISTORY_LIMIT = 20
+RANKED_BATTLE_TYPES = ("soloRanked", "teamRanked")
 
 CREATE_BATTLES = """
     CREATE TABLE IF NOT EXISTS battles (
@@ -93,14 +96,11 @@ def _played_brawler(item: dict, player_tag: str, brawler_id: int, brawler_name: 
     return False
 
 
-def read_brawler_battles(
-    path: Path, player_tag: str, brawler_id: int, brawler_name: str = ""
+def _read_matching_battles(
+    path: Path, player_tag: str, matches_battle: Callable[[dict], bool], limit: int
 ) -> list[dict]:
-    """Lit jusqu'à dix matchs du joueur avec ce brawler, du plus récent au plus ancien."""
     if not path.is_file():
         return []
-    player_tag = normalize_tag(player_tag)
-    name = brawler_name.strip().casefold()
     uri = path.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as connection:
         try:
@@ -120,8 +120,32 @@ def read_brawler_battles(
         matches = []
         for (payload,) in rows:
             item = json.loads(payload)
-            if _played_brawler(item, player_tag, brawler_id, name):
+            if matches_battle(item):
                 matches.append(item)
-                if len(matches) == 10:
+                if len(matches) == limit:
                     break
         return matches
+
+
+def read_brawler_battles(
+    path: Path, player_tag: str, brawler_id: int, brawler_name: str = ""
+) -> list[dict]:
+    """Lit jusqu'à dix matchs du joueur avec ce brawler, du plus récent au plus ancien."""
+    player_tag = normalize_tag(player_tag)
+    name = brawler_name.strip().casefold()
+    return _read_matching_battles(
+        path, player_tag, lambda item: _played_brawler(item, player_tag, brawler_id, name), limit=10
+    )
+
+
+def _is_ranked_battle(item: dict) -> bool:
+    battle = item.get("battle")
+    # L'API emploie aussi le type générique "ranked" dans les parties à trophées.
+    return isinstance(battle, dict) and battle.get("type") in RANKED_BATTLE_TYPES
+
+
+def read_ranked_battles(path: Path, player_tag: str) -> list[dict]:
+    """Lit les vingt dernières entrées classées de l'archive, sans les regrouper."""
+    return _read_matching_battles(
+        path, normalize_tag(player_tag), _is_ranked_battle, limit=RANKED_HISTORY_LIMIT
+    )
