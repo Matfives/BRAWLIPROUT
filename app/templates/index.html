@@ -67,7 +67,11 @@
       </div>
       <div class="trophy-stat">
         <span class="trophy-icon">{{ icon('trophy', 29) }}</span>
-        <div><p>TROPHÉES ACTUELS</p><strong>{{ profile.trophies if profile else '—' }}</strong></div>
+        <div>
+          <p>TROPHÉES ACTUELS</p>
+          <strong>{{ profile.trophies if profile else '—' }}</strong>
+          {% if trophy_progress %}<small class="trophy-progress">{{ trophy_progress }}</small>{% endif %}
+        </div>
       </div>
     </section>
     {% if profile_error %}
@@ -133,7 +137,7 @@
       </div>
     </section>
 
-    <aside class="next-step">{{ icon('trophy', 19) }}<p><strong>Une partie à la fois.</strong> Le suivi du winrate, de ta progression et de tes objectifs de prestige arrive à l’étape suivante.</p></aside>
+    <aside class="next-step">{{ icon('trophy', 19) }}<p><strong>Une partie à la fois.</strong> Les graphiques de progression, le winrate et les objectifs de prestige viendront plus tard.</p></aside>
   </main>
 
   <footer class="site-footer shell"><span>BRAWLIPROUT <span class="footer-dot">·</span> Ton carnet de jeu personnel</span><span>Projet indépendant, non affilié à Supercell.</span></footer>

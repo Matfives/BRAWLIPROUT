@@ -100,6 +100,16 @@ def present_profile(data: dict) -> dict:
     }
 
 
+def present_trophy_progress(delta: int, started_at: datetime, only_baseline: bool) -> str:
+    if only_baseline and started_at.astimezone(PARIS).date() == datetime.now(PARIS).date():
+        return "Suivi commencé aujourd’hui"
+    signed_delta = format_number(delta)
+    if delta > 0:
+        signed_delta = f"+{signed_delta}"
+    unit = "trophée" if abs(delta) == 1 else "trophées"
+    return f"{signed_delta} {unit} depuis le début du suivi"
+
+
 def present_battles(items: list, player_tag: str) -> list[dict]:
     # Les dates absentes restent à la fin, dans l'ordre de réception de l'API.
     dated_items = [(as_dict(item), parse_battle_time(as_dict(item).get("battleTime"))) for item in items]

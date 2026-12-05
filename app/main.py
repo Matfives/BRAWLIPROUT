@@ -14,7 +14,8 @@ from fastapi.templating import Jinja2Templates
 from app.battle_archive import ARCHIVE_DB, read_archive, save_battles
 from app.brawl_api import BrawlAPIError, BrawlClient
 from app.config import ROOT_DIR, ConfigurationError, Settings
-from app.presentation import PARIS, present_battles, present_profile
+from app.presentation import PARIS, present_battles, present_profile, present_trophy_progress
+from app.trophy_history import save_trophy_points
 
 app = FastAPI(title="BRAWLIPROUT", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="static")
@@ -44,6 +45,7 @@ async def dashboard(request: Request, client: Annotated[httpx.AsyncClient, Depen
         "battles_error": None,
         "archive_count": None,
         "archive_error": False,
+        "trophy_progress": None,
         "fetched_at": None,
     }
     try:
@@ -58,10 +60,21 @@ async def dashboard(request: Request, client: Annotated[httpx.AsyncClient, Depen
         )
         context["profile_error"] = profile_error
         context["battles_error"] = battles_error
-        if profile is not None:
-            context["profile"] = present_profile(profile)
         if profile is not None or items is not None:
             context["fetched_at"] = datetime.now(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
+        if profile is not None:
+            context["profile"] = present_profile(profile)
+            try:
+                progress = await asyncio.to_thread(
+                    save_trophy_points, ARCHIVE_DB, settings.player_tag, profile
+                )
+            except sqlite3.Error:
+                context["trophy_progress"] = "Suivi des trophées indisponible."
+            else:
+                if progress is not None:
+                    context["trophy_progress"] = present_trophy_progress(
+                        progress.delta, progress.started_at, progress.only_baseline
+                    )
         try:
             if items is None:
                 context["archive_count"], items = await asyncio.to_thread(

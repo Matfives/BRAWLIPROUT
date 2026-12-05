@@ -54,6 +54,7 @@ h1 > span { color: var(--gold); }
 .trophy-icon { color: var(--gold); }
 .trophy-stat p { color: var(--muted); font-size: 9px; letter-spacing: 1.5px; font-weight: 600; }
 .trophy-stat strong { display: block; font-size: 36px; font-weight: 750; letter-spacing: -1px; line-height: 1.25; }
+.trophy-progress { display: block; margin-top: 5px; font-size: 11px; color: var(--muted); }
 .history { margin-top: 36px; }
 .section-heading { display: flex; justify-content: space-between; gap: 15px; align-items: center; margin-bottom: 17px; }
 .heading-with-count { display: flex; align-items: center; gap: 11px; }
@@ -126,9 +127,10 @@ h1 > span { color: var(--gold); }
   .profile-identity h2 { font-size: 26px; }
   .avatar { height: 66px; width: 66px; border-radius: 16px; }
   .trophy-stat { border-left: 0; border-top: 1px solid #3a3b3d; padding: 17px 0 0; gap: 16px; }
-  .trophy-stat > div { display: flex; align-items: center; justify-content: space-between; flex: 1; gap: 10px; }
+  .trophy-stat > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; flex: 1; min-width: 0; gap: 4px 10px; }
   .trophy-stat p { font-size: 8px; }
   .trophy-stat strong { font-size: 29px; }
+  .trophy-progress { grid-column: 1 / -1; margin-top: 0; }
   .history { margin-top: 29px; }
   .section-heading { align-items: flex-start; flex-direction: column; gap: 7px; }
   .heading-with-count h2 { font-size: 18px; }
