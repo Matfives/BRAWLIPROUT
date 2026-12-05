@@ -1,4 +1,4 @@
-"""Page locale du profil et des cinq dernières parties."""
+"""Tableau de bord local et liste des brawlers."""
 
 import asyncio
 import sqlite3
@@ -12,7 +12,15 @@ from fastapi.templating import Jinja2Templates
 from app.battle_archive import ARCHIVE_DB, read_archive
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval
-from app.presentation import PARIS, present_battles, present_profile, present_trophy_progress
+from app.presentation import (
+    PARIS,
+    format_number,
+    present_battles,
+    present_brawlers,
+    present_profile,
+    present_trophy_progress,
+)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -32,6 +40,7 @@ app = FastAPI(title="BRAWLIPROUT", docs_url=None, redoc_url=None, openapi_url=No
 app.state.collector = Collector(ARCHIVE_DB)
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="static")
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates")
+templates.env.filters["format_number"] = format_number
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -94,5 +103,31 @@ async def dashboard(request: Request, refresh: bool = False):
         request=request,
         name="index.html",
         context=context,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/brawlers", response_class=HTMLResponse)
+async def brawler_roster(request: Request):
+    profile = None
+    profile_error = None
+    try:
+        settings = Settings.load()
+    except ConfigurationError as error:
+        profile_error = str(error)
+    else:
+        result = await request.app.state.collector.profile_result(settings.player_tag)
+        if result is not None:
+            profile = result.profile
+            profile_error = result.profile_error
+
+    return templates.TemplateResponse(
+        request=request,
+        name="brawlers.html",
+        context={
+            "profile": present_profile(profile) if profile is not None else None,
+            "profile_error": profile_error,
+            "brawlers": present_brawlers(profile) if profile is not None else [],
+        },
         headers={"Cache-Control": "no-store"},
     )

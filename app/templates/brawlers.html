@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+
+{% block title %}Mes brawlers — BRAWLIPROUT{% endblock %}
+
+{% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
+
+{% macro stat(value) -%}
+  {% if value is none %}<span class="muted">—</span>{% else %}{{ value | format_number }}{% endif %}
+{%- endmacro %}
+
+{% block content %}
+  <section class="intro" aria-labelledby="page-title">
+    <div>
+      <h1 id="page-title">Mes <span>brawlers</span></h1>
+      {% if brawlers %}
+      <p class="intro-text">{{ profile.name }} · {{ brawlers | length }} {{ 'brawler débloqué' if brawlers | length == 1 else 'brawlers débloqués' }}</p>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if profile is none %}
+  <div class="notice" role="status">
+    {{ icon('alert', 22) }}
+    <div>
+      <strong>Aucun profil disponible</strong>
+      {% if profile_error %}<p>{{ profile_error }}</p>{% endif %}
+      <p>Reviens à l’accueil et clique sur « Actualiser » pour récupérer ton profil.</p>
+    </div>
+  </div>
+  {% elif not brawlers %}
+  <div class="empty-state">
+    <h2>Aucun brawler à afficher</h2>
+    <p>Le profil disponible ne contient pas de brawler à afficher.</p>
+  </div>
+  {% else %}
+  <div class="roster-panel" role="region" aria-labelledby="page-title" tabindex="0">
+    <table class="roster-table" aria-labelledby="page-title">
+      <thead>
+        <tr>
+          <th scope="col">Brawler</th>
+          <th scope="col" aria-sort="descending">Trophées actuels</th>
+          <th scope="col">Prestige</th>
+          <th scope="col">Série de victoires actuelle</th>
+          <th scope="col">Record de série</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for brawler in brawlers %}
+        <tr>
+          <th scope="row">{{ brawler.name }}</th>
+          <td>{{ stat(brawler.trophies) }}</td>
+          <td>{{ stat(brawler.prestige) }}</td>
+          <td>{{ stat(brawler.current_streak) }}</td>
+          <td>{{ stat(brawler.record_streak) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+{% endblock %}

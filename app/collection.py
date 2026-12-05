@@ -72,6 +72,17 @@ class Collector:
     def latest(self, player_tag: str) -> CollectionResult | None:
         return self._latest.get(player_tag)
 
+    async def profile_result(self, player_tag: str) -> CollectionResult | None:
+        """Lit le profil disponible ou attend une collecte déjà lancée."""
+        latest = self.latest(player_tag)
+        if latest is not None and latest.profile is not None:
+            return latest
+
+        task = self._in_flight.get(player_tag)
+        if task is not None:
+            return await asyncio.shield(task)
+        return latest
+
     async def collect(self, settings: Settings, origin: Origin) -> CollectionResult:
         # Sur la boucle du serveur, aucun await ne sépare la recherche du démarrage.
         task = self._in_flight.get(settings.player_tag)
