@@ -4,7 +4,16 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from threading import Barrier
 
-from app.battle_archive import read_archive, save_battles
+from app.battle_archive import read_archive, read_brawler_battles, save_battles
+from app.trophy_history import save_trophy_points
+
+COLT = 16000001
+SHELLY = 16000000
+PLAYER = "#2ABC123"
+
+
+def _match(minute, **battle):
+    return {"battleTime": f"20261205T14{minute:02d}00.000Z", "battle": battle}
 
 
 def test_stores_all_items_in_api_format(tmp_path, battlelog):
@@ -67,3 +76,56 @@ def test_concurrent_batches_do_not_duplicate_battles(tmp_path, battlelog):
 
     count, _ = read_archive(path, "#2ABC123")
     assert count == 7
+
+
+def test_filters_the_player_archive_before_taking_the_ten_most_recent(archive_path):
+    matching = [
+        _match(minute, teams=[[{"tag": " 2abc123 ", "brawler": {"id": COLT, "name": "Ancien nom"}}]])
+        for minute in range(12)
+    ]
+    other_brawler = [
+        _match(minute, teams=[[{"tag": PLAYER, "brawler": {"id": SHELLY, "name": "COLT"}}]])
+        for minute in range(12, 24)
+    ]
+    save_battles(archive_path, PLAYER, other_brawler + matching)
+    save_battles(archive_path, "#OTHER", [_match(24, players=[{"tag": PLAYER, "brawler": {"id": COLT}}])])
+
+    _, homepage = read_archive(archive_path, PLAYER)
+    assert homepage == other_brawler[-5:][::-1]
+    assert read_brawler_battles(archive_path, "2abc123", COLT, "Colt") == matching[-10:][::-1]
+
+
+def test_ignores_the_colt_played_by_an_adversary_or_a_teammate(archive_path):
+    own_pick = {"tag": PLAYER, "brawler": {"id": SHELLY, "name": "SHELLY"}}
+    another_pick = {"tag": "#OTHER", "brawler": {"id": COLT, "name": "COLT"}}
+    adversary = _match(1, teams=[[another_pick], [own_pick]], starPlayer=another_pick)
+    teammate = _match(2, teams=[[another_pick, own_pick]])
+    no_own_pick = _match(3, players=[another_pick], starPlayer=another_pick)
+    save_battles(archive_path, PLAYER, [adversary, teammate, no_own_pick])
+
+    assert read_brawler_battles(archive_path, PLAYER, COLT, "COLT") == []
+
+
+def test_reads_solo_and_duels_with_colt_in_the_players_lineup(archive_path):
+    solo = _match(1, mode="soloShowdown", rank=3, players=[
+        {"tag": "#OTHER", "brawler": {"id": SHELLY}},
+        {"tag": PLAYER, "brawler": {"name": "colt"}},
+    ])
+    duel = _match(2, mode="duels", trophyChange=9, players=[
+        {"tag": "#OTHER", "brawlers": [{"id": SHELLY}]},
+        {"tag": "2abc123", "brawlers": [{"id": SHELLY}, {"id": COLT}, {"id": 16000005}]},
+    ])
+    save_battles(archive_path, PLAYER, [duel, solo])
+
+    assert read_brawler_battles(archive_path, PLAYER, COLT, "COLT") == [duel, solo]
+    assert read_brawler_battles(archive_path, PLAYER, 16000005) == [duel]
+
+
+def test_reading_missing_battle_archive_leaves_the_database_untouched(archive_path, profile):
+    assert read_brawler_battles(archive_path, PLAYER, COLT) == []
+    assert not archive_path.exists()
+    save_trophy_points(archive_path, PLAYER, profile)
+
+    assert read_brawler_battles(archive_path, PLAYER, COLT) == []
+    with closing(sqlite3.connect(archive_path)) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM sqlite_master WHERE name = 'battles'").fetchone() == (0,)

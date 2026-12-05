@@ -1,0 +1,45 @@
+<figure class="trophy-figure">
+  <div class="chart-scroll" role="region" aria-label="Graphique des relevés" tabindex="0">
+    <svg class="trophy-chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-labelledby="trophy-chart-title" aria-describedby="trophy-chart-desc">
+      <title id="trophy-chart-title">Courbe des trophées de {{ brawler.name }}</title>
+      <desc id="trophy-chart-desc">{{ chart.points | length }} {{ 'relevé' if chart.points | length == 1 else 'relevés' }}. Les dates et valeurs sont disponibles sous le graphique.</desc>
+      {% for y, value in chart.y_ticks %}
+      <line class="chart-grid" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ y }}" y2="{{ y }}" />
+      <text class="chart-axis" x="{{ chart.left - 10 }}" y="{{ y }}" text-anchor="end" dominant-baseline="middle">{{ value | format_number }}</text>
+      {% endfor %}
+      {% for x, label in chart.x_ticks %}
+      <text class="chart-axis" x="{{ x }}" y="{{ chart.bottom + 24 }}" text-anchor="middle">{{ label }}</text>
+      {% endfor %}
+      {% for entry in chart.points if entry.point.reached_prestige is not none %}
+      <line class="chart-reset" x1="{{ entry.x }}" x2="{{ entry.x }}" y1="{{ chart.top }}" y2="{{ chart.bottom }}" />
+      {% endfor %}
+      {% for segment in chart.segments %}
+      <polyline class="chart-line" points="{{ segment }}" />
+      {% endfor %}
+      {% for entry in chart.points %}
+      {% set reset = entry.point.reached_prestige %}
+      <circle class="chart-point{% if reset is not none %} chart-point-reset{% endif %}" cx="{{ entry.x }}" cy="{{ entry.y }}" r="{{ 5 if reset is not none or chart.points | length == 1 else 3 }}">
+        <title>{{ entry.point.recorded_at | paris_datetime }} · {{ entry.point.trophies | format_number }} trophées{% if reset is not none %} · Passage au prestige {{ reset }}{% endif %}</title>
+      </circle>
+      {% endfor %}
+    </svg>
+  </div>
+  {% if chart.has_reset %}
+  <figcaption class="chart-caption"><span class="chart-key" aria-hidden="true"></span> Remise à zéro lors d’un passage de prestige</figcaption>
+  {% endif %}
+</figure>
+<details class="trophy-reports">
+  <summary>Voir les relevés ({{ history.points | length }})</summary>
+  <table class="trophy-reports-table">
+    <thead><tr><th scope="col">Date et heure</th><th scope="col">Trophées</th><th scope="col">Passage de prestige</th></tr></thead>
+    <tbody>
+      {% for point in history.points | reverse %}
+      <tr>
+        <td><time datetime="{{ point.recorded_at.isoformat() }}">{{ point.recorded_at | paris_datetime }}</time></td>
+        <td>{{ point.trophies | format_number }}</td>
+        <td>{% if point.reached_prestige is not none %}Prestige {{ point.reached_prestige }}{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</details>

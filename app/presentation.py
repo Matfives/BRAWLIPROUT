@@ -4,8 +4,8 @@ import re
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+from app.battle_participants import player_brawler_groups
 from app.battle_time import parse_battle_time
-from app.config import ConfigurationError, normalize_tag
 from app.trophy_history import BrawlerProgress
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -67,35 +67,10 @@ def format_number(value: int) -> str:
 
 
 def find_brawler(battle: dict, player_tag: str) -> str:
-    candidates = []
-    if isinstance(battle.get("players"), list):
-        candidates.extend(battle["players"])
-    if isinstance(battle.get("teams"), list):
-        for team in battle["teams"]:
-            if isinstance(team, list):
-                candidates.extend(team)
-    candidates.append(battle.get("starPlayer"))
-
-    for candidate in candidates:
-        player = as_dict(candidate)
-        try:
-            candidate_tag = normalize_tag(text_or(player.get("tag"), ""))
-        except ConfigurationError:
-            continue
-        if candidate_tag != player_tag:
-            continue
-        # En Duels, plusieurs brawlers peuvent être fournis pour le même joueur.
-        brawlers = player.get("brawlers")
-        if isinstance(brawlers, list):
-            names = [
-                name for brawler in brawlers
-                if (name := text_or(as_dict(brawler).get("name"), ""))
-            ]
-            if names:
-                return " / ".join(names)
-        name = text_or(as_dict(player.get("brawler")).get("name"), "")
-        if name:
-            return name
+    for group in player_brawler_groups(battle, player_tag):
+        names = [name for brawler in group if (name := text_or(brawler.get("name"), ""))]
+        if names:
+            return " / ".join(names)
     return "Brawler non renseigné"
 
 
@@ -130,6 +105,7 @@ def present_brawlers(
             continue
         brawler_id = integer_or_none(entry.get("id"))
         brawlers.append({
+            "id": brawler_id,
             "name": name or "—",
             "trophies": integer_or_none(entry.get("trophies")),
             "prestige": integer_or_none(entry.get("prestigeLevel")),
@@ -158,7 +134,7 @@ def present_trophy_progress(delta: int, started_at: datetime, only_baseline: boo
     return f"{signed_delta} {unit} depuis le début du suivi"
 
 
-def present_battles(items: list, player_tag: str) -> list[dict]:
+def present_battles(items: list, player_tag: str, *, limit: int = 5) -> list[dict]:
     # Les dates absentes restent à la fin, dans l'ordre de réception de l'API.
     dated_items = [(as_dict(item), parse_battle_time(as_dict(item).get("battleTime"))) for item in items]
     dated_items.sort(
@@ -166,7 +142,7 @@ def present_battles(items: list, player_tag: str) -> list[dict]:
         reverse=True,
     )
     battles = []
-    for item, date in dated_items[:5]:
+    for item, date in dated_items[:limit]:
         battle = as_dict(item.get("battle"))
         event = as_dict(item.get("event"))
         mode = text_or(battle.get("mode"), text_or(event.get("mode"), ""))
@@ -192,6 +168,7 @@ def present_battles(items: list, player_tag: str) -> list[dict]:
             "result": result,
             "result_kind": result_kind,
             "trophy_change": f"{change:+d}" if change is not None else "Non fournie",
+            "trophy_change_is_match": mode == "duels" and change is not None,
             "trophy_kind": "positive" if change is not None and change > 0 else (
                 "negative" if change is not None and change < 0 else "neutral"
             ),

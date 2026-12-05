@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% from 'brawler_stats.html' import stat, progress_cell %}
+
+{% block title %}{{ brawler.name }} — Mes brawlers — BRAWLIPROUT{% endblock %}
+{% block navigation %}<a href="{{ roster_url }}">Retour aux brawlers</a>{% endblock %}
+
+{% block content %}
+  <div class="intro">
+    <h1><span>{{ brawler.name }}</span></h1>
+  </div>
+  <dl class="brawler-stats" aria-label="Statistiques actuelles">
+    <div><dt>Trophées actuels</dt><dd>{{ stat(brawler.trophies) }}</dd></div>
+    <div><dt>Prestige</dt><dd>{{ stat(brawler.prestige) }}</dd></div>
+    <div><dt>Série de victoires actuelle</dt><dd>{{ stat(brawler.current_streak) }}</dd></div>
+    <div><dt>Record de série</dt><dd>{{ stat(brawler.record_streak) }}</dd></div>
+  </dl>
+
+  <section class="history" id="historique-trophees" aria-labelledby="trophy-history-title">
+    <header class="section-heading">
+      <div class="heading-with-count"><h2 id="trophy-history-title">Historique des trophées</h2></div>
+      <nav class="period-picker" aria-label="Période de l’historique">
+        {% for key, (label, _) in periods.items() %}
+        <a href="?{{ dict(list_params, period=key) | urlencode }}#historique-trophees"{% if key == period %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    </header>
+    {% if history_error %}
+    <div class="notice" role="status">{{ icon('alert') }}<div><strong>Historique des trophées indisponible</strong><p>Les relevés locaux n’ont pas pu être lus.</p></div></div>
+    {% elif chart %}
+    <div class="chart-panel">
+      <p class="chart-progress"><span>Progression sur la période</span> {{ progress_cell(history.progress, with_unit=true) }}</p>
+      {% include 'trophy_chart.html' %}
+    </div>
+    {% else %}
+    <div class="empty-state"><h3>Aucun relevé de trophées</h3><p>Les relevés de ce brawler apparaîtront ici après la collecte.</p></div>
+    {% endif %}
+  </section>
+
+  <section class="history" aria-labelledby="archived-matches-title">
+    <header class="section-heading">
+      <div class="heading-with-count"><h2 id="archived-matches-title">Dernières parties avec {{ brawler.name }}</h2>{% if battles %}<span class="count">{{ battles | length }} / 10</span>{% endif %}</div>
+    </header>
+    {% if battles_error %}
+    <div class="notice" role="status">{{ icon('alert') }}<div><strong>Archive des parties indisponible</strong><p>Les parties locales n’ont pas pu être lues.</p></div></div>
+    {% elif battles %}
+    <div class="battle-table detail-battles">
+      <div class="battle-columns" aria-hidden="true"><span>DATE &amp; HEURE</span><span>MODE / CARTE</span><span>RÉSULTAT</span><span>VARIATION DE TROPHÉES</span></div>
+      <ol class="battle-list" role="list">
+        {% for battle in battles %}
+        <li class="battle-row">
+          <div class="battle-date">
+            {% if battle.datetime %}
+            <time datetime="{{ battle.datetime }}">{{ battle.date }}<span>{{ battle.time }}</span></time>
+            {% else %}<span class="muted">{{ battle.date }}</span>{% endif %}
+          </div>
+          <div class="battle-event"><strong>{{ battle.mode }}</strong><span>{{ battle.map }}</span></div>
+          <div class="battle-result"><span class="mobile-label">Résultat</span><span class="result result-{{ battle.result_kind }}">{{ battle.result }}</span></div>
+          <div class="battle-trophies">
+            <span class="mobile-label">Variation de trophées</span>
+            <span class="trophy-change {{ battle.trophy_kind }}">{{ battle.trophy_change }}</span>
+            {% if battle.trophy_change_is_match %}<span class="roster-period">Variation du match</span>{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% else %}
+    <div class="empty-state"><h3>Aucune partie archivée avec ce brawler</h3><p>Ses prochaines parties archivées apparaîtront ici.</p></div>
+    {% endif %}
+  </section>
+{% endblock %}

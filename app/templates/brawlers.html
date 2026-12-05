@@ -1,27 +1,9 @@
 {% extends 'base.html' %}
+{% from 'brawler_stats.html' import stat, progress_cell %}
 
 {% block title %}Mes brawlers — BRAWLIPROUT{% endblock %}
 
 {% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
-
-{% macro stat(value) -%}
-  {% if value is none %}<span class="muted">—</span>{% else %}{{ value | format_number }}{% endif %}
-{%- endmacro %}
-
-{% macro progress_cell(progress) -%}
-  {% if progress is none %}
-    {{ stat(none) }}
-  {% else %}
-    {% if progress.reached_prestige is not none %}
-      <span class="roster-prestige">Passage au prestige {{ progress.reached_prestige }}</span>
-    {% elif progress.delta is none %}
-      <span class="muted">Suivi commencé</span>
-    {% else %}
-      <strong class="{{ 'positive' if progress.delta > 0 else 'negative' if progress.delta < 0 else '' }}">{{ '+' if progress.delta > 0 else '' }}{{ progress.delta | format_number }}</strong>
-    {% endif %}
-    {% if progress.since %}<small class="roster-period">depuis le {{ progress.since | paris_date }}</small>{% endif %}
-  {% endif %}
-{%- endmacro %}
 
 {% block content %}
   <section class="intro" aria-labelledby="page-title">
@@ -103,7 +85,13 @@
       <tbody>
         {% for brawler in brawlers %}
         <tr>
-          <th scope="row">{{ brawler.name }}</th>
+          <th scope="row">
+            {% if brawler.id is not none and brawler.id > 0 %}
+            <a class="brawler-link" href="{{ url_for('brawler_detail', brawler_id=brawler.id).path }}{% if list_params %}?{{ list_params | urlencode }}{% endif %}">{{ brawler.name }}</a>
+            {% else %}
+            {{ brawler.name }}
+            {% endif %}
+          </th>
           <td>{{ stat(brawler.trophies) }}</td>
           <td>{{ stat(brawler.prestige) }}</td>
           <td>{{ stat(brawler.current_streak) }}</td>
