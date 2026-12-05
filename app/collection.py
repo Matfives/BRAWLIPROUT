@@ -1,0 +1,134 @@
+"""Une seule collecte du profil et du journal à la fois pour chaque joueur."""
+
+import asyncio
+import logging
+import sqlite3
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal
+
+import httpx
+
+from app.battle_archive import save_battles
+from app.brawl_api import BrawlAPIError, BrawlClient
+from app.config import Settings
+from app.trophy_history import TrophyProgress, save_trophy_points
+
+LOGGER = logging.getLogger("uvicorn.error")
+Origin = Literal["automatique", "manuelle"]
+
+
+@dataclass
+class CollectionResult:
+    profile: dict | None = None
+    items: list | None = None
+    profile_error: str | None = None
+    battles_error: str | None = None
+    fetched_at: datetime | None = None
+    trophy_progress: TrophyProgress | None = None
+    trophy_error: bool = False
+    archive_count: int | None = None
+    archive_error: bool = False
+
+
+def log_collection(origin: Origin, profile_status: str, journal_status: str) -> None:
+    LOGGER.info(
+        "%s collecte %s | profil=%s | journal=%s",
+        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        origin,
+        profile_status,
+        journal_status,
+    )
+
+
+async def _fetch_section(coroutine):
+    try:
+        return await coroutine, None
+    except BrawlAPIError as error:
+        return None, str(error)
+    except Exception:
+        # Une erreur de transport inattendue ne doit ni exposer ses en-têtes,
+        # ni empêcher l'autre route de terminer sa récupération.
+        return None, "La récupération a échoué. Réessaie dans un instant."
+
+
+class Collector:
+    def __init__(
+        self,
+        archive_path: Path,
+        client_factory: Callable[[], AbstractAsyncContextManager[httpx.AsyncClient]] = httpx.AsyncClient,
+    ):
+        self.archive_path = archive_path
+        self._client_factory = client_factory
+        self._in_flight: dict[str, asyncio.Task[CollectionResult]] = {}
+
+    async def collect(self, settings: Settings, origin: Origin) -> CollectionResult:
+        # Sur la boucle du serveur, aucun await ne sépare la recherche du démarrage.
+        task = self._in_flight.get(settings.player_tag)
+        if task is None:
+            task = asyncio.create_task(self._run(settings, origin))
+            self._in_flight[settings.player_tag] = task
+        # La fermeture d'un onglet ne doit pas annuler le travail partagé.
+        return await asyncio.shield(task)
+
+    async def aclose(self) -> None:
+        tasks = list(self._in_flight.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self._in_flight.clear()
+
+    async def _run(self, settings: Settings, origin: Origin) -> CollectionResult:
+        try:
+            async with self._client_factory() as client:
+                api = BrawlClient(client, settings)
+                (profile, profile_error), (items, battles_error) = await asyncio.gather(
+                    _fetch_section(api.profile()), _fetch_section(api.battlelog())
+                )
+            result = CollectionResult(
+                profile=profile, profile_error=profile_error,
+                items=items, battles_error=battles_error,
+            )
+            if profile is not None or items is not None:
+                result.fetched_at = datetime.now(timezone.utc)
+                saving = asyncio.create_task(asyncio.to_thread(self._save, settings.player_tag, result))
+                try:
+                    await asyncio.shield(saving)
+                except asyncio.CancelledError:
+                    # Les transactions SQLite déjà lancées se terminent avant l'arrêt.
+                    await saving
+                    raise
+            self._log_result(origin, result)
+            return result
+        finally:
+            self._in_flight.pop(settings.player_tag, None)
+
+    def _save(self, player_tag: str, result: CollectionResult) -> None:
+        if result.profile is not None:
+            try:
+                result.trophy_progress = save_trophy_points(self.archive_path, player_tag, result.profile)
+            except (sqlite3.Error, OverflowError, UnicodeError):
+                result.trophy_error = True
+        if result.items is not None:
+            try:
+                result.archive_count = save_battles(self.archive_path, player_tag, result.items)
+            except sqlite3.Error:
+                result.archive_error = True
+
+    @staticmethod
+    def _log_result(origin: Origin, result: CollectionResult) -> None:
+        profile_status = "erreur API"
+        if result.profile is not None:
+            if result.trophy_error:
+                profile_status = "reçu, suivi indisponible"
+            elif result.trophy_progress is None:
+                profile_status = "reçu, trophées absents"
+            else:
+                profile_status = "OK"
+        journal_status = "erreur API"
+        if result.items is not None:
+            journal_status = "reçu, archive indisponible" if result.archive_error else f"OK ({len(result.items)} reçues)"
+        log_collection(origin, profile_status, journal_status)
