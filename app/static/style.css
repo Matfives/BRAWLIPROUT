@@ -92,16 +92,56 @@ h1 > span { color: var(--gold); }
 .muted { color: var(--muted); }
 .mobile-label { display: none; }
 .history-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 15px; margin-top: 11px; color: var(--muted); font-size: 10px; }
-.roster-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
-.roster-filter { display: grid; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 650; }
-.roster-filter:first-child { flex: 1 1 14rem; min-width: 0; }
-.roster-filter :is(input, select) { min-height: 40px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
-.roster-filter :is(input, select):focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-.roster-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.roster-actions button { min-height: 40px; padding: 8px 13px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; font-weight: 650; cursor: pointer; }
-.roster-apply { background: var(--gold); color: #202016; }
-.roster-clear { background: var(--surface); color: var(--gold); }
-.roster-clear:hover { border-color: var(--gold); }
+.roster-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(10rem, 18vw, 13rem) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #191c2350;
+}
+.roster-filter { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.roster-search-box, .roster-filter select {
+  min-height: 46px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.roster-search-box { display: flex; align-items: center; gap: 9px; padding-inline: 12px 4px; }
+.roster-search-box svg { flex: none; color: var(--muted); }
+.roster-search-box input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.roster-search-box input::placeholder { color: var(--muted); }
+.roster-search-box input::-webkit-search-cancel-button { appearance: none; }
+.roster-search-box input:focus { outline: none; }
+.roster-filter :is(input, select) { color: var(--text); font: inherit; font-size: 14px; }
+.roster-filter select { width: 100%; padding: 8px 11px; }
+.roster-search-box:focus-within, .roster-filter select:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.roster-apply { justify-content: center; min-height: 46px; padding: 8px 18px; font-size: 13px; }
+.roster-clear {
+  flex: none;
+  min-height: 44px;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.roster-clear:hover { background: #242831; color: var(--text); }
+.roster-clear:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
 .roster-panel { border: 1px solid var(--border); border-radius: 12px; overflow: auto; background: var(--surface); }
 .roster-panel:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .roster-table { width: 100%; min-width: 37rem; table-layout: fixed; border-collapse: collapse; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -206,7 +246,10 @@ h1 > span { color: var(--gold); }
   .battle-brawler { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 11px; }
   .mobile-label { display: block; color: var(--muted); font-size: 8px; font-weight: 500; letter-spacing: 1px; margin-bottom: 5px; text-transform: uppercase; }
   .history-meta { font-size: 9px; }
-  .roster-filter { flex: 1 1 10rem; }
+  .roster-filters { grid-template-columns: minmax(0, 1fr) auto; padding: 12px; }
+  .roster-search { grid-column: 1 / -1; }
+  .roster-filter :is(input, select) { font-size: 16px; }
+  .roster-apply { padding-inline: 13px; }
   .roster-table { font-size: 12px; }
   .roster-table :is(th, td) { padding: 10px 7px; }
   .roster-table thead { font-size: 10px; }
