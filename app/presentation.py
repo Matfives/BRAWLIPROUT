@@ -100,6 +100,31 @@ def present_profile(data: dict) -> dict:
     }
 
 
+def present_brawlers(profile: dict) -> list[dict]:
+    entries = profile.get("brawlers")
+    if not isinstance(entries, list):
+        return []
+
+    brawlers = [
+        {
+            "name": text_or(entry.get("name"), "—"),
+            "trophies": integer_or_none(entry.get("trophies")),
+            "prestige": integer_or_none(entry.get("prestigeLevel")),
+            "current_streak": integer_or_none(entry.get("currentWinStreak")),
+            "record_streak": integer_or_none(entry.get("maxWinStreak")),
+        }
+        for entry in entries
+        if isinstance(entry, dict)
+    ]
+
+    def sort_key(brawler):
+        trophies = brawler["trophies"]
+        # Un total inconnu vient après les totaux connus, y compris zéro.
+        return trophies is None, -trophies if trophies is not None else 0, brawler["name"].casefold()
+
+    return sorted(brawlers, key=sort_key)
+
+
 def present_trophy_progress(delta: int, started_at: datetime, only_baseline: bool) -> str:
     if only_baseline and started_at.astimezone(PARIS).date() == datetime.now(PARIS).date():
         return "Suivi commencé aujourd’hui"

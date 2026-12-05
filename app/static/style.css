@@ -20,12 +20,15 @@ button, a { -webkit-tap-highlight-color: transparent; }
 button:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 p, h1, h2, h3 { margin: 0; }
 .shell { max-width: 1160px; margin-inline: auto; padding-inline: 32px; }
-.site-header { display: flex; justify-content: space-between; align-items: center; min-height: 112px; border-bottom: 1px solid var(--border); }
+.site-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 112px; border-bottom: 1px solid var(--border); }
 .brand { display: inline-flex; gap: 12px; align-items: center; font-size: 21px; font-weight: 850; letter-spacing: -.7px; }
 .brand-mark { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--gold); color: #191b21; font-size: 31px; font-weight: 950; transform: rotate(-5deg); letter-spacing: -3px; }
 .brand-mark span { font-size: 25px; padding-top: 3px; }
 .brand-accent { color: var(--gold); }
 .brand small { display: block; color: var(--muted); font-size: 9px; font-weight: 600; letter-spacing: 1.7px; margin-top: 0; }
+.header-actions { display: flex; align-items: center; gap: 16px; }
+.site-nav a { display: inline-block; padding: 8px 13px; border: 1px solid var(--border); border-radius: 8px; color: var(--gold); font-size: 13px; font-weight: 650; }
+.site-nav a:hover { background: var(--surface); border-color: var(--gold); }
 .local-badge { display: inline-flex; align-items: center; gap: 9px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 30px; color: #b7bdc8; font-size: 11px; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
 .intro { padding-block: 51px 31px; display: flex; justify-content: space-between; gap: 24px; align-items: center; }
@@ -88,6 +91,16 @@ h1 > span { color: var(--gold); }
 .muted { color: var(--muted); }
 .mobile-label { display: none; }
 .history-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 15px; margin-top: 11px; color: var(--muted); font-size: 10px; }
+.roster-panel { border: 1px solid var(--border); border-radius: 12px; overflow: auto; background: var(--surface); }
+.roster-panel:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.roster-table { width: 100%; min-width: 17rem; table-layout: fixed; border-collapse: collapse; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+.roster-table :is(th, td) { padding: 14px 19px; overflow-wrap: anywhere; }
+.roster-table th:first-child { width: 30%; text-align: left; }
+.roster-table thead { background: #20232b; color: var(--muted); font-size: 11px; }
+.roster-table thead th { vertical-align: bottom; }
+.roster-table tbody tr { border-top: 1px solid var(--border); }
+.roster-table tbody tr:hover { background: #20232c; }
+.roster-table td:nth-child(2) { color: var(--gold); font-weight: 700; }
 .notice { display: flex; gap: 13px; align-items: flex-start; background: #f5cb5c09; border: 1px solid #f5cb5c38; border-radius: 10px; padding: 17px 20px; margin-bottom: 20px; color: #d7c79d; }
 .notice > svg { flex-shrink: 0; color: var(--gold); margin-top: 2px; }
 .notice strong { color: #f2dfaf; font-size: 13px; }
@@ -115,7 +128,8 @@ h1 > span { color: var(--gold); }
   .brand { font-size: 18px; gap: 9px; }
   .brand small { font-size: 7px; }
   .brand-mark { height: 38px; width: 38px; font-size: 27px; border-radius: 10px; }
-  .local-badge { font-size: 0; padding: 8px; gap: 0; }
+  .local-badge { display: none; }
+  .site-nav a { padding: 7px 9px; font-size: 11px; text-align: center; }
   .intro { padding-block: 32px 26px; flex-direction: column; align-items: flex-start; gap: 20px; }
   h1 { letter-spacing: -1px; font-size: 32px; }
   .intro-text { font-size: 12px; }
@@ -143,6 +157,10 @@ h1 > span { color: var(--gold); }
   .battle-brawler { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 11px; }
   .mobile-label { display: block; color: var(--muted); font-size: 8px; font-weight: 500; letter-spacing: 1px; margin-bottom: 5px; text-transform: uppercase; }
   .history-meta { font-size: 9px; }
+  .roster-table { font-size: 12px; }
+  .roster-table :is(th, td) { padding: 10px 7px; }
+  .roster-table th:first-child { width: 26%; }
+  .roster-table thead { font-size: 10px; }
   .next-step { align-items: flex-start; font-size: 10px; }
   .site-footer { flex-direction: column; gap: 7px; margin-top: 22px; padding-block: 22px; }
 }
