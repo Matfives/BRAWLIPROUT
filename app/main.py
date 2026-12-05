@@ -1,6 +1,7 @@
 """Page locale : profil et cinq dernières parties, récupérés à chaque visite."""
 
 import asyncio
+import sqlite3
 from datetime import datetime
 from typing import Annotated
 
@@ -10,6 +11,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from app.battle_archive import ARCHIVE_DB, read_archive, save_battles
 from app.brawl_api import BrawlAPIError, BrawlClient
 from app.config import ROOT_DIR, ConfigurationError, Settings
 from app.presentation import PARIS, present_battles, present_profile
@@ -40,6 +42,8 @@ async def dashboard(request: Request, client: Annotated[httpx.AsyncClient, Depen
         "config_error": None,
         "profile_error": None,
         "battles_error": None,
+        "archive_count": None,
+        "archive_error": False,
         "fetched_at": None,
     }
     try:
@@ -56,10 +60,21 @@ async def dashboard(request: Request, client: Annotated[httpx.AsyncClient, Depen
         context["battles_error"] = battles_error
         if profile is not None:
             context["profile"] = present_profile(profile)
-        if items is not None:
-            context["battles"] = present_battles(items, settings.player_tag)
         if profile is not None or items is not None:
             context["fetched_at"] = datetime.now(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
+        try:
+            if items is None:
+                context["archive_count"], items = await asyncio.to_thread(
+                    read_archive, ARCHIVE_DB, settings.player_tag
+                )
+            else:
+                context["archive_count"] = await asyncio.to_thread(
+                    save_battles, ARCHIVE_DB, settings.player_tag, items
+                )
+        except sqlite3.Error:
+            context["archive_error"] = True
+        if items is not None:
+            context["battles"] = present_battles(items, settings.player_tag)
 
     return templates.TemplateResponse(
         request=request,

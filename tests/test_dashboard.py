@@ -38,22 +38,64 @@ def test_real_page_with_mock_api(client_factory, caplog):
     assert "Authorization" not in response.text
 
 
-def test_refresh_fetches_both_routes_again(client_factory, profile, battlelog):
-    def handler(request):
-        return httpx.Response(200, json=battlelog if request.url.path.endswith("/battlelog") else profile)
+def test_refresh_archives_all_items_and_deduplicates_before_display(client_factory, profile, battlelog):
+    client, requests = client_factory()
+    first = client.get("/")
+    assert first.status_code == 200
+    assert "42\u202f137" in first.text
+    assert "7 parties archivées" in first.text
+    assert first.text.count('<li class="battle-row">') == 5
 
-    client, requests = client_factory(handler)
-    assert "42\u202f137" in client.get("/").text
+    replay = client.get("/")
+    assert replay.status_code == 200
+    assert "7 parties archivées" in replay.text
+
     profile["trophies"] = 42145
     battlelog["items"].append({
         "battleTime": "20261205T150500.000Z",
         "battle": {"players": [{"tag": "#2ABC123", "brawler": {"name": "NOUVEAU BRAWLER"}}]},
     })
     response = client.get("/")
+    assert response.status_code == 200
     assert "42\u202f145" in response.text
     assert "NOUVEAU BRAWLER" in response.text
+    assert "8 parties archivées" in response.text
     assert response.text.count('<li class="battle-row">') == 5
-    assert len(requests) == 4
+    assert len(requests) == 6
+    assert sum(request.url.path.endswith("/battlelog") for request in requests) == 3
+
+
+def test_archive_survives_api_failure_and_remains_scoped_to_player(client_factory, monkeypatch):
+    client, _ = client_factory()
+    with client:
+        assert "7 parties archivées" in client.get("/").text
+
+    offline, _ = client_factory(lambda request: httpx.Response(503))
+    with offline:
+        response = offline.get("/")
+        assert response.status_code == 200
+        assert "Journal en ligne indisponible" in response.text
+        assert "Voici les dernières parties archivées." in response.text
+        assert "7 parties archivées" in response.text
+        assert "SPIKE" in response.text
+        assert response.text.count('<li class="battle-row">') == 5
+        assert "Dernière récupération" not in response.text
+
+        monkeypatch.setenv("BRAWL_PLAYER_TAG", "#OTHER")
+        other_player = offline.get("/")
+        assert other_player.status_code == 200
+        assert "0 parties archivées" in other_player.text
+        assert "SPIKE" not in other_player.text
+        assert '<li class="battle-row">' not in other_player.text
+
+
+def test_archive_error_keeps_successful_battlelog_visible(client_factory, archive_path):
+    archive_path.write_text("Fichier de test sans en-tête SQLite", encoding="utf-8")
+    client, _ = client_factory()
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Archive locale indisponible" in response.text
+    assert response.text.count('<li class="battle-row">') == 5
 
 
 @pytest.mark.parametrize("tag", ["2abc123", "#2ABC123", "  #2abc123  "])

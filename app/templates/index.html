@@ -76,13 +76,31 @@
 
     <section class="history" aria-labelledby="history-title">
       <div class="section-heading">
-        <div class="heading-with-count"><h2 id="history-title">Tes dernières parties</h2><span class="count">{{ battles | length }} / 5</span></div>
+        <div>
+          <div class="heading-with-count"><h2 id="history-title">Tes dernières parties</h2><span class="count">{{ battles | length }} / 5</span></div>
+          {% if archive_count is not none %}
+          <p class="archive-count">{{ archive_count }} {{ 'partie archivée' if archive_count == 1 else 'parties archivées' }}</p>
+          {% endif %}
+        </div>
         <span class="sort-label">{{ icon('clock', 15) }} De la plus récente à la plus ancienne</span>
       </div>
 
+      {% if archive_error %}
+      <div class="notice" role="alert">
+        {{ icon('alert') }}<div><strong>Archive locale indisponible</strong><p>Vérifie que le dossier du projet et le fichier battles.sqlite3 sont accessibles, puis actualise.</p></div>
+      </div>
+      {% endif %}
       {% if battles_error %}
-      <div class="notice" role="alert">{{ icon('alert') }}<div><strong>Historique indisponible</strong><p>{{ battles_error }}</p></div></div>
-      {% elif battles %}
+      <div class="notice" role="alert">
+        {{ icon('alert') }}
+        <div>
+          <strong>{{ 'Journal en ligne indisponible' if battles else 'Historique indisponible' }}</strong>
+          <p>{{ battles_error }}</p>
+          {% if battles %}<p>Voici les dernières parties archivées.</p>{% endif %}
+        </div>
+      </div>
+      {% endif %}
+      {% if battles %}
       <div class="battle-table">
         <div class="battle-columns" aria-hidden="true"><span>DATE &amp; HEURE</span><span>MODE / CARTE</span><span>BRAWLER</span><span>RÉSULTAT</span><span>TROPHÉES</span></div>
         <ol class="battle-list">
@@ -101,7 +119,7 @@
           {% endfor %}
         </ol>
       </div>
-      {% else %}
+      {% elif not battles_error %}
       <div class="empty-state">
         <span class="empty-icon">{{ icon('history', 30) }}</span>
         <h3>{{ 'Tes parties apparaîtront ici' if config_error else 'Aucune partie récente' }}</h3>
