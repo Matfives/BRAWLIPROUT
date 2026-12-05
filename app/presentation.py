@@ -4,6 +4,7 @@ import re
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+from app.battle_time import parse_battle_time
 from app.config import ConfigurationError, normalize_tag
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -55,19 +56,6 @@ def integer_or_none(value) -> int | None:
 
 def format_number(value: int) -> str:
     return f"{value:,}".replace(",", "\u202f")
-
-
-def parse_battle_time(value) -> datetime | None:
-    if not isinstance(value, str):
-        return None
-    # Format officiel : 20261205T142530.000Z. Accepte aussi une date ISO avec fuseau.
-    try:
-        date = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if date.tzinfo is None:
-            return None
-        return date.astimezone(timezone.utc)
-    except ValueError:
-        return None
 
 
 def find_brawler(battle: dict, player_tag: str) -> str:

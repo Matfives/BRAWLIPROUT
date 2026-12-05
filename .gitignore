@@ -5,6 +5,10 @@
 .venv/
 venv/
 
+# Archive SQLite locale et fichiers auxiliaires
+/battles.sqlite3
+/battles.sqlite3-*
+
 # Python
 __pycache__/
 *.py[cod]
