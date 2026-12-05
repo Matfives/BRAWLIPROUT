@@ -105,6 +105,7 @@ def present_brawlers(
             continue
         brawler_id = integer_or_none(entry.get("id"))
         brawlers.append({
+            "id": brawler_id,
             "name": name or "—",
             "trophies": integer_or_none(entry.get("trophies")),
             "prestige": integer_or_none(entry.get("prestigeLevel")),
@@ -133,7 +134,7 @@ def present_trophy_progress(delta: int, started_at: datetime, only_baseline: boo
     return f"{signed_delta} {unit} depuis le début du suivi"
 
 
-def present_battles(items: list, player_tag: str) -> list[dict]:
+def present_battles(items: list, player_tag: str, *, limit: int = 5) -> list[dict]:
     # Les dates absentes restent à la fin, dans l'ordre de réception de l'API.
     dated_items = [(as_dict(item), parse_battle_time(as_dict(item).get("battleTime"))) for item in items]
     dated_items.sort(
@@ -141,7 +142,7 @@ def present_battles(items: list, player_tag: str) -> list[dict]:
         reverse=True,
     )
     battles = []
-    for item, date in dated_items[:5]:
+    for item, date in dated_items[:limit]:
         battle = as_dict(item.get("battle"))
         event = as_dict(item.get("event"))
         mode = text_or(battle.get("mode"), text_or(event.get("mode"), ""))
@@ -167,6 +168,7 @@ def present_battles(items: list, player_tag: str) -> list[dict]:
             "result": result,
             "result_kind": result_kind,
             "trophy_change": f"{change:+d}" if change is not None else "Non fournie",
+            "trophy_change_is_match": mode == "duels" and change is not None,
             "trophy_kind": "positive" if change is not None and change > 0 else (
                 "negative" if change is not None and change < 0 else "neutral"
             ),

@@ -1,0 +1,18 @@
+{% macro stat(value) -%}
+  {% if value is none %}<span class="muted">—</span>{% else %}{{ value | format_number }}{% endif %}
+{%- endmacro %}
+
+{% macro progress_cell(progress, with_unit=false) -%}
+  {% if progress is none %}
+    {{ stat(none) }}
+  {% else %}
+    {% if progress.reached_prestige is not none %}
+      <span class="roster-prestige">Passage au prestige {{ progress.reached_prestige }}</span>
+    {% elif progress.delta is none %}
+      <span class="muted">Suivi commencé</span>
+    {% else %}
+      <strong class="{{ 'positive' if progress.delta > 0 else 'negative' if progress.delta < 0 else '' }}">{{ '+' if progress.delta > 0 else '' }}{{ progress.delta | format_number }}{% if with_unit %} {{ 'trophée' if progress.delta | abs == 1 else 'trophées' }}{% endif %}</strong>
+    {% endif %}
+    {% if progress.since %}<small class="roster-period">depuis le {{ progress.since | paris_date }}</small>{% endif %}
+  {% endif %}
+{%- endmacro %}

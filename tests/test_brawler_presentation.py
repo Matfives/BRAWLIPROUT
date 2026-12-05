@@ -27,10 +27,10 @@ def test_distinguishes_zero_from_unknown_and_keeps_incomplete_brawlers(profile):
     ])
 
     assert present_brawlers(profile) == [
-        {"name": "SHELLY", "trophies": 800, "prestige": 1, "current_streak": 0, "record_streak": 9, "progression": None},
-        {"name": "SPIKE", "trophies": 600, "prestige": None, "current_streak": None, "record_streak": None, "progression": None},
-        {"name": "COLT", "trophies": 0, "prestige": 0, "current_streak": None, "record_streak": 0, "progression": None},
-        {"name": "—", "trophies": None, "prestige": None, "current_streak": None, "record_streak": None, "progression": None},
+        {"id": 16000000, "name": "SHELLY", "trophies": 800, "prestige": 1, "current_streak": 0, "record_streak": 9, "progression": None},
+        {"id": 16000005, "name": "SPIKE", "trophies": 600, "prestige": None, "current_streak": None, "record_streak": None, "progression": None},
+        {"id": None, "name": "COLT", "trophies": 0, "prestige": 0, "current_streak": None, "record_streak": 0, "progression": None},
+        {"id": 16000003, "name": "—", "trophies": None, "prestige": None, "current_streak": None, "record_streak": None, "progression": None},
     ]
 
 

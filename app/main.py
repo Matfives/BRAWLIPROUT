@@ -1,15 +1,16 @@
-"""Tableau de bord local et liste des brawlers."""
+"""Tableau de bord local, liste et fiches des brawlers."""
 
 import asyncio
 import sqlite3
 from contextlib import asynccontextmanager
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.battle_archive import ARCHIVE_DB, read_archive
+from app.battle_archive import ARCHIVE_DB, read_archive, read_brawler_battles
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval
 from app.presentation import (
@@ -21,7 +22,14 @@ from app.presentation import (
     present_profile,
     present_trophy_progress,
 )
-from app.trophy_history import read_brawler_progress
+from app.trophy_chart import present_trophy_chart
+from app.trophy_history import BrawlerHistory, read_brawler_history, read_brawler_progress
+
+BRAWLER_PERIODS = {
+    "7": ("7 jours", 7),
+    "30": ("30 jours", 30),
+    "all": ("Tout le suivi", None),
+}
 
 
 @asynccontextmanager
@@ -44,6 +52,7 @@ app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="s
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates")
 templates.env.filters["format_number"] = format_number
 templates.env.filters["paris_date"] = lambda date: date.astimezone(PARIS).strftime("%d/%m/%Y")
+templates.env.filters["paris_datetime"] = lambda date: date.astimezone(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -110,33 +119,40 @@ async def dashboard(request: Request, refresh: bool = False):
     )
 
 
-@app.get("/brawlers", response_class=HTMLResponse)
-async def brawler_roster(request: Request, q: str = "", sort: str = "trophies"):
-    profile = None
-    profile_error = None
-    progress_by_id = {}
-    progress_error = False
-    query = q.strip()
-    if sort not in BRAWLER_SORT_OPTIONS:
-        sort = "trophies"
+def _roster_params(query: str, sort: str) -> dict[str, str]:
+    params = {}
+    if query.strip():
+        params["q"] = query.strip()
+    if sort in BRAWLER_SORT_OPTIONS and sort != "trophies":
+        params["sort"] = sort
+    return params
 
+
+async def _cached_profile(collector: Collector) -> tuple[str | None, dict | None, str | None]:
     try:
         settings = Settings.load()
     except ConfigurationError as error:
-        profile_error = str(error)
-    else:
-        collector = request.app.state.collector
-        result = await collector.profile_result(settings.player_tag)
-        if result is not None:
-            profile = result.profile
-            profile_error = result.profile_error
-        if profile is not None:
-            try:
-                progress_by_id = await asyncio.to_thread(
-                    read_brawler_progress, collector.archive_path, settings.player_tag
-                )
-            except sqlite3.Error:
-                progress_error = True
+        return None, None, str(error)
+    result = await collector.profile_result(settings.player_tag)
+    if result is None:
+        return settings.player_tag, None, None
+    return settings.player_tag, result.profile, result.profile_error
+
+
+@app.get("/brawlers", response_class=HTMLResponse)
+async def brawler_roster(request: Request, q: str = "", sort: str = "trophies"):
+    list_params = _roster_params(q, sort)
+    query = list_params.get("q", "")
+    sort = list_params.get("sort", "trophies")
+    collector = request.app.state.collector
+    player_tag, profile, profile_error = await _cached_profile(collector)
+    progress_by_id = {}
+    progress_error = False
+    if profile is not None and player_tag is not None:
+        try:
+            progress_by_id = await asyncio.to_thread(read_brawler_progress, collector.archive_path, player_tag)
+        except sqlite3.Error:
+            progress_error = True
 
     brawlers = (
         present_brawlers(profile, query=query, sort=sort, progress_by_id=progress_by_id)
@@ -153,7 +169,82 @@ async def brawler_roster(request: Request, q: str = "", sort: str = "trophies"):
             "brawlers": brawlers,
             "query": query,
             "sort": sort,
+            "list_params": list_params,
             "sort_options": BRAWLER_SORT_OPTIONS,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/brawlers/{brawler_id}", response_class=HTMLResponse)
+async def brawler_detail(
+    request: Request, brawler_id: str, q: str = "", sort: str = "trophies", period: str = "7"
+):
+    list_params = _roster_params(q, sort)
+    roster_url = request.url_for("brawler_roster").path
+    if list_params:
+        roster_url += "?" + urlencode(list_params)
+    context = {"roster_url": roster_url, "list_params": list_params}
+    period = period if period in BRAWLER_PERIODS else "7"
+    collector = request.app.state.collector
+
+    try:
+        selected_id = int(brawler_id)
+    except ValueError:
+        selected_id = 0
+
+    player_tag, profile, profile_error = None, None, None
+    if selected_id > 0:
+        player_tag, profile, profile_error = await _cached_profile(collector)
+    if selected_id > 0 and profile is None:
+        return templates.TemplateResponse(
+            request=request,
+            name="brawler_unavailable.html",
+            context={**context, "profile_unavailable": True, "profile_error": profile_error},
+            status_code=503,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    brawler = None
+    if profile is not None:
+        brawler = next((entry for entry in present_brawlers(profile) if entry["id"] == selected_id), None)
+    if brawler is None:
+        return templates.TemplateResponse(
+            request=request,
+            name="brawler_unavailable.html",
+            context=context,
+            status_code=404,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    history, items = BrawlerHistory(), []
+    history_error, battles_error = False, False
+    try:
+        history = await asyncio.to_thread(
+            read_brawler_history, collector.archive_path, player_tag, selected_id, days=BRAWLER_PERIODS[period][1]
+        )
+    except sqlite3.Error:
+        history_error = True
+    try:
+        items = await asyncio.to_thread(
+            read_brawler_battles, collector.archive_path, player_tag, selected_id, brawler["name"]
+        )
+    except sqlite3.Error:
+        battles_error = True
+
+    return templates.TemplateResponse(
+        request=request,
+        name="brawler_detail.html",
+        context={
+            **context,
+            "brawler": brawler,
+            "period": period,
+            "periods": BRAWLER_PERIODS,
+            "history": history,
+            "chart": present_trophy_chart(history.points),
+            "history_error": history_error,
+            "battles": present_battles(items, player_tag, limit=10),
+            "battles_error": battles_error,
         },
         headers={"Cache-Control": "no-store"},
     )
