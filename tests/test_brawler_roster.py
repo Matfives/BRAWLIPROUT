@@ -1,8 +1,12 @@
 import asyncio
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
 from app import main
+from app.presentation import PARIS
 
 
 def test_roster_reuses_home_profile_and_renders_zero_and_missing_values(client_factory, profile):
@@ -37,6 +41,55 @@ def test_roster_explains_when_the_configured_player_has_no_profile(client_factor
     assert "Aucun profil disponible" in response.text
     assert "« Actualiser »" in response.text
     assert "SHELLY" not in response.text
+    assert len(requests) == 2
+
+
+def test_search_and_sort_render_progress_without_collecting_again(client_factory, archive_path, profile):
+    profile["brawlers"].extend([
+        {"id": 16000001, "name": "COLT", "trophies": 700, "prestigeLevel": 0},
+        {"id": 16000008, "name": "NITA", "trophies": 12, "prestigeLevel": 1},
+    ])
+    client, requests = client_factory()
+    assert client.get("/").status_code == 200
+
+    now = datetime.now(timezone.utc)
+    first_shelly = now - timedelta(days=3)
+    old_point = (now - timedelta(days=9)).isoformat(timespec="microseconds")
+    with closing(sqlite3.connect(archive_path)) as connection, connection:
+        connection.executemany(
+            """
+            INSERT INTO brawler_trophy_points (player_tag, brawler_id, recorded_at, trophies, prestige)
+            VALUES ('#2ABC123', ?, ?, ?, ?)
+            """,
+            [
+                (16000001, old_point, 676, 0),
+                (16000000, first_shelly.isoformat(timespec="microseconds"), 800, 1),
+                (16000008, old_point, 990, 0),
+            ],
+        )
+
+    sorted_page = client.get("/brawlers", params={"sort": "progression"})
+    assert sorted_page.status_code == 200
+    assert '<option value="progression" selected>' in sorted_page.text
+    assert sorted_page.text.index("COLT") < sorted_page.text.index("SHELLY") < sorted_page.text.index("NITA")
+    assert ">+24</strong>" in sorted_page.text
+    assert ">0</strong>" in sorted_page.text
+    assert f"depuis le {first_shelly.astimezone(PARIS):%d/%m/%Y}" in sorted_page.text
+    assert "Suivi commencé" in sorted_page.text
+    assert "Passage au prestige 1" in sorted_page.text
+    assert "-978" not in sorted_page.text
+
+    filtered = client.get("/brawlers", params={"q": "CoL", "sort": "progression"})
+    assert filtered.status_code == 200
+    assert "COLT" in filtered.text and "SHELLY" not in filtered.text
+    assert 'form="clear-roster-query"' in filtered.text
+    assert '<input type="hidden" name="sort" value="progression">' in filtered.text
+
+    no_match = client.get("/brawlers", params={"q": "introuvable"})
+    assert "Aucun brawler ne correspond à ta recherche" in no_match.text
+
+    invalid_sort = client.get("/brawlers", params={"sort": "invalide"})
+    assert '<option value="trophies" selected>' in invalid_sort.text
     assert len(requests) == 2
 
 

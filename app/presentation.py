@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from app.battle_time import parse_battle_time
 from app.config import ConfigurationError, normalize_tag
+from app.trophy_history import BrawlerProgress
 
 PARIS = ZoneInfo("Europe/Paris")
 MODES = {
@@ -39,6 +40,13 @@ RESULTS = {
     "victory": ("Victoire", "victory"),
     "defeat": ("Défaite", "defeat"),
     "draw": ("Égalité", "draw"),
+}
+BRAWLER_SORT_OPTIONS = {
+    "trophies": "Trophées actuels",
+    "prestige": "Prestige",
+    "current_streak": "Série actuelle",
+    "record_streak": "Record de série",
+    "progression": "Progression récente",
 }
 
 
@@ -100,27 +108,42 @@ def present_profile(data: dict) -> dict:
     }
 
 
-def present_brawlers(profile: dict) -> list[dict]:
+def present_brawlers(
+    profile: dict,
+    *,
+    query: str = "",
+    sort: str = "trophies",
+    progress_by_id: dict[int, BrawlerProgress] | None = None,
+) -> list[dict]:
     entries = profile.get("brawlers")
     if not isinstance(entries, list):
         return []
 
-    brawlers = [
-        {
-            "name": text_or(entry.get("name"), "—"),
+    search = query.strip().casefold()
+    progress_by_id = progress_by_id or {}
+    brawlers = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        name = text_or(entry.get("name"), "")
+        if search not in name.casefold():
+            continue
+        brawler_id = integer_or_none(entry.get("id"))
+        brawlers.append({
+            "name": name or "—",
             "trophies": integer_or_none(entry.get("trophies")),
             "prestige": integer_or_none(entry.get("prestigeLevel")),
             "current_streak": integer_or_none(entry.get("currentWinStreak")),
             "record_streak": integer_or_none(entry.get("maxWinStreak")),
-        }
-        for entry in entries
-        if isinstance(entry, dict)
-    ]
+            "progression": progress_by_id.get(brawler_id) if brawler_id is not None else None,
+        })
 
     def sort_key(brawler):
-        trophies = brawler["trophies"]
-        # Un total inconnu vient après les totaux connus, y compris zéro.
-        return trophies is None, -trophies if trophies is not None else 0, brawler["name"].casefold()
+        value = brawler[sort]
+        if sort == "progression" and value is not None:
+            value = value.delta
+        # Une valeur inconnue vient après les valeurs connues, y compris zéro.
+        return value is None, -value if value is not None else 0, brawler["name"].casefold()
 
     return sorted(brawlers, key=sort_key)
 
