@@ -8,12 +8,33 @@
   {% if value is none %}<span class="muted">—</span>{% else %}{{ value | format_number }}{% endif %}
 {%- endmacro %}
 
+{% macro progress_cell(progress) -%}
+  {% if progress is none %}
+    {{ stat(none) }}
+  {% else %}
+    {% if progress.reached_prestige is not none %}
+      <span class="roster-prestige">Passage au prestige {{ progress.reached_prestige }}</span>
+    {% elif progress.delta is none %}
+      <span class="muted">Suivi commencé</span>
+    {% else %}
+      <strong class="{{ 'positive' if progress.delta > 0 else 'negative' if progress.delta < 0 else '' }}">{{ '+' if progress.delta > 0 else '' }}{{ progress.delta | format_number }}</strong>
+    {% endif %}
+    {% if progress.since %}<small class="roster-period">depuis le {{ progress.since | paris_date }}</small>{% endif %}
+  {% endif %}
+{%- endmacro %}
+
 {% block content %}
   <section class="intro" aria-labelledby="page-title">
     <div>
       <h1 id="page-title">Mes <span>brawlers</span></h1>
       {% if brawlers %}
-      <p class="intro-text">{{ profile.name }} · {{ brawlers | length }} {{ 'brawler débloqué' if brawlers | length == 1 else 'brawlers débloqués' }}</p>
+      {% set count = brawlers | length %}
+      {% if query %}
+      {% set noun = 'résultat' if count == 1 else 'résultats' %}
+      {% else %}
+      {% set noun = 'brawler débloqué' if count == 1 else 'brawlers débloqués' %}
+      {% endif %}
+      <p class="intro-text">{{ profile.name }} · {{ count }} {{ noun }}</p>
       {% endif %}
     </div>
   </section>
@@ -27,10 +48,44 @@
       <p>Reviens à l’accueil et clique sur « Actualiser » pour récupérer ton profil.</p>
     </div>
   </div>
-  {% elif not brawlers %}
+  {% else %}
+  <form class="roster-filters" method="get" action="{{ url_for('brawler_roster').path }}" aria-label="Recherche et tri des brawlers">
+    <label class="roster-filter">
+      <span>Rechercher un brawler</span>
+      <input type="search" name="q" value="{{ query }}" placeholder="Ex. Colt">
+    </label>
+    <label class="roster-filter">
+      <span>Trier par</span>
+      <select name="sort">
+        {% for key, label in sort_options.items() %}
+        <option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="roster-actions">
+      <button class="roster-apply" type="submit">Appliquer</button>
+      {% if query %}<button class="roster-clear" type="submit" form="clear-roster-query">Effacer la recherche</button>{% endif %}
+    </div>
+  </form>
+  {% if query %}
+  <form id="clear-roster-query" method="get" action="{{ url_for('brawler_roster').path }}">
+    <input type="hidden" name="sort" value="{{ sort }}">
+  </form>
+  {% endif %}
+
+  {% if progress_error %}
+  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Progression indisponible</strong><p>L’historique local des trophées n’a pas pu être lu.</p></div></div>
+  {% endif %}
+
+  {% if not brawlers %}
   <div class="empty-state">
+    {% if query %}
+    <h2>Aucun brawler ne correspond à ta recherche</h2>
+    <p>Essaie un autre nom ou efface la recherche.</p>
+    {% else %}
     <h2>Aucun brawler à afficher</h2>
     <p>Le profil disponible ne contient pas de brawler à afficher.</p>
+    {% endif %}
   </div>
   {% else %}
   <div class="roster-panel" role="region" aria-labelledby="page-title" tabindex="0">
@@ -38,10 +93,11 @@
       <thead>
         <tr>
           <th scope="col">Brawler</th>
-          <th scope="col" aria-sort="descending">Trophées actuels</th>
-          <th scope="col">Prestige</th>
-          <th scope="col">Série de victoires actuelle</th>
-          <th scope="col">Record de série</th>
+          <th scope="col"{% if sort == 'trophies' %} aria-sort="descending"{% endif %}>Trophées actuels</th>
+          <th scope="col"{% if sort == 'prestige' %} aria-sort="descending"{% endif %}>Prestige</th>
+          <th scope="col"{% if sort == 'current_streak' %} aria-sort="descending"{% endif %}>Série de victoires actuelle</th>
+          <th scope="col"{% if sort == 'record_streak' %} aria-sort="descending"{% endif %}>Record de série</th>
+          <th scope="col"{% if sort == 'progression' %} aria-sort="descending"{% endif %}>Progression <small class="roster-period">7 jours</small></th>
         </tr>
       </thead>
       <tbody>
@@ -52,10 +108,12 @@
           <td>{{ stat(brawler.prestige) }}</td>
           <td>{{ stat(brawler.current_streak) }}</td>
           <td>{{ stat(brawler.record_streak) }}</td>
+          <td>{{ progress_cell(brawler.progression) }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% endif %}
   {% endif %}
 {% endblock %}
