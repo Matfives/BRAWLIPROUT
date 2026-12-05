@@ -1,7 +1,7 @@
 # BRAWLIPROUT
 
 Tracker personnel Brawl Stars en **Python / FastAPI**, avec une page HTML/CSS en français.
-Le site affiche ton pseudo, ton tag, tes trophées actuels, tes **cinq dernières parties** et le nombre de parties archivées à l’adresse **http://127.0.0.1:8000**.
+Le site affiche ton pseudo, ton tag, tes trophées actuels et leur évolution depuis le premier relevé, tes **cinq dernières parties** et le nombre de parties archivées à l’adresse **http://127.0.0.1:8000**.
 
 Chaque partie présente sa date et son heure, son mode, sa carte, ton brawler, le résultat
 ou le classement en Showdown, et la variation de trophées si l’API la fournit.
@@ -103,6 +103,29 @@ Le compteur **N parties archivées** est lu dans SQLite pour le tag configuré. 
 conserve les parties après un redémarrage. Si le journal ne répond plus, la page affiche
 jusqu’à cinq parties issues de l’archive avec une indication de leur provenance.
 
+## Historique des trophées
+
+Le premier profil valide crée un relevé du compte et de chaque brawler présent. Les dates
+sont enregistrées en UTC dans `battles.sqlite3`. Les tables de suivi s’ajoutent au fichier
+existant et les parties déjà archivées sont conservées. Le site réutilise le profil reçu
+à l’ouverture ou avec **Actualiser**. Une panne du journal laisse le suivi du profil
+fonctionner et une panne du profil laisse l’archivage des parties fonctionner.
+
+Le relevé du compte est identifié par le tag normalisé. Pour chaque brawler, le site garde
+son ID Supercell et son nom. Un nouveau relevé est ajouté lorsque les trophées du compte
+changent, ou, pour un brawler, lorsque ses trophées ou son `prestigeLevel` changent.
+La comparaison se fait avec le dernier relevé dans la même transaction SQLite. Deux
+actualisations identiques ne créent qu’un seul point et un retour à une ancienne valeur
+est enregistré comme une nouvelle évolution.
+
+Un prestige absent reste inconnu pour le relevé concerné. Si seuls les trophées changent,
+le point peut contenir un prestige inconnu et les comparaisons suivantes utilisent la
+dernière valeur de prestige confirmée. Un prestige de zéro explicitement fourni est enregistré.
+
+Sous les trophées du compte, **Suivi commencé aujourd’hui** s’affiche le jour du premier
+relevé tant que le total n’a pas changé. Ensuite, l’indicateur affiche l’écart entre le
+total actuel et le premier relevé du compte.
+
 ## API et confidentialité
 
 Le serveur appelle uniquement ces routes de l’[API officielle](https://developer.brawlstars.com/#/documentation) :
@@ -138,6 +161,8 @@ manquants, les erreurs API/réseau, l’échappement HTML et l’absence du jeto
 La fixture de sept parties vérifie que cinq restent affichées et que le compteur passe de 7 à 7 lors
 d’un nouvel appel avec la même réponse, puis à 8 après l’ajout d’une partie. Un test lance aussi deux
 écritures simultanées dans la même base.
+Le suivi des trophées est testé avec deux brawlers, des actualisations identiques et simultanées,
+des hausses et baisses, des changements de prestige et une archive de parties créée par la V1.
 
 Le démarrage local peut aussi être vérifié, serveur lancé, depuis un deuxième terminal PowerShell :
 
@@ -156,6 +181,7 @@ La connexion à un vrai compte nécessite ton jeton personnel et une IP autoris�
 3. Relève **N parties archivées**, puis clique sur **Actualiser** avec un journal inchangé. Le total reste stable.
 4. Joue une partie, attends qu’elle apparaisse dans le journal et clique sur **Actualiser**. Vérifie son apparition et l’augmentation du total.
 5. Redémarre le serveur et vérifie que le total est toujours là. Coupe temporairement la connexion Internet puis actualise pour vérifier que la page garde le total et les parties archivées.
+6. Au premier relevé de trophées, vérifie que **Suivi commencé aujourd’hui** apparaît et note le total de départ. Après une partie qui fait varier le total, clique sur **Actualiser** et compare l’écart affiché avec ce total de départ. Redémarre le serveur pour vérifier que le même point de départ est utilisé.
 
 ## Structure
 
@@ -166,6 +192,7 @@ app/
   brawl_api.py        # Client HTTP officiel et messages d’erreur
   battle_archive.py   # Stockage SQLite et lecture des parties archivées
   battle_time.py      # Lecture des dates du journal
+  trophy_history.py   # Relevés SQLite du compte et des brawlers
   presentation.py     # Tri, recherche du brawler et formatage
   templates/index.html
   static/             # CSS et icône locales

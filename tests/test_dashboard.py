@@ -95,7 +95,28 @@ def test_archive_error_keeps_successful_battlelog_visible(client_factory, archiv
     response = client.get("/")
     assert response.status_code == 200
     assert "Archive locale indisponible" in response.text
+    assert "Suivi des trophées indisponible" in response.text
+    assert "42\u202f137" in response.text
     assert response.text.count('<li class="battle-row">') == 5
+
+
+def test_trophy_progress_uses_first_profile_across_refreshes(client_factory, profile):
+    client, requests = client_factory()
+    first_total = profile["trophies"]
+    for delta, message in (
+        (0, "Suivi commencé aujourd’hui"),
+        (0, "Suivi commencé aujourd’hui"),
+        (24, "+24 trophées depuis le début du suivi"),
+        (-5, "-5 trophées depuis le début du suivi"),
+        (0, "0 trophées depuis le début du suivi"),
+    ):
+        profile["trophies"] = first_total + delta
+        response = client.get("/")
+        assert response.status_code == 200
+        assert message in response.text
+
+    assert len(requests) == 10
+    assert sum(request.url.path.endswith("/battlelog") for request in requests) == 5
 
 
 @pytest.mark.parametrize("tag", ["2abc123", "#2ABC123", "  #2abc123  "])
@@ -185,10 +206,15 @@ def test_partial_api_failure_keeps_other_section(client_factory, profile, battle
     if failed_section == "profile":
         assert "Profil indisponible" in response.text
         assert "SPIKE" in response.text
+        assert "7 parties archivées" in response.text
+        assert "Suivi commencé aujourd’hui" not in response.text
     else:
         assert "Historique indisponible" in response.text
         assert "ProutMan" in response.text
         assert "Aucune partie récente" not in response.text
+        assert "Suivi commencé aujourd’hui" in response.text
+        profile["trophies"] += 24
+        assert "+24 trophées depuis le début du suivi" in client.get("/").text
 
 
 def test_empty_battlelog(client_factory, profile):
