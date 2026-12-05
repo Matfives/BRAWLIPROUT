@@ -32,10 +32,16 @@
   </div>
   {% else %}
   <form class="roster-filters" method="get" action="{{ url_for('brawler_roster').path }}" aria-label="Recherche et tri des brawlers">
-    <label class="roster-filter">
-      <span>Rechercher un brawler</span>
-      <input type="search" name="q" value="{{ query }}" placeholder="Ex. Colt">
-    </label>
+    <div class="roster-filter roster-search">
+      <label for="brawler-search">Rechercher un brawler</label>
+      <div class="roster-search-box">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
+          <circle cx="10.5" cy="10.5" r="5.75"/><path d="m15 15 4.5 4.5"/>
+        </svg>
+        <input id="brawler-search" type="search" name="q" value="{{ query }}" placeholder="Ex. Colt" enterkeyhint="search">
+        {% if query %}<button class="roster-clear" type="submit" form="clear-roster-query">Effacer la recherche</button>{% endif %}
+      </div>
+    </div>
     <label class="roster-filter">
       <span>Trier par</span>
       <select name="sort">
@@ -44,10 +50,7 @@
         {% endfor %}
       </select>
     </label>
-    <div class="roster-actions">
-      <button class="roster-apply" type="submit">Appliquer</button>
-      {% if query %}<button class="roster-clear" type="submit" form="clear-roster-query">Effacer la recherche</button>{% endif %}
-    </div>
+    <button class="refresh-button roster-apply" type="submit">Appliquer</button>
   </form>
   {% if query %}
   <form id="clear-roster-query" method="get" action="{{ url_for('brawler_roster').path }}">
