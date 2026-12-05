@@ -44,8 +44,8 @@
         <p class="intro-text">Ton profil et tes dernières parties, au même endroit.</p>
       </div>
       <form method="get" action="/" class="refresh-form">
-        <button class="refresh-button" type="submit">{{ icon('refresh', 18) }} Actualiser</button>
-        <span class="refresh-hint">Après une partie, fais le point.</span>
+        <button class="refresh-button" type="submit" name="refresh" value="1">{{ icon('refresh', 18) }} Actualiser</button>
+        <span class="refresh-hint">{{ 'Collecte en cours.' if collection_in_progress else 'Après une partie, fais le point.' }}</span>
       </form>
     </section>
 
@@ -126,8 +126,16 @@
       {% elif not battles_error %}
       <div class="empty-state">
         <span class="empty-icon">{{ icon('history', 30) }}</span>
-        <h3>{{ 'Tes parties apparaîtront ici' if config_error else 'Aucune partie récente' }}</h3>
-        <p>{{ 'Configure ton accès à l’API pour retrouver tes cinq dernières parties.' if config_error else 'Le journal est vide. Joue une partie, puis clique sur « Actualiser ».' }}</p>
+        {% if config_error %}
+        <h3>Tes parties apparaîtront ici</h3>
+        <p>Configure ton accès à l’API pour retrouver tes cinq dernières parties.</p>
+        {% elif collection_in_progress and not fetched_at %}
+        <h3>Collecte en cours</h3>
+        <p>Clique sur « Actualiser » pour afficher le résultat de cette collecte.</p>
+        {% else %}
+        <h3>Aucune partie récente</h3>
+        <p>Le journal est vide. Joue une partie, puis clique sur « Actualiser ».</p>
+        {% endif %}
       </div>
       {% endif %}
 

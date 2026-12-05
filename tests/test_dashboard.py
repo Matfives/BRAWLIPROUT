@@ -46,7 +46,7 @@ def test_refresh_archives_all_items_and_deduplicates_before_display(client_facto
     assert "7 parties archivées" in first.text
     assert first.text.count('<li class="battle-row">') == 5
 
-    replay = client.get("/")
+    replay = client.get("/?refresh=1")
     assert replay.status_code == 200
     assert "7 parties archivées" in replay.text
 
@@ -55,7 +55,7 @@ def test_refresh_archives_all_items_and_deduplicates_before_display(client_facto
         "battleTime": "20261205T150500.000Z",
         "battle": {"players": [{"tag": "#2ABC123", "brawler": {"name": "NOUVEAU BRAWLER"}}]},
     })
-    response = client.get("/")
+    response = client.get("/?refresh=1")
     assert response.status_code == 200
     assert "42\u202f145" in response.text
     assert "NOUVEAU BRAWLER" in response.text
@@ -68,11 +68,11 @@ def test_refresh_archives_all_items_and_deduplicates_before_display(client_facto
 def test_archive_survives_api_failure_and_remains_scoped_to_player(client_factory, monkeypatch):
     client, _ = client_factory()
     with client:
-        assert "7 parties archivées" in client.get("/").text
+        assert "7 parties archivées" in client.get("/?refresh=1").text
 
     offline, _ = client_factory(lambda request: httpx.Response(503))
     with offline:
-        response = offline.get("/")
+        response = offline.get("/?refresh=1")
         assert response.status_code == 200
         assert "Journal en ligne indisponible" in response.text
         assert "Voici les dernières parties archivées." in response.text
@@ -111,7 +111,7 @@ def test_trophy_progress_uses_first_profile_across_refreshes(client_factory, pro
         (0, "0 trophées depuis le début du suivi"),
     ):
         profile["trophies"] = first_total + delta
-        response = client.get("/")
+        response = client.get("/?refresh=1")
         assert response.status_code == 200
         assert message in response.text
 
@@ -214,7 +214,7 @@ def test_partial_api_failure_keeps_other_section(client_factory, profile, battle
         assert "Aucune partie récente" not in response.text
         assert "Suivi commencé aujourd’hui" in response.text
         profile["trophies"] += 24
-        assert "+24 trophées depuis le début du suivi" in client.get("/").text
+        assert "+24 trophées depuis le début du suivi" in client.get("/?refresh=1").text
 
 
 def test_empty_battlelog(client_factory, profile):

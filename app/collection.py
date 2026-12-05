@@ -14,7 +14,7 @@ import httpx
 
 from app.battle_archive import save_battles
 from app.brawl_api import BrawlAPIError, BrawlClient
-from app.config import Settings
+from app.config import ConfigurationError, Settings
 from app.trophy_history import TrophyProgress, save_trophy_points
 
 LOGGER = logging.getLogger("uvicorn.error")
@@ -64,6 +64,13 @@ class Collector:
         self.archive_path = archive_path
         self._client_factory = client_factory
         self._in_flight: dict[str, asyncio.Task[CollectionResult]] = {}
+        self._latest: dict[str, CollectionResult] = {}
+
+    def is_collecting(self, player_tag: str) -> bool:
+        return player_tag in self._in_flight
+
+    def latest(self, player_tag: str) -> CollectionResult | None:
+        return self._latest.get(player_tag)
 
     async def collect(self, settings: Settings, origin: Origin) -> CollectionResult:
         # Sur la boucle du serveur, aucun await ne sépare la recherche du démarrage.
@@ -80,6 +87,7 @@ class Collector:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         self._in_flight.clear()
+        self._latest.clear()
 
     async def _run(self, settings: Settings, origin: Origin) -> CollectionResult:
         try:
@@ -102,6 +110,7 @@ class Collector:
                     await saving
                     raise
             self._log_result(origin, result)
+            self._latest[settings.player_tag] = result
             return result
         finally:
             self._in_flight.pop(settings.player_tag, None)
@@ -132,3 +141,14 @@ class Collector:
         if result.items is not None:
             journal_status = "reçu, archive indisponible" if result.archive_error else f"OK ({len(result.items)} reçues)"
         log_collection(origin, profile_status, journal_status)
+
+
+async def collect_periodically(collector: Collector, interval_seconds: float) -> None:
+    while True:
+        try:
+            await collector.collect(Settings.load(), "automatique")
+        except ConfigurationError:
+            log_collection("automatique", "ignoré (configuration)", "ignoré (configuration)")
+        except Exception:
+            log_collection("automatique", "collecte interrompue", "collecte interrompue")
+        await asyncio.sleep(interval_seconds)

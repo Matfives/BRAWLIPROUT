@@ -23,6 +23,7 @@ def isolated_config(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setenv("BRAWL_API_TOKEN", TEST_TOKEN)
     monkeypatch.setenv("BRAWL_PLAYER_TAG", "2abc123")
+    monkeypatch.delenv("BRAWL_COLLECT_INTERVAL_SECONDS", raising=False)
 
 
 @pytest.fixture
@@ -36,7 +37,7 @@ def battlelog():
 
 
 @pytest.fixture
-def client_factory(archive_path, profile, battlelog):
+def collector_factory(archive_path, profile, battlelog):
     original_collector = main.app.state.collector
 
     def make_client(handler=None):
@@ -52,7 +53,16 @@ def client_factory(archive_path, profile, battlelog):
             return httpx.AsyncClient(transport=httpx.MockTransport(respond))
 
         main.app.state.collector = Collector(archive_path, mock_client)
-        return TestClient(main.app), requests
+        return main.app.state.collector, requests
 
     yield make_client
     main.app.state.collector = original_collector
+
+
+@pytest.fixture
+def client_factory(collector_factory):
+    def make_client(handler=None):
+        _, requests = collector_factory(handler)
+        return TestClient(main.app), requests
+
+    return make_client

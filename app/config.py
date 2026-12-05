@@ -1,18 +1,55 @@
 """Configuration locale, jamais transmise au navigateur."""
 
+import logging
 import os
 import re
 from dataclasses import dataclass, field
+from math import isfinite
 from pathlib import Path
 
 from dotenv import dotenv_values
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE = ROOT_DIR / ".env"
+DEFAULT_COLLECT_INTERVAL_SECONDS = 600.0
 
 
 class ConfigurationError(ValueError):
     pass
+
+
+def _read_local_env() -> dict[str, str | None]:
+    try:
+        return dotenv_values(ENV_FILE, encoding="utf-8-sig", interpolate=False)
+    except (OSError, UnicodeError):
+        raise ConfigurationError(
+            "Impossible de lire le fichier .env. Vérifie ses permissions "
+            "et enregistre-le en UTF-8."
+        ) from None
+
+
+def load_collect_interval() -> float:
+    try:
+        values = _read_local_env()
+    except ConfigurationError:
+        return DEFAULT_COLLECT_INTERVAL_SECONDS
+
+    raw = (os.environ.get("BRAWL_COLLECT_INTERVAL_SECONDS", values.get("BRAWL_COLLECT_INTERVAL_SECONDS")) or "").strip()
+    if not raw:
+        return DEFAULT_COLLECT_INTERVAL_SECONDS
+    try:
+        seconds = float(raw)
+    except ValueError:
+        pass
+    else:
+        if isfinite(seconds) and seconds > 0:
+            return seconds
+
+    logging.getLogger("uvicorn.error").warning(
+        "BRAWL_COLLECT_INTERVAL_SECONDS invalide. Intervalle par défaut utilisé (%g s).",
+        DEFAULT_COLLECT_INTERVAL_SECONDS,
+    )
+    return DEFAULT_COLLECT_INTERVAL_SECONDS
 
 
 def normalize_tag(value: str) -> str:
@@ -34,14 +71,8 @@ class Settings:
 
     @classmethod
     def load(cls) -> "Settings":
-        # Relu à chaque actualisation, sans modifier l'environnement du processus.
-        try:
-            values = dotenv_values(ENV_FILE, encoding="utf-8-sig", interpolate=False)
-        except (OSError, UnicodeError):
-            raise ConfigurationError(
-                "Impossible de lire le fichier .env. Vérifie ses permissions "
-                "et enregistre-le en UTF-8."
-            ) from None
+        # Relu à chaque collecte, sans modifier l'environnement du processus.
+        values = _read_local_env()
 
         token = (os.environ.get("BRAWL_API_TOKEN", values.get("BRAWL_API_TOKEN")) or "").strip()
         tag = (os.environ.get("BRAWL_PLAYER_TAG", values.get("BRAWL_PLAYER_TAG")) or "").strip()
