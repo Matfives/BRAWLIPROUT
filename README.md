@@ -1,2 +1,150 @@
 # BRAWLIPROUT
-HELLO
+
+Tracker personnel Brawl Stars en **Python / FastAPI**, avec une page HTML/CSS en français.
+Cette première version affiche ton pseudo, ton tag, tes trophées actuels et tes **cinq dernières parties** à l’adresse **http://127.0.0.1:8000**.
+
+Chaque partie présente sa date et son heure, son mode, sa carte, ton brawler, le résultat
+ou le classement en Showdown, et la variation de trophées si l’API la fournit.
+Le bouton **Actualiser** récupère à nouveau le profil et l’historique auprès de l’API officielle.
+Les heures sont converties en **Europe/Paris**, avec le changement d’heure été/hiver.
+
+## Installation sous Windows (PowerShell)
+
+Prérequis : Python **3.11 ou plus récent**, avec le lanceur `py`, et une connexion Internet.
+Ouvre le dossier `BRAWLIPROUT` dans VS Code et exécute ces commandes dans le terminal PowerShell, à la racine du dépôt.
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+if (-not (Test-Path -LiteralPath .env)) {
+    Copy-Item -LiteralPath .env.example -Destination .env
+}
+```
+
+Le bloc crée `.env` à partir de `.env.example` seulement si `.env` n’existe pas.
+Les commandes utilisent directement le Python de `.venv`.
+Si `py` n’est pas disponible, utilise `python -m venv .venv` pour créer l’environnement.
+
+Ouvre ensuite `.env` dans VS Code, ou avec cette commande :
+
+```powershell
+notepad .env
+```
+
+Renseigne ton jeton et remplace le tag fictif dans `.env`.
+
+```dotenv
+BRAWL_API_TOKEN=
+BRAWL_PLAYER_TAG="#2ABC123"
+```
+
+- Crée un compte puis un jeton sur le [portail officiel Brawl Stars](https://developer.brawlstars.com/).
+  Autorise **l’adresse IP publique de ta connexion Internet** dans les paramètres du jeton.
+  `127.0.0.1` est l’adresse du site local ; ce n’est pas l’IP à autoriser auprès de Supercell.
+  Si ton IP publique change ou si tu utilises un VPN, mets l’autorisation à jour.
+- Colle uniquement le jeton dans `BRAWL_API_TOKEN`, sans le mot `Bearer`.
+- Copie ton **tag de joueur** depuis le jeu, avec ou sans `#` : `"#2ABC123"` et `2ABC123`
+  sont acceptés, y compris en minuscules. Ce n’est ni ton pseudo ni un tag de club.
+  Les guillemets autour d’un tag commençant par `#` évitent toute ambiguïté avec les commentaires `.env`.
+
+Lance le site depuis la racine du dépôt :
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+Ouvre **http://127.0.0.1:8000** dans ton navigateur. Pour arrêter le serveur, presse **Ctrl+C**
+dans le terminal. Pour un prochain lancement, seule la commande `uvicorn` ci-dessus est nécessaire.
+Si le port est déjà utilisé, arrête l’autre serveur avant de relancer cette commande.
+
+## Utilisation et erreurs
+
+Les données sont récupérées à l’ouverture de la page et à chaque clic sur **Actualiser**.
+Après une partie, attends qu’elle apparaisse dans l’API ; si elle n’est pas encore visible,
+réessaie un peu plus tard. Il n’y a ni actualisation automatique ni données de démonstration
+dans l’application normale.
+
+Le serveur relit `.env` à chaque visite : après une correction, clique sur **Actualiser**.
+D’éventuelles variables `BRAWL_API_TOKEN` et `BRAWL_PLAYER_TAG` déjà définies dans l’environnement
+PowerShell ont priorité sur le fichier.
+
+| Situation | Comportement |
+| --- | --- |
+| `.env` absent, valeur manquante ou valeur d’exemple | Message de configuration sur la page ; le serveur démarre quand même. |
+| Jeton ou IP refusés (401/403) | Message invitant à vérifier le jeton et l’IP publique autorisée. |
+| Joueur introuvable (404) | Message invitant à corriger le tag de joueur. |
+| Limite de requêtes (429) | Invitation à attendre avant de réessayer. |
+| Maintenance, erreur serveur, connexion impossible ou délai dépassé | Message d’indisponibilité ; le bouton reste accessible. |
+| Une seule des deux routes échoue | L’autre section reste affichée si sa requête a réussi. |
+| Journal vide | Message « Aucune partie récente », avec le profil toujours visible. |
+| Champ absent dans une partie | Mention « non renseigné » ou « Non fournie », sans bloquer les autres parties. |
+
+Les parties sont triées par date décroissante avant d’en retenir cinq. Si une date est absente
+ou illisible, la partie est placée après les dates connues. Le brawler est recherché par **tag**
+dans toutes les équipes ou tous les joueurs, et non par sa position dans la liste ; les listes
+de brawlers du mode Duels sont aussi prises en charge. Les noms des cartes et brawlers restent
+ceux fournis par l’API. Un mode inconnu reste affichable.
+
+## API et confidentialité
+
+Le serveur appelle uniquement ces routes de l’[API officielle](https://developer.brawlstars.com/#/documentation) :
+
+```text
+GET https://api.brawlstars.com/v1/players/{tag}
+GET https://api.brawlstars.com/v1/players/{tag}/battlelog
+```
+
+Le `#` du tag est encodé en `%23`. Le jeton est envoyé dans l’en-tête `Authorization: Bearer …`
+**uniquement par le serveur**. Il n’est inclus ni dans le HTML, ni dans une URL, ni dans les logs
+de l’application. Les corps d’erreur bruts de l’API ne sont pas affichés ni journalisés.
+Les ressources HTML/CSS sont locales, sans dépendance à un CDN.
+
+`.env` et `.venv/` sont exclus par `.gitignore`. Ne publie jamais ton `.env` ni ton jeton.
+Cette version ne conserve pas les parties : il n’y a pas encore de SQLite, de collecte automatique,
+de calcul du winrate, de graphiques ou de suivi du prestige. Seul l’historique récent retourné
+par l’API est disponible.
+
+## Tests sans clé réelle
+
+Depuis la racine du dépôt :
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Les tests utilisent `httpx.MockTransport` et des réponses fictives dans `tests/fixtures/`.
+Ils ne lisent pas ton `.env`, ne contactent pas Supercell et vérifient le rendu HTML de la vraie route `/`.
+Ils couvrent notamment le tri et la limite de cinq parties, les équipes et joueurs en Showdown,
+le rafraîchissement, les changements d’heure, les variations positives/négatives/nulles, les champs
+manquants, les erreurs API/réseau, l’échappement HTML et l’absence du jeton dans le HTML et les logs.
+
+Le démarrage local peut aussi être vérifié, serveur lancé, depuis un deuxième terminal PowerShell :
+
+```powershell
+(Invoke-WebRequest -Uri http://127.0.0.1:8000 -UseBasicParsing).StatusCode
+```
+
+Le résultat attendu est `200`, même sans configuration : la page explique alors comment la compléter.
+
+### À valider avec ton compte
+
+La connexion à un vrai compte nécessite ton jeton personnel et une IP autorisée. Après configuration :
+
+1. Vérifie que le pseudo, le tag et le total de trophées correspondent au jeu.
+2. Compare les cinq dernières parties, leurs brawlers, cartes et résultats avec ton journal en jeu.
+3. Joue une partie puis clique sur **Actualiser** pour vérifier son apparition et la mise à jour des trophées.
+4. Vérifie les heures locales et, si disponibles dans tes parties, les classements Showdown et variations de trophées.
+
+## Structure
+
+```text
+app/
+  main.py             # Page FastAPI et chargement des deux sections
+  config.py           # Lecture de .env et normalisation du tag
+  brawl_api.py        # Client HTTP officiel et messages d’erreur
+  presentation.py     # Tri, recherche du brawler et formatage
+  templates/index.html
+  static/             # CSS et icône locales
+tests/                # Tests isolés et réponses API simulées
+```
