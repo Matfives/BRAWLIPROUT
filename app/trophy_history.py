@@ -1,6 +1,7 @@
 """Relevés locaux des trophées du compte et de ses brawlers."""
 
 import sqlite3
+from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -56,14 +57,31 @@ class BrawlerProgress:
     reached_prestige: int | None = None
 
 
-def _brawler_progress(points: list[sqlite3.Row], cutoff: str) -> BrawlerProgress:
-    if len(points) == 1:
-        return BrawlerProgress()
+@dataclass(frozen=True)
+class BrawlerTrophyPoint:
+    recorded_at: datetime
+    trophies: int
+    reached_prestige: int | None = None
 
-    baseline_index = next(
-        (i for i in range(len(points) - 1, -1, -1) if points[i]["recorded_at"] <= cutoff),
-        None,
-    )
+
+@dataclass(frozen=True)
+class BrawlerHistory:
+    points: tuple[BrawlerTrophyPoint, ...] = ()
+    progress: BrawlerProgress | None = None
+
+
+def _brawler_period(
+    points: list[sqlite3.Row], cutoff: str | None
+) -> tuple[BrawlerProgress, int, dict[int, int]]:
+    if len(points) == 1:
+        return BrawlerProgress(), 0, {}
+
+    baseline_index = None
+    if cutoff is not None:
+        baseline_index = next(
+            (i for i in range(len(points) - 1, -1, -1) if points[i]["recorded_at"] <= cutoff),
+            None,
+        )
     since = None
     if baseline_index is None:
         baseline_index = 0
@@ -74,55 +92,97 @@ def _brawler_progress(points: list[sqlite3.Row], cutoff: str) -> BrawlerProgress
         (point["prestige"] for point in reversed(points[:baseline_index + 1]) if point["prestige"] is not None),
         None,
     )
-    previous_trophies = baseline["trophies"]
+    previous_index = baseline_index
+    resets = {}
     reached_prestige = None
-    for point in points[baseline_index + 1:]:
+    for index in range(baseline_index + 1, len(points)):
+        point = points[index]
         prestige = point["prestige"]
         if prestige is None:
             continue
         # On ne déduit une remise à zéro que de deux niveaux confirmés et d'une baisse du compteur.
-        if previous_prestige is not None and prestige > previous_prestige and point["trophies"] < previous_trophies:
+        if (
+            previous_prestige is not None
+            and prestige > previous_prestige
+            and point["trophies"] < points[previous_index]["trophies"]
+        ):
             reached_prestige = prestige
+            # Le compteur bas a parfois été observé avant que le nouveau niveau soit renseigné.
+            reset_index = next(
+                i for i in range(previous_index + 1, index + 1) if points[i]["trophies"] <= point["trophies"]
+            )
+            resets[reset_index] = prestige
         previous_prestige = prestige
-        previous_trophies = point["trophies"]
+        previous_index = index
 
-    if reached_prestige is not None:
-        return BrawlerProgress(since=since, reached_prestige=reached_prestige)
-    return BrawlerProgress(delta=points[-1]["trophies"] - baseline["trophies"], since=since)
+    delta = points[-1]["trophies"] - baseline["trophies"] if reached_prestige is None else None
+    return BrawlerProgress(delta=delta, since=since, reached_prestige=reached_prestige), baseline_index, resets
 
 
-def read_brawler_progress(
-    path: Path, player_tag: str, *, now: datetime | None = None
-) -> dict[int, BrawlerProgress]:
-    """Lit en une requête les relevés du joueur et calcule les écarts par ID."""
+def _read_brawler_rows(
+    path: Path, player_tag: str, brawler_id: int | None = None
+) -> Iterator[sqlite3.Row]:
     if not path.is_file():
-        return {}
-    player_tag = normalize_tag(player_tag)
-    now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    cutoff = (now_utc - timedelta(days=7)).isoformat(timespec="microseconds")
+        return
+    criteria = "player_tag = ?"
+    parameters = (normalize_tag(player_tag),)
+    if brawler_id is not None:
+        criteria += " AND brawler_id = ?"
+        parameters += (brawler_id,)
     uri = path.resolve().as_uri() + "?mode=ro"
 
     with closing(sqlite3.connect(uri, uri=True)) as connection:
         connection.row_factory = sqlite3.Row
         try:
             rows = connection.execute(
-                """
+                f"""
                 SELECT brawler_id, recorded_at, trophies, prestige
                 FROM brawler_trophy_points
-                WHERE player_tag = ?
+                WHERE {criteria}
                 ORDER BY brawler_id, recorded_at, id
                 """,
-                (player_tag,),
+                parameters,
             )
         except sqlite3.OperationalError as error:
             if str(error) == "no such table: brawler_trophy_points":
-                return {}  # Une ancienne archive peut ne contenir que les parties.
+                return  # Une ancienne archive peut ne contenir que les parties.
             raise
+        yield from rows
 
-        return {
-            brawler_id: _brawler_progress(list(points), cutoff)
-            for brawler_id, points in groupby(rows, key=lambda row: row["brawler_id"])
-        }
+
+def _cutoff(days: int, now: datetime | None) -> str:
+    now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    return (now_utc - timedelta(days=days)).isoformat(timespec="microseconds")
+
+
+def read_brawler_progress(
+    path: Path, player_tag: str, *, now: datetime | None = None
+) -> dict[int, BrawlerProgress]:
+    """Lit en une requête les relevés du joueur et calcule les écarts par ID."""
+    cutoff = _cutoff(7, now)
+    rows = _read_brawler_rows(path, player_tag)
+    progress_by_id = {}
+    for brawler_id, points in groupby(rows, key=lambda row: row["brawler_id"]):
+        progress, _, _ = _brawler_period(list(points), cutoff)
+        progress_by_id[brawler_id] = progress
+    return progress_by_id
+
+
+def read_brawler_history(
+    path: Path, player_tag: str, brawler_id: int, *, days: int | None = 7, now: datetime | None = None
+) -> BrawlerHistory:
+    """Renvoie les relevés de la période, avec le relevé de référence pour l'écart."""
+    points = list(_read_brawler_rows(path, player_tag, brawler_id))
+    if not points:
+        return BrawlerHistory()
+    progress, baseline, resets = _brawler_period(points, _cutoff(days, now) if days is not None else None)
+    return BrawlerHistory(
+        points=tuple(
+            BrawlerTrophyPoint(datetime.fromisoformat(point["recorded_at"]), point["trophies"], resets.get(index))
+            for index, point in enumerate(points[baseline:], start=baseline)
+        ),
+        progress=progress,
+    )
 
 
 def _nonnegative_int(value: object) -> int | None:

@@ -4,8 +4,8 @@ import re
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+from app.battle_participants import player_brawler_groups
 from app.battle_time import parse_battle_time
-from app.config import ConfigurationError, normalize_tag
 from app.trophy_history import BrawlerProgress
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -67,35 +67,10 @@ def format_number(value: int) -> str:
 
 
 def find_brawler(battle: dict, player_tag: str) -> str:
-    candidates = []
-    if isinstance(battle.get("players"), list):
-        candidates.extend(battle["players"])
-    if isinstance(battle.get("teams"), list):
-        for team in battle["teams"]:
-            if isinstance(team, list):
-                candidates.extend(team)
-    candidates.append(battle.get("starPlayer"))
-
-    for candidate in candidates:
-        player = as_dict(candidate)
-        try:
-            candidate_tag = normalize_tag(text_or(player.get("tag"), ""))
-        except ConfigurationError:
-            continue
-        if candidate_tag != player_tag:
-            continue
-        # En Duels, plusieurs brawlers peuvent être fournis pour le même joueur.
-        brawlers = player.get("brawlers")
-        if isinstance(brawlers, list):
-            names = [
-                name for brawler in brawlers
-                if (name := text_or(as_dict(brawler).get("name"), ""))
-            ]
-            if names:
-                return " / ".join(names)
-        name = text_or(as_dict(player.get("brawler")).get("name"), "")
-        if name:
-            return name
+    for group in player_brawler_groups(battle, player_tag):
+        names = [name for brawler in group if (name := text_or(brawler.get("name"), ""))]
+        if names:
+            return " / ".join(names)
     return "Brawler non renseigné"
 
 

@@ -3,7 +3,9 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 from app.battle_archive import save_battles
-from app.trophy_history import SCHEMA, BrawlerProgress, read_brawler_progress
+from app.trophy_history import (
+    SCHEMA, BrawlerHistory, BrawlerProgress, BrawlerTrophyPoint, read_brawler_history, read_brawler_progress,
+)
 
 NOW = datetime(2026, 12, 5, 12, tzinfo=timezone.utc)
 PLAYER = "#2ABC123"
@@ -100,10 +102,64 @@ def test_compares_counters_without_an_observed_reset(archive_path):
 
 def test_missing_history_leaves_the_archive_unchanged(archive_path, battlelog):
     assert read_brawler_progress(archive_path, PLAYER, now=NOW) == {}
+    assert read_brawler_history(archive_path, PLAYER, COLT, now=NOW) == BrawlerHistory()
     assert not archive_path.exists()
 
     save_battles(archive_path, PLAYER, battlelog["items"])
     assert read_brawler_progress(archive_path, PLAYER, now=NOW) == {}
+    assert read_brawler_history(archive_path, PLAYER, COLT, now=NOW) == BrawlerHistory()
     with closing(sqlite3.connect(archive_path)) as connection:
         assert connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall() == [("battles",)]
         assert connection.execute("SELECT COUNT(*) FROM battles").fetchone() == (7,)
+
+
+def test_brawler_history_reuses_the_weekly_baseline_and_supports_other_periods(archive_path):
+    seed(archive_path, [
+        (PLAYER, COLT, 2, 530, 1),
+        (PLAYER, COLT, 45, 400, 1),
+        (PLAYER, COLT, 30, 450, 1),
+        (PLAYER, COLT, 7, 500, 1),
+        (PLAYER, COLT, 6, 520, 1),
+        (PLAYER, SHELLY, 1, 900, 0),
+        ("#OTHER", COLT, 1, 900, 0),
+    ])
+
+    week = read_brawler_history(archive_path, " 2abc123 ", COLT, days=7, now=NOW)
+    month = read_brawler_history(archive_path, PLAYER, COLT, days=30, now=NOW)
+    all_time = read_brawler_history(archive_path, PLAYER, COLT, days=None, now=NOW)
+
+    assert [point.trophies for point in week.points] == [500, 520, 530]
+    assert week.progress == read_brawler_progress(archive_path, PLAYER, now=NOW)[COLT] == BrawlerProgress(delta=30)
+    assert [point.trophies for point in month.points] == [450, 500, 520, 530]
+    assert month.progress == BrawlerProgress(delta=80)
+    assert [point.trophies for point in all_time.points] == [400, 450, 500, 520, 530]
+    assert all_time.progress == BrawlerProgress(delta=130, since=NOW - timedelta(days=45))
+
+
+def test_history_preserves_the_date_of_a_single_point(archive_path):
+    seed(archive_path, [(PLAYER, COLT, 40, 0, None)])
+
+    assert read_brawler_history(archive_path, PLAYER, COLT, days=7, now=NOW) == BrawlerHistory(
+        points=(BrawlerTrophyPoint(NOW - timedelta(days=40), 0),),
+        progress=BrawlerProgress(),
+    )
+
+
+def test_history_marks_confirmed_resets_in_the_selected_period(archive_path):
+    seed(archive_path, [
+        (PLAYER, COLT, 21, 990, 0),
+        (PLAYER, COLT, 20, 12, 1),
+        (PLAYER, COLT, 7, 990, 1),
+        (PLAYER, COLT, 6, 0, None),
+        (PLAYER, COLT, 5, 24, 2),
+        (PLAYER, COLT, 4, 20, 2),
+        (PLAYER, COLT, 1, 850, 2),
+    ])
+
+    all_time = read_brawler_history(archive_path, PLAYER, COLT, days=None, now=NOW)
+    week = read_brawler_history(archive_path, PLAYER, COLT, days=7, now=NOW)
+    assert [(point.trophies, point.reached_prestige) for point in all_time.points if point.reached_prestige] == [
+        (12, 1), (0, 2),
+    ]
+    assert [point.reached_prestige for point in week.points] == [None, 2, None, None, None]
+    assert week.progress == BrawlerProgress(reached_prestige=2)
