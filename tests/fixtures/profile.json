@@ -3,7 +3,7 @@
   "name": "ProutMan",
   "trophies": 42137,
   "brawlers": [
-    {"id": 16000000, "name": "SHELLY", "trophies": 800, "prestigeLevel": 1},
+    {"id": 16000000, "name": "SHELLY", "trophies": 800, "prestigeLevel": 1, "currentWinStreak": 0, "maxWinStreak": 9},
     {"id": 16000005, "name": "SPIKE", "trophies": 600}
   ]
 }
