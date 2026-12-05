@@ -1,0 +1,25 @@
+{% macro battle_table(battles, show_trophies=true) -%}
+  <div class="battle-table{% if not show_trophies %} ranked-battles{% endif %}">
+    <div class="battle-columns" aria-hidden="true">
+      <span>DATE &amp; HEURE</span><span>MODE / CARTE</span><span>BRAWLER</span><span>RÉSULTAT</span>
+      {% if show_trophies %}<span>TROPHÉES</span>{% endif %}
+    </div>
+    <ol class="battle-list" role="list">
+      {% for battle in battles %}
+      <li class="battle-row">
+        <div class="battle-date">
+          {% if battle.datetime %}
+          <time datetime="{{ battle.datetime }}">{{ battle.date }}<span>{{ battle.time }}</span></time>
+          {% else %}<span class="muted">{{ battle.date }}</span>{% endif %}
+        </div>
+        <div class="battle-event"><strong>{{ battle.mode }}</strong><span>{{ battle.map }}</span></div>
+        <div class="battle-brawler"><span class="mobile-label">Brawler</span><span>{{ battle.brawler }}</span></div>
+        <div class="battle-result"><span class="mobile-label">Résultat</span><span class="result result-{{ battle.result_kind }}">{{ battle.result }}</span></div>
+        {% if show_trophies %}
+        <div class="battle-trophies"><span class="mobile-label">Trophées</span><span class="trophy-change {{ battle.trophy_kind }}">{{ battle.trophy_change }}</span></div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+{%- endmacro %}

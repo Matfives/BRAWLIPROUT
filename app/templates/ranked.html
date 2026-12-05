@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% from 'battle_list.html' import battle_table %}
+
+{% block title %}Parties classées — BRAWLIPROUT{% endblock %}
+{% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
+
+{% block content %}
+  <section class="intro" aria-labelledby="page-title">
+    <div>
+      <h1 id="page-title">Parties <span>classées</span></h1>
+      <p class="intro-text">Jusqu’à {{ history_limit }} entrées, de la plus récente à la plus ancienne.</p>
+    </div>
+  </section>
+
+  {% if config_error %}
+  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Tag joueur indisponible</strong><p>{{ config_error }}</p></div></div>
+  {% elif archive_error %}
+  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Archive locale indisponible</strong><p>Vérifie que le fichier battles.sqlite3 est accessible.</p></div></div>
+  {% elif battles %}
+  {{ battle_table(battles, show_trophies=false) }}
+  <div class="history-meta"><span>Heures affichées en Europe/Paris</span></div>
+  {% else %}
+  <div class="empty-state">
+    <span class="empty-icon">{{ icon('history', 30) }}</span>
+    <h2>Aucune partie classée archivée</h2>
+    <p>Après une partie en mode Classé, clique sur « Actualiser » depuis l’accueil.</p>
+  </div>
+  {% endif %}
+{% endblock %}

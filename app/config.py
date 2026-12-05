@@ -64,6 +64,18 @@ def normalize_tag(value: str) -> str:
     return tag
 
 
+def _configured_tag(values: dict[str, str | None]) -> str:
+    return (os.environ.get("BRAWL_PLAYER_TAG", values.get("BRAWL_PLAYER_TAG")) or "").strip()
+
+
+def load_player_tag() -> str:
+    """Lit le tag pour les vues qui accèdent uniquement à l'archive locale."""
+    tag = _configured_tag(_read_local_env())
+    if not tag:
+        raise ConfigurationError("Renseigne BRAWL_PLAYER_TAG dans le fichier .env à la racine du dépôt.")
+    return normalize_tag(tag)
+
+
 @dataclass(frozen=True)
 class Settings:
     token: str = field(repr=False)
@@ -75,7 +87,7 @@ class Settings:
         values = _read_local_env()
 
         token = (os.environ.get("BRAWL_API_TOKEN", values.get("BRAWL_API_TOKEN")) or "").strip()
-        tag = (os.environ.get("BRAWL_PLAYER_TAG", values.get("BRAWL_PLAYER_TAG")) or "").strip()
+        tag = _configured_tag(values)
         missing = [
             name for name, value in (("BRAWL_API_TOKEN", token), ("BRAWL_PLAYER_TAG", tag))
             if not value

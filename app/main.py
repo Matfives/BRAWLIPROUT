@@ -1,4 +1,4 @@
-"""Tableau de bord local, liste et fiches des brawlers."""
+"""Tableau de bord local, fiches des brawlers et historique classé."""
 
 import asyncio
 import sqlite3
@@ -10,9 +10,15 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.battle_archive import ARCHIVE_DB, read_archive, read_brawler_battles
+from app.battle_archive import (
+    ARCHIVE_DB,
+    RANKED_HISTORY_LIMIT,
+    read_archive,
+    read_brawler_battles,
+    read_ranked_battles,
+)
 from app.collection import CollectionResult, Collector, collect_periodically
-from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval
+from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag
 from app.presentation import (
     BRAWLER_SORT_OPTIONS,
     PARIS,
@@ -114,6 +120,34 @@ async def dashboard(request: Request, refresh: bool = False):
     return templates.TemplateResponse(
         request=request,
         name="index.html",
+        context=context,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/ranked", response_class=HTMLResponse)
+async def ranked_history(request: Request):
+    context = {
+        "battles": [],
+        "config_error": None,
+        "archive_error": False,
+        "history_limit": RANKED_HISTORY_LIMIT,
+    }
+    try:
+        player_tag = load_player_tag()
+    except ConfigurationError as error:
+        context["config_error"] = str(error)
+    else:
+        try:
+            items = await asyncio.to_thread(read_ranked_battles, request.app.state.collector.archive_path, player_tag)
+        except sqlite3.Error:
+            context["archive_error"] = True
+        else:
+            context["battles"] = present_battles(items, player_tag, limit=RANKED_HISTORY_LIMIT)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="ranked.html",
         context=context,
         headers={"Cache-Control": "no-store"},
     )

@@ -27,6 +27,7 @@ p, h1, h2, h3 { margin: 0; }
 .brand-accent { color: var(--gold); }
 .brand small { display: block; color: var(--muted); font-size: 9px; font-weight: 600; letter-spacing: 1.7px; margin-top: 0; }
 .header-actions { display: flex; align-items: center; gap: 16px; }
+.site-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .site-nav a { display: inline-block; padding: 8px 13px; border: 1px solid var(--border); border-radius: 8px; color: var(--gold); font-size: 13px; font-weight: 650; }
 .site-nav a:hover { background: var(--surface); border-color: var(--gold); }
 .local-badge { display: inline-flex; align-items: center; gap: 9px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 30px; color: #b7bdc8; font-size: 11px; }
@@ -147,7 +148,8 @@ h1 > span { color: var(--gold); }
 .trophy-reports-table { width: 100%; margin-top: 8px; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
 .trophy-reports-table :is(th, td) { padding: 7px 8px 7px 0; border-top: 1px solid var(--border); }
 .trophy-reports-table th { color: var(--muted); }
-.detail-battles :is(.battle-columns, .battle-row) { grid-template-columns: 1fr 2fr 1.3fr minmax(8rem, 1fr); }
+:is(.detail-battles, .ranked-battles) :is(.battle-columns, .battle-row) { grid-template-columns: 1fr 2fr 1.3fr minmax(8rem, 1fr); }
+.ranked-battles .battle-columns > :last-child { text-align: left; }
 .notice { display: flex; gap: 13px; align-items: flex-start; background: #f5cb5c09; border: 1px solid #f5cb5c38; border-radius: 10px; padding: 17px 20px; margin-bottom: 20px; color: #d7c79d; }
 .notice > svg { flex-shrink: 0; color: var(--gold); margin-top: 2px; }
 .notice strong { color: #f2dfaf; font-size: 13px; }
@@ -211,7 +213,7 @@ h1 > span { color: var(--gold); }
   .brawler-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .brawler-stats > div { padding: 12px 15px; }
   .chart-axis { font-size: 14px; }
-  .detail-battles .battle-row { grid-template-columns: 1fr 1fr; }
+  :is(.detail-battles, .ranked-battles) .battle-row { grid-template-columns: 1fr 1fr; }
   .next-step { align-items: flex-start; font-size: 10px; }
   .site-footer { flex-direction: column; gap: 7px; margin-top: 22px; padding-block: 22px; }
 }
