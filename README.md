@@ -1,7 +1,7 @@
 # BRAWLIPROUT
 
 Tracker personnel Brawl Stars en **Python / FastAPI**, avec une page HTML/CSS en français.
-Cette première version affiche ton pseudo, ton tag, tes trophées actuels et tes **cinq dernières parties** à l’adresse **http://127.0.0.1:8000**.
+Le site affiche ton pseudo, ton tag, tes trophées actuels, tes **cinq dernières parties** et le nombre de parties archivées à l’adresse **http://127.0.0.1:8000**.
 
 Chaque partie présente sa date et son heure, son mode, sa carte, ton brawler, le résultat
 ou le classement en Showdown, et la variation de trophées si l’API la fournit.
@@ -74,9 +74,10 @@ PowerShell ont priorité sur le fichier.
 | Jeton ou IP refusés (401/403) | Message invitant à vérifier le jeton et l’IP publique autorisée. |
 | Joueur introuvable (404) | Message invitant à corriger le tag de joueur. |
 | Limite de requêtes (429) | Invitation à attendre avant de réessayer. |
-| Maintenance, erreur serveur, connexion impossible ou délai dépassé | Message d’indisponibilité ; le bouton reste accessible. |
+| Maintenance, erreur serveur, connexion impossible ou délai dépassé | Message d’indisponibilité. Si le journal est inaccessible, la page affiche les dernières parties archivées et leur total. |
 | Une seule des deux routes échoue | L’autre section reste affichée si sa requête a réussi. |
-| Journal vide | Message « Aucune partie récente », avec le profil toujours visible. |
+| Journal vide | Message « Aucune partie récente ». Le profil et le total archivé restent visibles. |
+| Base locale inaccessible | Message « Archive locale indisponible ». Les parties reçues de l’API restent affichées. |
 | Champ absent dans une partie | Mention « non renseigné » ou « Non fournie », sans bloquer les autres parties. |
 
 Les parties sont triées par date décroissante avant d’en retenir cinq. Si une date est absente
@@ -84,6 +85,23 @@ ou illisible, la partie est placée après les dates connues. Le brawler est rec
 dans toutes les équipes ou tous les joueurs, et non par sa position dans la liste ; les listes
 de brawlers du mode Duels sont aussi prises en charge. Les noms des cartes et brawlers restent
 ceux fournis par l’API. Un mode inconnu reste affichable.
+
+## Archive locale des parties
+
+À chaque ouverture ou clic sur **Actualiser**, une réponse valide du journal est enregistrée
+dans `battles.sqlite3` à la racine du dépôt. Le serveur réutilise la même réponse pour afficher
+les cinq dernières parties. SQLite est fourni avec Python via le module `sqlite3`.
+
+Chaque ligne conserve le tag normalisé du joueur et l’objet JSON complet reçu pour la partie,
+y compris ses champs optionnels comme `battle.type`, `trophyChange` ou les participants.
+Une clé unique combine le tag et l’instant de `battleTime` converti en UTC. Si la date est
+inexploitable, la clé utilise une empreinte SHA-256 du JSON aux clés triées. Deux réponses
+identiques pour le même joueur sont donc reconnues, et SQLite conserve la première version
+d’une partie même si deux actualisations écrivent au même moment.
+
+Le compteur **N parties archivées** est lu dans SQLite pour le tag configuré. Le fichier
+conserve les parties après un redémarrage. Si le journal ne répond plus, la page affiche
+jusqu’à cinq parties issues de l’archive avec une indication de leur provenance.
 
 ## API et confidentialité
 
@@ -99,10 +117,9 @@ Le `#` du tag est encodé en `%23`. Le jeton est envoyé dans l’en-tête `Auth
 de l’application. Les corps d’erreur bruts de l’API ne sont pas affichés ni journalisés.
 Les ressources HTML/CSS sont locales, sans dépendance à un CDN.
 
-`.env` et `.venv/` sont exclus par `.gitignore`. Ne publie jamais ton `.env` ni ton jeton.
-Cette version ne conserve pas les parties : il n’y a pas encore de SQLite, de collecte automatique,
-de calcul du winrate, de graphiques ou de suivi du prestige. Seul l’historique récent retourné
-par l’API est disponible.
+`.env`, `.venv/`, `battles.sqlite3` et les fichiers auxiliaires SQLite sont exclus par `.gitignore`.
+Garde ton jeton et ta base sur ton PC. L’archive se remplit à partir du journal de parties récent
+fourni par l’API à chaque visite ou actualisation.
 
 ## Tests sans clé réelle
 
@@ -113,11 +130,14 @@ Depuis la racine du dépôt :
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Les tests utilisent `httpx.MockTransport` et des réponses fictives dans `tests/fixtures/`.
-Ils ne lisent pas ton `.env`, ne contactent pas Supercell et vérifient le rendu HTML de la vraie route `/`.
+Les tests utilisent `httpx.MockTransport`, des réponses fictives dans `tests/fixtures/` et une base SQLite
+temporaire. Ils vérifient le rendu HTML de la route `/` avec leur propre configuration.
 Ils couvrent notamment le tri et la limite de cinq parties, les équipes et joueurs en Showdown,
 le rafraîchissement, les changements d’heure, les variations positives/négatives/nulles, les champs
 manquants, les erreurs API/réseau, l’échappement HTML et l’absence du jeton dans le HTML et les logs.
+La fixture de sept parties vérifie que cinq restent affichées et que le compteur passe de 7 à 7 lors
+d’un nouvel appel avec la même réponse, puis à 8 après l’ajout d’une partie. Un test lance aussi deux
+écritures simultanées dans la même base.
 
 Le démarrage local peut aussi être vérifié, serveur lancé, depuis un deuxième terminal PowerShell :
 
@@ -133,16 +153,19 @@ La connexion à un vrai compte nécessite ton jeton personnel et une IP autoris�
 
 1. Vérifie que le pseudo, le tag et le total de trophées correspondent au jeu.
 2. Compare les cinq dernières parties, leurs brawlers, cartes et résultats avec ton journal en jeu.
-3. Joue une partie puis clique sur **Actualiser** pour vérifier son apparition et la mise à jour des trophées.
-4. Vérifie les heures locales et, si disponibles dans tes parties, les classements Showdown et variations de trophées.
+3. Relève **N parties archivées**, puis clique sur **Actualiser** avec un journal inchangé. Le total reste stable.
+4. Joue une partie, attends qu’elle apparaisse dans le journal et clique sur **Actualiser**. Vérifie son apparition et l’augmentation du total.
+5. Redémarre le serveur et vérifie que le total est toujours là. Coupe temporairement la connexion Internet puis actualise pour vérifier que la page garde le total et les parties archivées.
 
 ## Structure
 
 ```text
 app/
-  main.py             # Page FastAPI et chargement des deux sections
+  main.py             # Page FastAPI, récupération API et archivage
   config.py           # Lecture de .env et normalisation du tag
   brawl_api.py        # Client HTTP officiel et messages d’erreur
+  battle_archive.py   # Stockage SQLite et lecture des parties archivées
+  battle_time.py      # Lecture des dates du journal
   presentation.py     # Tri, recherche du brawler et formatage
   templates/index.html
   static/             # CSS et icône locales
