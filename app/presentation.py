@@ -66,6 +66,10 @@ def format_number(value: int) -> str:
     return f"{value:,}".replace(",", "\u202f")
 
 
+def format_percent(value: float) -> str:
+    return f"{value:.1f}".removesuffix(".0").replace(".", ",") + " %"
+
+
 def find_brawler(battle: dict, player_tag: str) -> str:
     for group in player_brawler_groups(battle, player_tag):
         names = [name for brawler in group if (name := text_or(brawler.get("name"), ""))]

@@ -1,4 +1,7 @@
+import re
 from datetime import datetime, timedelta, timezone
+from html import unescape
+from urllib.parse import parse_qs, urlsplit
 
 from app import config
 from app.battle_archive import save_battles
@@ -6,6 +9,7 @@ from app.battle_archive import save_battles
 PLAYER = "#2ABC123"
 COLT = {"id": 16000001, "name": "COLT"}
 SHELLY = {"id": 16000000, "name": "SHELLY"}
+SPIKE = {"id": 16000005, "name": "SPIKE"}
 
 
 def _classed_entry(date, result, *, mode="brawlBall", map_name="Backyard Bowl", brawler=None):
@@ -148,4 +152,74 @@ def test_ranked_page_distinguishes_empty_filters_and_an_unknown_winrate(client_f
     assert "<dt>Entrées classées</dt><dd>0</dd>" in filtered.text
     assert "Aucune entrée classée ne correspond aux filtres" in filtered.text
     assert "Aucune entrée classée reconnue dans l’archive" not in filtered.text
+    assert requests == []
+
+
+def test_comparison_links_change_sort_or_brawler_and_keep_the_map_mode_and_period(client_factory, archive_path):
+    client, requests = client_factory()
+    now = datetime.now(timezone.utc)
+    results = ["victory"] * 6 + ["defeat"] * 4 + ["draw"] * 2
+    items = [_classed_entry(now - timedelta(hours=i + 1), result) for i, result in enumerate(results)]
+    items.extend([
+        _classed_entry(now - timedelta(minutes=1), "victory", brawler=SPIKE),
+        _classed_entry(now - timedelta(minutes=2), "defeat", map_name="Safe Zone"),
+        _classed_entry(now - timedelta(minutes=3), "defeat", mode="heist"),
+        _classed_entry(now - timedelta(days=8), "defeat", brawler=SHELLY),
+    ])
+    save_battles(archive_path, PLAYER, items)
+    filters = {"period": "7", "mode": "brawlBall", "map": "Backyard Bowl"}
+
+    volume = client.get("/ranked", params=filters)
+    assert volume.status_code == 200
+    assert "Mes brawlers sur cette carte" in volume.text
+    assert "<strong>60 % · 6/10</strong>" in volume.text
+    assert "<strong>100 % · 1/1</strong>" in volume.text
+    assert volume.text.index(">COLT</a>") < volume.text.index(">SPIKE</a>")
+    assert volume.text.count('class="battle-row"') == 13
+    sort_link = re.search(r'<a href="([^"]+)"[^>]*>Taux de victoire</a>', volume.text)
+    assert sort_link is not None
+    winrate = client.get(unescape(sort_link[1]))
+    assert winrate.status_code == 200
+    assert winrate.text.index(">SPIKE</a>") < winrate.text.index(">COLT</a>")
+
+    colt_link = re.search(r'<a class="brawler-link" href="([^"]+)"[^>]*>COLT</a>', winrate.text)
+    assert colt_link is not None
+    target = unescape(colt_link[1])
+    assert parse_qs(urlsplit(target).query) == {
+        key: [value] for key, value in {**filters, "brawler": "16000001", "comparison_sort": "winrate"}.items()
+    }
+
+    selected = client.get(target)
+    assert selected.status_code == 200
+    assert '<option value="16000001" selected>COLT</option>' in selected.text
+    assert 'aria-current="true">COLT</a>' in selected.text
+    assert selected.text.count('class="comparison-selected"') == 1
+    assert selected.text.index(">SPIKE</a>") < selected.text.index(">COLT</a>")
+    assert "<dt>Entrées classées</dt><dd>12</dd>" in selected.text
+    assert selected.text.count('class="battle-row"') == 12
+    assert selected.text.count('<span class="mobile-label">Brawler</span><span>COLT</span>') == 12
+    assert requests == []
+
+
+def test_comparison_prompts_for_a_map_and_handles_unknown_or_empty_results(client_factory, archive_path):
+    client, requests = client_factory()
+    now = datetime.now(timezone.utc)
+    save_battles(archive_path, PLAYER, [
+        _classed_entry(now, None, brawler=SPIKE),
+        _classed_entry(now - timedelta(minutes=1), "draw", brawler=SPIKE),
+    ])
+
+    without_map = client.get("/ranked")
+    assert "Sélectionne une carte pour comparer tes brawlers." in without_map.text
+    assert 'id="ranked-comparison-title"' not in without_map.text
+
+    with_map = client.get("/ranked", params={"map": "Backyard Bowl"})
+    assert "Mes brawlers sur cette carte" in with_map.text
+    assert re.search(r'class="comparison-rate" role="cell">\s*<span class="muted">—</span>', with_map.text)
+    assert '<span class="mobile-label" aria-hidden="true">Égalités</span>1' in with_map.text
+    assert '<span class="mobile-label" aria-hidden="true">Inconnus</span>1' in with_map.text
+
+    no_rows = client.get("/ranked", params={"map": "Safe Zone"})
+    assert "Aucun brawler identifié sur cette carte" in no_rows.text
+    assert 'class="roster-table ranked-comparison-table"' not in no_rows.text
     assert requests == []

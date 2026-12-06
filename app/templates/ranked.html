@@ -34,6 +34,7 @@
     {{ filter_select('brawler', 'Brawler joué', report.brawlers, report.selected_brawler, 'Tous les brawlers') }}
     {{ filter_select('mode', 'Mode', report.modes, filters.mode, 'Tous les modes') }}
     {{ filter_select('map', 'Carte', map_options, filters.map_name, 'Toutes les cartes') }}
+    {% if comparison_sort != 'volume' %}<input type="hidden" name="comparison_sort" value="{{ comparison_sort }}">{% endif %}
     <div class="ranked-filter-actions">
       <button class="refresh-button roster-apply" type="submit">Appliquer</button>
       <a class="ranked-reset" href="{{ url_for('ranked_history').path }}">Réinitialiser</a>
@@ -53,15 +54,18 @@
       </dl>
       <div class="ranked-winrate">
         <p>Taux de victoire</p>
-        {% if winrate_percent is none %}
+        {% set winrate = totals.winrate %}
+        {% if winrate is none %}
         <strong>—</strong>
         {% else %}
-        <strong>{{ winrate_percent }} %</strong>
+        <strong>{{ winrate | format_percent }}</strong>
         <span>· {{ totals.victories | format_number }} sur {{ totals.decisive | format_number }} {{ 'entrée décisive' if totals.decisive == 1 else 'entrées décisives' }}</span>
         {% endif %}
       </div>
     </div>
   </section>
+
+  {% include 'ranked_comparison.html' %}
 
   {% if battles %}
   <section class="history" aria-labelledby="ranked-recent-title">

@@ -1,0 +1,60 @@
+{% if not filters.map_name %}
+<p class="comparison-hint">Sélectionne une carte pour comparer tes brawlers.</p>
+{% else %}
+<section class="history" id="comparaison-brawlers" aria-labelledby="ranked-comparison-title">
+  {% set ranked_url = url_for('ranked_history').path %}
+  {% set scope = dict(period=filters.period, mode=filters.mode, map=filters.map_name) %}
+  <div class="section-heading">
+    <div class="heading-with-count"><h2 id="ranked-comparison-title">Mes brawlers sur cette carte</h2></div>
+    {% if report.comparison %}
+    <nav class="period-picker comparison-order" aria-label="Tri de la comparaison">
+      {% for key, label in comparison_sorts.items() %}
+      <a href="{{ ranked_url }}?{{ dict(scope, brawler=report.selected_brawler, comparison_sort=key) | urlencode }}#comparaison-brawlers"{% if key == comparison_sort %} aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+  </div>
+  {% if report.comparison %}
+  <div class="roster-panel">
+    <table class="roster-table ranked-comparison-table" role="table" aria-labelledby="ranked-comparison-title">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">Brawler</th>
+          <th scope="col" role="columnheader"{% if comparison_sort == 'winrate' %} aria-sort="descending"{% endif %}>Taux de victoire</th>
+          <th scope="col" role="columnheader">Entrées classées</th>
+          <th scope="col" role="columnheader">Victoires</th>
+          <th scope="col" role="columnheader">Défaites</th>
+          <th scope="col" role="columnheader">Égalités</th>
+          <th scope="col" role="columnheader">Résultats inconnus</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {% for brawler in report.comparison %}
+        {% set selected = brawler.key == report.selected_brawler %}
+        {% set totals = brawler.totals %}
+        {% set winrate = totals.winrate %}
+        <tr role="row"{% if selected %} class="comparison-selected"{% endif %}>
+          <th scope="row" role="rowheader">
+            <a class="brawler-link" href="{{ ranked_url }}?{{ dict(scope, brawler=brawler.key, comparison_sort=comparison_sort) | urlencode }}#ranked-summary-title"{% if selected %} aria-current="true"{% endif %}>{{ brawler.name }}</a>
+            {% if selected %}<span class="comparison-current">Filtré</span>{% endif %}
+          </th>
+          <td class="comparison-rate" role="cell">
+            {% if winrate is none %}<span class="muted">—</span>{% else %}
+            <strong>{{ winrate | format_percent }} · {{ totals.victories | format_number }}/{{ totals.decisive | format_number }}</strong>
+            {% endif %}
+          </td>
+          <td role="cell"><span class="mobile-label" aria-hidden="true">Entrées</span>{{ totals.total | format_number }}</td>
+          <td role="cell" class="positive"><span class="mobile-label" aria-hidden="true">Victoires</span>{{ totals.victories | format_number }}</td>
+          <td role="cell" class="negative"><span class="mobile-label" aria-hidden="true">Défaites</span>{{ totals.defeats | format_number }}</td>
+          <td role="cell"><span class="mobile-label" aria-hidden="true">Égalités</span>{{ totals.draws | format_number }}</td>
+          <td role="cell"><span class="mobile-label" aria-hidden="true">Inconnus</span>{{ totals.unknown | format_number }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="comparison-hint">Aucun brawler identifié sur cette carte pour la période et le mode choisis.</p>
+  {% endif %}
+</section>
+{% endif %}
