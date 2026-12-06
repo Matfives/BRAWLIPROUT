@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from app.account_prestige_trophies import AccountPrestigeTrophyHistory, read_account_prestige_trophy_history
 from app.battle_archive import (
     ARCHIVE_DB,
     RANKED_HISTORY_LIMIT,
@@ -151,12 +152,14 @@ async def dashboard(request: Request, refresh: bool = False):
 
 
 @app.get("/trophees", response_class=HTMLResponse)
-async def account_trophy_history(request: Request, period: str = "7"):
+async def account_trophy_history(request: Request, period: str = "7", series: str = "account"):
     period = period if period in TROPHY_PERIODS else "7"
+    prestige_view = series == "prestige"
     context = {
         "period": period,
         "periods": TROPHY_PERIODS,
-        "history": AccountTrophyHistory(),
+        "prestige_view": prestige_view,
+        "history": AccountPrestigeTrophyHistory() if prestige_view else AccountTrophyHistory(),
         "config_error": None,
         "archive_error": False,
     }
@@ -165,9 +168,10 @@ async def account_trophy_history(request: Request, period: str = "7"):
     except ConfigurationError as error:
         context["config_error"] = str(error)
     else:
+        read_history = read_account_prestige_trophy_history if prestige_view else read_account_trophy_history
         try:
             history = await asyncio.to_thread(
-                read_account_trophy_history, request.app.state.collector.archive_path,
+                read_history, request.app.state.collector.archive_path,
                 player_tag, days=TROPHY_PERIODS[period][1],
             )
         except sqlite3.Error:

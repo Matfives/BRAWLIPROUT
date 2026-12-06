@@ -9,6 +9,7 @@ from app.account_prestige_trophies import (
     save_account_prestige_trophies,
 )
 from app.battle_archive import save_battles
+from app.presentation import PARIS
 from app.trophy_history import TrophyPoint, TrophyVariation, save_trophy_points
 
 PLAYER = "#2ABC123"
@@ -153,3 +154,65 @@ def test_collector_archives_complete_and_incomplete_profiles_without_extra_reque
     assert [point.trophies for point in complete.points] == [1600, None, 1620]
     assert complete.variation == TrophyVariation(delta=20, since=first.latest.recorded_at)
     assert len(requests) == 6
+
+
+def test_prestige_view_keeps_the_period_and_displays_only_complete_totals_as_points(
+    archive_path, client_factory, monkeypatch
+):
+    now = datetime.now(timezone.utc)
+    first, missing, last = (now - timedelta(days=age) for age in (38, 17, 1))
+    save_trophy_points(archive_path, PLAYER, {"trophies": 42000})
+    _save(archive_path, first, *REFERENCE)
+    _save(archive_path, missing, (None, 300))
+    _save(archive_path, last, *REFERENCE[:-1], (2, 320))
+    monkeypatch.delenv("BRAWL_API_TOKEN")
+    client, requests = client_factory()
+
+    account = client.get("/trophees?period=30")
+    assert 'href="?period=30" aria-current="page">Trophées du compte</a>' in account.text
+    assert 'href="?series=prestige&amp;period=30">Trophées de prestige</a>' in account.text
+    assert '<dd>42\u202f000</dd>' in account.text
+
+    response = client.get("/trophees?series=prestige&period=30")
+    assert response.status_code == 200
+    assert 'href="?series=prestige&amp;period=30" aria-current="page">Trophées de prestige</a>' in response.text
+    assert 'href="?series=prestige&amp;period=30" aria-current="page">30 jours</a>' in response.text
+    assert 'href="?series=prestige&amp;period=all">Tout le suivi</a>' in response.text
+    assert 'href="?period=30">Trophées du compte</a>' in response.text
+    assert "Courbe des trophées de prestige" in response.text
+    assert "Dernier total complet" in response.text
+    assert '<dd>1\u202f620</dd>' in response.text
+    assert '<strong class="positive">+20 trophées</strong>' in response.text
+    assert f'Premier relevé complet le <time datetime="{first.isoformat()}">' in response.text
+    assert '<td>Relevé incomplet</td>' in response.text
+    assert '<line class="chart-gap"' in response.text
+    assert response.text.count('<circle class="chart-point"') == 2
+    assert '<polyline class="chart-line"' not in response.text
+    assert requests == []
+
+
+def test_prestige_view_keeps_the_dated_last_complete_zero_after_an_incomplete_reading(archive_path, client_factory):
+    first = datetime.now(timezone.utc) - timedelta(days=3)
+    last = first + timedelta(days=1)
+    _save(archive_path, first, (0, 900))
+    _save(archive_path, last, (None, 300))
+    client, requests = client_factory()
+    response = client.get("/trophees?series=prestige")
+    assert response.status_code == 200
+    assert "Dernier relevé incomplet" in response.text
+    assert f'<time datetime="{last.isoformat()}">{last.astimezone(PARIS):%d/%m/%Y à %H:%M:%S}</time>' in response.text
+    assert '<dd>0</dd>' in response.text
+    assert f'<time datetime="{first.isoformat()}">{first.astimezone(PARIS):%d/%m/%Y à %H:%M:%S}</time>' in response.text
+    assert "Premier relevé" in response.text
+    assert requests == []
+
+
+def test_prestige_history_waits_for_a_complete_profile_when_only_legacy_data_is_available(archive_path, client_factory):
+    save_trophy_points(archive_path, PLAYER, {"trophies": 42000, "brawlers": _brawlers(*REFERENCE)})
+    client, requests = client_factory()
+    response = client.get("/trophees?series=prestige")
+    assert response.status_code == 200
+    assert "Aucun relevé complet de trophées de prestige" in response.text
+    assert "La courbe commencera au premier profil complet." in response.text
+    assert '<svg class="trophy-chart"' not in response.text
+    assert requests == []

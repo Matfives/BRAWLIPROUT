@@ -211,6 +211,8 @@ h1 > span { color: var(--gold); }
 .account-trophy-stats .account-trophy-date,
 .account-trophy-stats .trophy-variation-date { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; font-weight: 400; }
 .account-trophy-stats .trophy-variation-status { display: block; font-size: 16px; }
+.account-series-picker { width: fit-content; margin-top: 12px; }
+.account-history-start { margin-top: 10px; color: var(--muted); font-size: 12px; }
 .goal-panel {
   display: flex;
   justify-content: space-between;
