@@ -34,7 +34,10 @@
         <span class="trophy-icon">{{ icon('trophy', 29) }}</span>
         <div>
           <p>TROPHÉES ACTUELS</p>
-          <strong>{{ profile.trophies if profile else '—' }}</strong>
+          <a class="trophy-history-link" href="{{ url_for('account_trophy_history').path }}">
+            <strong>{{ profile.trophies if profile else '—' }}</strong>
+            <span>Évolution du compte</span>
+          </a>
           {% if trophy_progress %}<small class="trophy-progress">{{ trophy_progress }}</small>{% endif %}
         </div>
       </div>

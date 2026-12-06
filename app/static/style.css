@@ -58,6 +58,9 @@ h1 > span { color: var(--gold); }
 .trophy-icon { color: var(--gold); }
 .trophy-stat p { color: var(--muted); font-size: 9px; letter-spacing: 1.5px; font-weight: 600; }
 .trophy-stat strong { display: block; font-size: 36px; font-weight: 750; letter-spacing: -1px; line-height: 1.25; }
+.trophy-history-link { display: inline-flex; flex-direction: column; align-items: flex-start; }
+.trophy-history-link > span { color: var(--gold); font-size: 11px; text-decoration: underline; text-underline-offset: .2em; }
+.trophy-history-link:hover > strong { color: var(--gold); }
 .trophy-progress { display: block; margin-top: 5px; font-size: 11px; color: var(--muted); }
 .history { margin-top: 36px; }
 .section-heading { display: flex; justify-content: space-between; gap: 15px; align-items: center; margin-bottom: 17px; }
@@ -202,6 +205,12 @@ h1 > span { color: var(--gold); }
 .brawler-stats dt { color: var(--muted); font-size: 12px; font-weight: 600; }
 .brawler-stats dd { margin: 3px 0 0; font-size: clamp(22px, 3vw, 29px); line-height: 1.3; font-weight: 750; font-variant-numeric: tabular-nums; }
 .brawler-stats > div:first-child dd { color: var(--gold); }
+.account-trophy-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.account-trophy-stats dd { overflow-wrap: anywhere; }
+.account-trophy-stats dd > strong { font-weight: inherit; }
+.account-trophy-stats .account-trophy-date,
+.account-trophy-stats .trophy-variation-date { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.account-trophy-stats .trophy-variation-status { display: block; font-size: 16px; }
 .goal-panel {
   display: flex;
   justify-content: space-between;

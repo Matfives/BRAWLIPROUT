@@ -7,7 +7,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.config import normalize_tag
-from app.trophy_history import BrawlerTrophyObservation, BrawlerTrophyPoint, DatedBrawlerTrophyObservation
+from app.trophy_history import (
+    BrawlerTrophyObservation,
+    BrawlerTrophyPoint,
+    DatedBrawlerTrophyObservation,
+    TrophyVariation,
+)
 
 SQLITE_MAX_INTEGER = 2**63 - 1
 TROPHIES_PER_PRESTIGE = 1_000
@@ -49,16 +54,9 @@ class PrestigeGoalProgress:
 
 
 @dataclass(frozen=True)
-class PrestigeGoalVariation:
-    delta: int | None = None
-    since: datetime | None = None
-    first_reading: bool = False
-
-
-@dataclass(frozen=True)
 class PrestigeGoalHistory:
     points: tuple[BrawlerTrophyPoint, ...] = ()
-    variation: PrestigeGoalVariation = PrestigeGoalVariation()
+    variation: TrophyVariation = TrophyVariation()
 
 
 def _cumulative_trophies(
@@ -126,11 +124,11 @@ def calculate_goal_history(
     selected = tuple(points[baseline if baseline is not None else 0:])
     start, end = selected[0], selected[-1]
 
-    variation = PrestigeGoalVariation()
+    variation = TrophyVariation()
     if len(points) == 1 and start.trophies is not None:
-        variation = PrestigeGoalVariation(first_reading=True)
+        variation = TrophyVariation(first_reading=True)
     elif len(selected) > 1 and start.trophies is not None and end.trophies is not None:
-        variation = PrestigeGoalVariation(end.trophies - start.trophies, start.recorded_at if baseline is None else None)
+        variation = TrophyVariation(end.trophies - start.trophies, start.recorded_at if baseline is None else None)
     return PrestigeGoalHistory(selected, variation)
 
 
