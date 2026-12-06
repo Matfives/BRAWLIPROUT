@@ -37,6 +37,7 @@
       <nav class="site-nav" aria-label="Navigation principale">
         {% block navigation %}
         <a href="{{ url_for('brawler_roster').path }}">Mes brawlers</a>
+        <a href="{{ url_for('trophy_maps').path }}">Cartes</a>
         <a href="{{ url_for('ranked_history').path }}">Classé</a>
         <a href="{{ url_for('prestige_goals').path }}">Mes objectifs</a>
         {% endblock %}

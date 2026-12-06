@@ -1,4 +1,7 @@
+import re
 from datetime import datetime, timedelta, timezone
+from html import unescape
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -164,3 +167,74 @@ def test_missing_archive_is_read_only_and_explained_by_the_report(archive_path):
     report = read_trophy_map_report(archive_path, PLAYER, TrophyMapFilters())
     assert not report.archive_has_trophy_maps and not report.maps
     assert not archive_path.exists()
+
+
+def test_maps_page_groups_survivor_formats_and_preserves_filters_in_links(client_factory, archive_path):
+    client, requests = client_factory()
+    now = datetime.now(timezone.utc)
+    name = "Skull Creek"
+    save_battles(archive_path, PLAYER, [
+        _entry(now - timedelta(minutes=1), 8, mode="soloShowdown", map_name=name, rank=1),
+        _entry(now - timedelta(minutes=2), 4, mode="duoShowdown", map_name=name, rank=2),
+        _entry(now - timedelta(minutes=3), -2, mode="trioShowdown", map_name=name, rank=3, brawler=SPIKE),
+    ])
+    filters = {"period": "30", "mode": "showdown", "format": ""}
+
+    page = client.get("/cartes", params=filters)
+    assert page.status_code == 200 and page.headers["cache-control"] == "no-store"
+    assert page.text.count(">Skull Creek</a>") == 1
+    assert '<span class="mobile-label" aria-hidden="true">Entrées</span>3' in page.text
+    assert '<strong class="positive">+10</strong>' in page.text
+    assert '<option value="" selected>Tous</option>' in page.text
+    link = re.search(r'href="([^"]+)"[^>]*>Skull Creek</a>', page.text)
+    assert link is not None
+    target = unescape(link[1])
+    assert parse_qs(urlsplit(target).query, keep_blank_values=True) == {
+        "period": ["30"], "mode": ["showdown"], "brawler": [""], "format": [""], "map": [name],
+    }
+    comparison = client.get(target)
+    assert '<h2 id="map-comparison-title">Mes brawlers sur Skull Creek</h2>' in comparison.text
+    assert 'src="/static/brawler-portraits/16000012.webp"' in comparison.text
+    assert ">Corbac</a>" in comparison.text and ">Spike</a>" in comparison.text
+    assert '<input type="hidden" name="map" value="Skull Creek">' in comparison.text
+    assert "100 %" not in comparison.text
+
+    duo = client.get("/cartes", params={**filters, "format": "duo", "map": name, "brawler": "16000012"})
+    assert '<span class="mobile-label" aria-hidden="true">Entrées</span>1' in duo.text
+    assert '<strong class="positive">+4</strong>' in duo.text
+    assert '<option value="duo" selected>Duo</option>' in duo.text
+    assert 'aria-current="true">Corbac</a>' in duo.text
+    assert requests == []
+
+
+def test_maps_page_shows_trophy_coverage_and_compares_other_brawlers_with_filter_selected(client_factory, archive_path):
+    client, requests = client_factory()
+    now = datetime.now(timezone.utc)
+    save_battles(archive_path, PLAYER, [
+        _entry(now, 0),
+        _entry(now - timedelta(minutes=1), result="defeat"),
+        _entry(now - timedelta(minutes=2), 8, brawler=SPIKE),
+        _entry(now - timedelta(minutes=3), map_name="Sans variation", result="draw"),
+        _entry(now - timedelta(minutes=4), 500, map_name="Carte classée", type="soloRanked"),
+    ])
+    page = client.get("/cartes", params={"map": "Center Stage", "brawler": str(CROW["id"])})
+    assert page.status_code == 200
+    assert '<strong>0</strong>' in page.text
+    assert "1 / 2 entrées avec variation connue" in page.text
+    assert "Variation inconnue" in page.text
+    assert "50 % · 1/2" in page.text
+    assert "Carte classée" not in page.text and ">Colt</a>" not in page.text
+    assert 'aria-current="true">Corbac</a>' in page.text
+    assert ">Spike</a>" in page.text
+    assert requests == []
+
+
+def test_maps_page_works_without_token_and_distinguishes_empty_states(client_factory, archive_path, monkeypatch):
+    monkeypatch.delenv("BRAWL_API_TOKEN")
+    client, requests = client_factory()
+    assert "Aucune partie à trophées reconnue avec une carte" in client.get("/cartes").text
+    assert not archive_path.exists()
+    save_battles(archive_path, PLAYER, [_entry(NOW, 4)])
+    assert "Aucune partie à trophées ne correspond aux filtres" in client.get("/cartes?format=duo").text
+    assert 'href="/cartes">Cartes</a>' in client.get("/").text
+    assert requests == []

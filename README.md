@@ -118,6 +118,8 @@ jusqu’à cinq parties issues de l’archive avec une indication de leur proven
 
 ## Statistiques par carte à trophées
 
+Depuis l’accueil, ouvre **Cartes**. Les filtres de période, de mode, de brawler et de format Survivant restent dans l’URL. Clique sur un nom de carte pour comparer les brawlers joués. Le brawler filtré est mis en évidence dans la comparaison, aux côtés des autres sélections. La page lit SQLite même lorsque Supercell est inaccessible.
+
 Le bilan utilise les entrées de l’archive locale dont la carte est renseignée. La règle est dans `app/battle_types.py`.
 Le journal peut utiliser `battle.type = "ranked"` pour une partie à trophées. Les types `soloRanked` et `teamRanked` restent réservés au Classé dans le tracker.
 
