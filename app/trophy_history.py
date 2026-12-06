@@ -77,7 +77,7 @@ class AccountTrophyHistory:
 
     @property
     def latest(self) -> TrophyPoint | None:
-        return self.points[-1] if self.points else None
+        return next((point for point in reversed(self.points) if point.trophies is not None), None)
 
 
 @dataclass(frozen=True)
@@ -198,6 +198,29 @@ def _cutoff(days: int, now: datetime | None) -> str:
     return (now_utc - timedelta(days=days)).isoformat(timespec="microseconds")
 
 
+def select_account_trophy_period(
+    points: tuple[TrophyPoint, ...], *, days: int | None = 7, now: datetime | None = None
+) -> AccountTrophyHistory:
+    complete = [index for index, point in enumerate(points) if point.trophies is not None]
+    if not complete:
+        return AccountTrophyHistory()
+
+    reference = None
+    if days is not None:
+        cutoff = (now or datetime.now(timezone.utc)).astimezone(timezone.utc) - timedelta(days=days)
+        reference = next((i for i in reversed(complete) if points[i].recorded_at <= cutoff), None)
+    start = reference if reference is not None else complete[0]
+    end = complete[-1]
+    variation = TrophyVariation(first_reading=len(complete) == 1)
+    first, last = points[start], points[end]
+    if start < end and first.trophies is not None and last.trophies is not None:
+        variation = TrophyVariation(
+            delta=last.trophies - first.trophies,
+            since=first.recorded_at if reference is None else None,
+        )
+    return AccountTrophyHistory(points[start:], variation)
+
+
 def read_account_trophy_history(
     path: Path, player_tag: str, *, days: int | None = 7, now: datetime | None = None
 ) -> AccountTrophyHistory:
@@ -220,19 +243,8 @@ def read_account_trophy_history(
                 return AccountTrophyHistory()
             raise
 
-    if not rows:
-        return AccountTrophyHistory()
-    reference = _reference_index(rows, _cutoff(days, now) if days is not None else None)
-    selected = rows[reference if reference is not None else 0:]
-    points = tuple(TrophyPoint(datetime.fromisoformat(row["recorded_at"]), row["trophies"]) for row in selected)
-
-    variation = TrophyVariation(first_reading=len(rows) == 1)
-    if len(selected) > 1:
-        variation = TrophyVariation(
-            delta=selected[-1]["trophies"] - selected[0]["trophies"],
-            since=points[0].recorded_at if reference is None else None,
-        )
-    return AccountTrophyHistory(points, variation)
+    points = tuple(TrophyPoint(datetime.fromisoformat(row["recorded_at"]), row["trophies"]) for row in rows)
+    return select_account_trophy_period(points, days=days, now=now)
 
 
 def read_brawler_progress(
