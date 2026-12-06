@@ -185,6 +185,15 @@ def read_brawler_history(
     )
 
 
+def read_brawler_prestiges(path: Path, player_tag: str, brawler_id: int | None = None) -> dict[int, int]:
+    """Renvoie le dernier prestige renseigné de chaque brawler lu."""
+    return {
+        row["brawler_id"]: row["prestige"]
+        for row in _read_brawler_rows(path, player_tag, brawler_id)
+        if row["prestige"] is not None
+    }
+
+
 def _nonnegative_int(value: object) -> int | None:
     return value if type(value) is int and value >= 0 else None
 
