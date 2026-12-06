@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+
+{% block title %}Mes objectifs — BRAWLIPROUT{% endblock %}
+{% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
+
+{% block content %}
+  <section class="intro" aria-labelledby="page-title">
+    <div><h1 id="page-title">Mes <span>objectifs</span></h1></div>
+  </section>
+
+  {% if action_error %}
+  <div class="notice" role="alert">
+    {{ icon('alert') }}
+    <div><strong>Objectif non enregistré</strong><p>{{ action_error }}</p>
+      <p><a class="brawler-link" href="{{ back_url }}">{{ 'Retour aux brawlers' if back_to_roster else 'Retour à la fiche' }}</a></p>
+    </div>
+  </div>
+  {% elif config_error %}
+  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Tag joueur indisponible</strong><p>{{ config_error }}</p></div></div>
+  {% elif archive_error %}
+  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Objectifs indisponibles</strong><p>L’archive locale n’a pas pu être lue.</p></div></div>
+  {% elif goals %}
+  <ul class="goal-list" role="list">
+    {% for item in goals %}
+    <li class="goal-record">
+      <div class="goal-record-heading">
+        <h2><a class="brawler-link" href="{{ url_for('brawler_detail', brawler_id=item.goal.brawler_id).path }}#objectif-prestige">{{ item.name }}</a></h2>
+        {% if item.reached %}<span class="result result-victory">Atteint</span>{% endif %}
+      </div>
+      <dl class="goal-values">
+        <div><dt>Prestige actuel</dt><dd>{% if item.current is none %}<span class="muted">Inconnu</span>{% else %}{{ item.current | format_number }}{% endif %}</dd></div>
+        <div><dt>Prestige cible</dt><dd>{{ item.goal.target_prestige | format_number }}</dd></div>
+      </dl>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty-state">
+    <span class="empty-icon">{{ icon('trophy', 30) }}</span>
+    <h2>Aucun objectif de prestige</h2>
+    <p>Choisis un brawler dans <a class="brawler-link" href="{{ url_for('brawler_roster').path }}">Mes brawlers</a> pour suivre un objectif depuis sa fiche.</p>
+  </div>
+  {% endif %}
+{% endblock %}

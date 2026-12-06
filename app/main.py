@@ -1,12 +1,13 @@
-"""Tableau de bord local, fiches des brawlers et historique classé."""
+"""Tableau de bord local, fiches des brawlers, objectifs et historique classé."""
 
 import asyncio
 import sqlite3
 from contextlib import asynccontextmanager
-from urllib.parse import urlencode
+from pathlib import Path
+from urllib.parse import parse_qs, urlencode
 
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -18,6 +19,13 @@ from app.battle_archive import (
 )
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag
+from app.prestige_goals import (
+    SQLITE_MAX_INTEGER,
+    PrestigeGoal,
+    read_prestige_goals,
+    remove_prestige_goal,
+    save_prestige_goal,
+)
 from app.presentation import (
     BRAWLER_SORT_OPTIONS,
     PARIS,
@@ -30,7 +38,7 @@ from app.presentation import (
 )
 from app.ranked_stats import COMPARISON_SORTS, RANKED_PERIODS, RankedFilters, read_ranked_report
 from app.trophy_chart import present_trophy_chart
-from app.trophy_history import BrawlerHistory, read_brawler_history, read_brawler_progress
+from app.trophy_history import BrawlerHistory, read_brawler_history, read_brawler_prestiges, read_brawler_progress
 
 BRAWLER_PERIODS = {
     "7": ("7 jours", 7),
@@ -193,15 +201,138 @@ def _roster_params(query: str, sort: str) -> dict[str, str]:
     return params
 
 
-async def _cached_profile(collector: Collector) -> tuple[str | None, dict | None, str | None]:
+async def _cached_profile(
+    collector: Collector, *, require_token: bool = True
+) -> tuple[str | None, dict | None, str | None]:
     try:
-        settings = Settings.load()
+        player_tag = Settings.load().player_tag if require_token else load_player_tag()
     except ConfigurationError as error:
         return None, None, str(error)
-    result = await collector.profile_result(settings.player_tag)
+    result = await collector.profile_result(player_tag)
     if result is None:
-        return settings.player_tag, None, None
-    return settings.player_tag, result.profile, result.profile_error
+        return player_tag, None, None
+    return player_tag, result.profile, result.profile_error
+
+
+def _brawler_from_profile(profile: dict | None, brawler_id: int) -> dict | None:
+    if profile is None:
+        return None
+    return next((entry for entry in present_brawlers(profile) if entry["id"] == brawler_id), None)
+
+
+def _known_prestige(brawler: dict | None, archived: int | None) -> int | None:
+    cached = brawler["prestige"] if brawler is not None else None
+    return cached if cached is not None and cached >= 0 else archived
+
+
+def _read_goal_state(path: Path, player_tag: str, brawler_id: int) -> tuple[PrestigeGoal | None, int | None]:
+    goals = read_prestige_goals(path, player_tag, brawler_id=brawler_id)
+    prestige = read_brawler_prestiges(path, player_tag, brawler_id).get(brawler_id)
+    return (goals[0] if goals else None), prestige
+
+
+@app.get("/objectifs", response_class=HTMLResponse)
+async def prestige_goals(request: Request):
+    context = {"goals": [], "config_error": None, "archive_error": False}
+    try:
+        player_tag = load_player_tag()
+    except ConfigurationError as error:
+        context["config_error"] = str(error)
+    else:
+        collector = request.app.state.collector
+        try:
+            goals = await asyncio.to_thread(read_prestige_goals, collector.archive_path, player_tag)
+            if goals:
+                archived = await asyncio.to_thread(read_brawler_prestiges, collector.archive_path, player_tag)
+                result = collector.latest(player_tag)
+                profile = result.profile if result is not None else None
+                brawlers = {item["id"]: item for item in present_brawlers(profile or {})}
+                for goal in goals:
+                    brawler = brawlers.get(goal.brawler_id)
+                    current = _known_prestige(brawler, archived.get(goal.brawler_id))
+                    name = brawler["name"] if brawler and brawler["name"] != "—" else goal.brawler_name
+                    context["goals"].append({
+                        "goal": goal, "name": name, "current": current, "reached": goal.is_reached(current),
+                    })
+        except sqlite3.Error:
+            context["archive_error"] = True
+
+    return templates.TemplateResponse(
+        request=request, name="goals.html", context=context, headers={"Cache-Control": "no-store"}
+    )
+
+
+def _goal_error(request: Request, brawler_id: int, message: str, status_code: int) -> HTMLResponse:
+    back_url = request.url_for("brawler_roster").path
+    if status_code != 404:
+        back_url = request.url_for("brawler_detail", brawler_id=brawler_id).path + "#objectif-prestige"
+    return templates.TemplateResponse(
+        request=request,
+        name="goals.html",
+        context={"action_error": message, "back_url": back_url, "back_to_roster": status_code == 404},
+        status_code=status_code,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/objectifs/{brawler_id}", response_class=HTMLResponse)
+async def update_prestige_goal(request: Request, brawler_id: int):
+    origin = request.headers.get("origin")
+    fetch_site = request.headers.get("sec-fetch-site")
+    if (origin is not None and origin != str(request.base_url).rstrip("/")) or fetch_site not in (
+        None, "same-origin", "none",
+    ):
+        return _goal_error(request, brawler_id, "Action refusée depuis une autre origine.", 403)
+    if not 1 <= brawler_id <= SQLITE_MAX_INTEGER:
+        return _goal_error(request, brawler_id, "Brawler introuvable.", 404)
+    try:
+        player_tag = load_player_tag()
+    except ConfigurationError as error:
+        return _goal_error(request, brawler_id, str(error), 422)
+
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
+    form = {}
+    if content_type == "application/x-www-form-urlencoded":
+        try:
+            form = parse_qs((await request.body()).decode(), max_num_fields=4)
+        except ValueError:
+            pass
+
+    collector = request.app.state.collector
+    path = collector.archive_path
+    action = form.get("action", ["save"])[0]
+    saved = RedirectResponse(
+        request.url_for("prestige_goals").path, status_code=303, headers={"Cache-Control": "no-store"}
+    )
+
+    try:
+        if action == "remove":
+            await asyncio.to_thread(remove_prestige_goal, path, player_tag, brawler_id)
+            return saved
+        if action != "save":
+            return _goal_error(request, brawler_id, "Action inconnue.", 422)
+
+        raw_target = form.get("target_prestige", [""])[0].strip()
+        target = int(raw_target) if raw_target.isascii() and raw_target.isdecimal() and len(raw_target) <= 19 else 0
+        if not 1 <= target <= SQLITE_MAX_INTEGER:
+            return _goal_error(request, brawler_id, "Saisis un prestige cible entier positif.", 422)
+
+        goal, archived = await asyncio.to_thread(_read_goal_state, path, player_tag, brawler_id)
+        result = collector.latest(player_tag)
+        brawler = _brawler_from_profile(result.profile if result is not None else None, brawler_id)
+        if brawler is None and goal is None:
+            return _goal_error(request, brawler_id, "Brawler introuvable pour ce joueur.", 404)
+        if goal is not None and goal.target_prestige == target:
+            return saved
+        current = _known_prestige(brawler, archived)
+        if current is not None and target <= current:
+            return _goal_error(request, brawler_id, f"Choisis le prestige {current + 1} ou un palier supérieur.", 422)
+
+        name = brawler["name"] if brawler and brawler["name"] != "—" else (goal.brawler_name if goal else "")
+        await asyncio.to_thread(save_prestige_goal, path, player_tag, brawler_id, name, target)
+    except sqlite3.Error:
+        return _goal_error(request, brawler_id, "L’archive des objectifs n’est pas accessible.", 503)
+    return saved
 
 
 @app.get("/brawlers", response_class=HTMLResponse)
@@ -259,28 +390,37 @@ async def brawler_detail(
         selected_id = 0
 
     player_tag, profile, profile_error = None, None, None
-    if selected_id > 0:
-        player_tag, profile, profile_error = await _cached_profile(collector)
-    if selected_id > 0 and profile is None:
+    goal, archived_prestige, goal_error = None, None, False
+    valid_id = 1 <= selected_id <= SQLITE_MAX_INTEGER
+    if valid_id:
+        player_tag, profile, profile_error = await _cached_profile(collector, require_token=False)
+        if player_tag is not None:
+            try:
+                goal, archived_prestige = await asyncio.to_thread(
+                    _read_goal_state, collector.archive_path, player_tag, selected_id
+                )
+            except sqlite3.Error:
+                goal_error = True
+
+    brawler = _brawler_from_profile(profile, selected_id)
+    if brawler is None and goal is not None:
+        brawler = present_brawlers({"brawlers": [{"id": selected_id, "name": goal.brawler_name}]})[0]
+    if brawler is None:
+        profile_unavailable = valid_id and profile is None
         return templates.TemplateResponse(
             request=request,
             name="brawler_unavailable.html",
-            context={**context, "profile_unavailable": True, "profile_error": profile_error},
-            status_code=503,
+            context={**context, "profile_unavailable": profile_unavailable, "profile_error": profile_error},
+            status_code=503 if profile_unavailable else 404,
             headers={"Cache-Control": "no-store"},
         )
 
-    brawler = None
-    if profile is not None:
-        brawler = next((entry for entry in present_brawlers(profile) if entry["id"] == selected_id), None)
-    if brawler is None:
-        return templates.TemplateResponse(
-            request=request,
-            name="brawler_unavailable.html",
-            context=context,
-            status_code=404,
-            headers={"Cache-Control": "no-store"},
-        )
+    current_prestige = _known_prestige(brawler, archived_prestige)
+    brawler["prestige"] = current_prestige
+    minimum_goal = (current_prestige or 0) + 1
+    target_goal = minimum_goal if current_prestige is not None else None
+    if goal is not None and goal.target_prestige >= minimum_goal:
+        target_goal = goal.target_prestige
 
     history, items = BrawlerHistory(), []
     history_error, battles_error = False, False
@@ -310,6 +450,11 @@ async def brawler_detail(
             "history_error": history_error,
             "battles": present_battles(items, player_tag, limit=10),
             "battles_error": battles_error,
+            "goal": goal,
+            "goal_error": goal_error,
+            "minimum_goal": minimum_goal,
+            "target_goal": target_goal,
+            "goal_reached": goal is not None and goal.is_reached(current_prestige),
         },
         headers={"Cache-Control": "no-store"},
     )

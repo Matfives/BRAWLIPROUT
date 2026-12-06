@@ -15,6 +15,7 @@ import httpx
 from app.battle_archive import save_battles
 from app.brawl_api import BrawlAPIError, BrawlClient
 from app.config import ConfigurationError, Settings
+from app.prestige_goals import mark_reached_goals
 from app.trophy_history import TrophyProgress, save_trophy_points
 
 LOGGER = logging.getLogger("uvicorn.error")
@@ -132,6 +133,10 @@ class Collector:
                 result.trophy_progress = save_trophy_points(self.archive_path, player_tag, result.profile)
             except (sqlite3.Error, OverflowError, UnicodeError):
                 result.trophy_error = True
+            try:
+                mark_reached_goals(self.archive_path, player_tag, result.profile)
+            except sqlite3.Error:
+                LOGGER.warning("L’archive des objectifs de prestige n’a pas pu être mise à jour.")
         if result.items is not None:
             try:
                 result.archive_count = save_battles(self.archive_path, player_tag, result.items)
