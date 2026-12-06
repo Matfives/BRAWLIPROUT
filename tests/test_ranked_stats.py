@@ -9,6 +9,8 @@ NOW = datetime(2026, 12, 5, 12, tzinfo=timezone.utc)
 PLAYER = "#2ABC123"
 COLT = {"id": 16000001, "name": "COLT"}
 SHELLY = {"id": 16000000, "name": "SHELLY"}
+SPIKE = {"id": 16000005, "name": "SPIKE"}
+NITA = {"id": 16000008, "name": "NITA"}
 
 
 def _entry(
@@ -127,3 +129,64 @@ def test_zero_wins_in_a_decisive_entry_give_a_known_zero_percent(archive_path):
     totals = read_ranked_report(archive_path, PLAYER, RankedFilters(), now=NOW).totals
     assert totals.decisive == 1
     assert totals.winrate == 0
+
+
+def test_comparison_combines_map_mode_and_period_but_keeps_all_the_players_brawlers(archive_path):
+    results = ["victory"] * 6 + ["defeat"] * 4 + ["draw"] * 2
+    colt = [_entry(NOW - timedelta(hours=i + 1), result) for i, result in enumerate(results)]
+    colt[-1]["battle"]["teams"][1][0]["brawler"] = {"name": "colt"}
+    spike = _entry(NOW, "victory", brawler=SPIKE)
+    spike["battle"]["starPlayer"] = {"tag": PLAYER, "brawler": SPIKE}
+    save_battles(archive_path, PLAYER, [
+        *colt,
+        spike,
+        _entry(NOW - timedelta(days=1), "defeat", map_name="Safe Zone"),
+        _entry(NOW - timedelta(days=2), "defeat", mode="heist"),
+        _entry(NOW - timedelta(days=8), "defeat", brawler=SHELLY),
+        _entry(NOW - timedelta(days=3), "defeat", battle_type="ranked"),
+        _entry(NOW - timedelta(days=4), "defeat", brawler={}),
+    ])
+    save_battles(archive_path, "#OTHER", [_entry(NOW, "defeat")])
+    scope = {"period": "7", "mode": "brawlBall", "map_name": "Backyard Bowl"}
+
+    volume = read_ranked_report(archive_path, PLAYER, RankedFilters(**scope), now=NOW)
+    assert [row.name for row in volume.comparison] == ["COLT", "SPIKE"]
+    colt_row, spike_row = volume.comparison
+    assert colt_row.key == "16000001"
+    assert colt_row.totals == RankedTotals(victories=6, defeats=4, draws=2, unknown=0)
+    assert (colt_row.totals.winrate, colt_row.totals.decisive) == (60, 10)
+    assert spike_row.totals == RankedTotals(victories=1, defeats=0, draws=0, unknown=0)
+    assert (spike_row.totals.winrate, spike_row.totals.decisive) == (100, 1)
+
+    selected = read_ranked_report(
+        archive_path, PLAYER, RankedFilters(brawler="colt", **scope), comparison_sort="winrate", now=NOW,
+    )
+    assert selected.selected_brawler == colt_row.key
+    assert selected.comparison == [spike_row, colt_row]
+    assert selected.totals == colt_row.totals
+    assert selected.recent == colt
+    assert volume.totals.total == 14  # L'entrée sans sélection identifiable reste dans le bilan général.
+    assert read_ranked_report(archive_path, PLAYER, RankedFilters(), now=NOW).comparison == []
+
+
+def test_comparison_uses_older_rows_and_breaks_equal_winrates_by_decisive_volume(archive_path):
+    sequence = (
+        [(SPIKE, "victory"), (SPIKE, "defeat"), (SHELLY, "defeat"), (NITA, "draw"), (NITA, None)]
+        + [(COLT, "defeat")] * 12
+        + [(COLT, "victory")] * 12
+    )
+    save_battles(archive_path, PLAYER, [
+        _entry(NOW - timedelta(minutes=i), result, brawler=brawler)
+        for i, (brawler, result) in enumerate(sequence)
+    ])
+
+    report = read_ranked_report(
+        archive_path, PLAYER, RankedFilters(map_name="Backyard Bowl"), comparison_sort="winrate", now=NOW,
+    )
+
+    assert len(report.recent) == 20
+    assert report.totals.total == 29
+    assert [row.name for row in report.comparison] == ["COLT", "SPIKE", "SHELLY", "NITA"]
+    assert [row.totals.winrate for row in report.comparison] == [50, 50, 0, None]
+    assert [row.totals.decisive for row in report.comparison] == [24, 2, 1, 0]
+    assert report.comparison[-1].totals == RankedTotals(victories=0, defeats=0, draws=1, unknown=1)
