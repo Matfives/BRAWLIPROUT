@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'goal_progress.html' import goal_progress_bar %}
 
 {% block title %}Mes objectifs — BRAWLIPROUT{% endblock %}
 {% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
@@ -31,6 +32,7 @@
         <div><dt>Prestige actuel</dt><dd>{% if item.current is none %}<span class="muted">Inconnu</span>{% else %}{{ item.current | format_number }}{% endif %}</dd></div>
         <div><dt>Prestige cible</dt><dd>{{ item.goal.target_prestige | format_number }}</dd></div>
       </dl>
+      {{ goal_progress_bar(item.progress, item.goal.target_prestige, item.name) }}
     </li>
     {% endfor %}
   </ul>

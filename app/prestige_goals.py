@@ -7,8 +7,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.config import normalize_tag
+from app.trophy_history import BrawlerTrophyObservation
 
 SQLITE_MAX_INTEGER = 2**63 - 1
+TROPHIES_PER_PRESTIGE = 1_000
 
 CREATE_GOALS = """
     CREATE TABLE IF NOT EXISTS prestige_goals (
@@ -33,6 +35,57 @@ class PrestigeGoal:
 
     def is_reached(self, current_prestige: int | None) -> bool:
         return self.reached or (current_prestige is not None and current_prestige >= self.target_prestige)
+
+
+@dataclass(frozen=True)
+class PrestigeGoalProgress:
+    percent: int
+    trophies_remaining: int
+    awaiting_confirmation: bool = False
+
+
+def _cumulative_trophies(
+    observation: BrawlerTrophyObservation, previous: BrawlerTrophyObservation | None
+) -> int | None:
+    trophies, prestige = observation.trophies, observation.prestige
+    if type(trophies) is not int or type(prestige) is not int or trophies < 0 or prestige < 0:
+        return None
+
+    floor = prestige * TROPHIES_PER_PRESTIGE
+    ceiling = floor + TROPHIES_PER_PRESTIGE
+    within_level = trophies <= TROPHIES_PER_PRESTIGE
+    already_cumulative = floor <= trophies <= ceiling
+    if prestige and within_level and already_cumulative:
+        # Au prestige 1, 1 000 peut représenter le début du palier ou sa fin.
+        if previous is None or previous.prestige != prestige or type(previous.trophies) is not int:
+            return None
+        if 0 <= previous.trophies < TROPHIES_PER_PRESTIGE:
+            return floor + trophies
+        return trophies if floor < previous.trophies <= ceiling else None
+    if within_level:
+        return floor + trophies
+    return trophies if already_cumulative else None
+
+
+def calculate_goal_progress(
+    goal: PrestigeGoal,
+    observation: BrawlerTrophyObservation | None,
+    *,
+    current_prestige: int | None,
+    previous: BrawlerTrophyObservation | None = None,
+) -> PrestigeGoalProgress | None:
+    if goal.is_reached(current_prestige):
+        return PrestigeGoalProgress(100, 0)
+    if observation is None:
+        return None
+    cumulative = _cumulative_trophies(observation, previous)
+    if cumulative is None:
+        return None
+
+    target_trophies = goal.target_prestige * TROPHIES_PER_PRESTIGE
+    remaining = max(target_trophies - cumulative, 0)
+    percent = 100 * (target_trophies - remaining) // target_trophies
+    return PrestigeGoalProgress(percent, remaining, awaiting_confirmation=remaining == 0)
 
 
 def save_prestige_goal(

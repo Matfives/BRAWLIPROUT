@@ -22,6 +22,8 @@ from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_inte
 from app.prestige_goals import (
     SQLITE_MAX_INTEGER,
     PrestigeGoal,
+    PrestigeGoalProgress,
+    calculate_goal_progress,
     read_prestige_goals,
     remove_prestige_goal,
     save_prestige_goal,
@@ -38,7 +40,14 @@ from app.presentation import (
 )
 from app.ranked_stats import COMPARISON_SORTS, RANKED_PERIODS, RankedFilters, read_ranked_report
 from app.trophy_chart import present_trophy_chart
-from app.trophy_history import BrawlerHistory, read_brawler_history, read_brawler_prestiges, read_brawler_progress
+from app.trophy_history import (
+    BrawlerHistory,
+    BrawlerTrophyObservation,
+    BrawlerTrophyObservations,
+    read_brawler_history,
+    read_brawler_progress,
+    read_brawler_trophy_observations,
+)
 
 BRAWLER_PERIODS = {
     "7": ("7 jours", 7),
@@ -220,15 +229,34 @@ def _brawler_from_profile(profile: dict | None, brawler_id: int) -> dict | None:
     return next((entry for entry in present_brawlers(profile) if entry["id"] == brawler_id), None)
 
 
-def _known_prestige(brawler: dict | None, archived: int | None) -> int | None:
+def _known_prestige(brawler: dict | None, archived: BrawlerTrophyObservations | None) -> int | None:
     cached = brawler["prestige"] if brawler is not None else None
-    return cached if cached is not None and cached >= 0 else archived
+    if cached is not None and cached >= 0:
+        return cached
+    return archived.last_known.prestige if archived is not None and archived.last_known is not None else None
 
 
-def _read_goal_state(path: Path, player_tag: str, brawler_id: int) -> tuple[PrestigeGoal | None, int | None]:
+def _read_goal_state(
+    path: Path, player_tag: str, brawler_id: int
+) -> tuple[PrestigeGoal | None, BrawlerTrophyObservations | None]:
     goals = read_prestige_goals(path, player_tag, brawler_id=brawler_id)
-    prestige = read_brawler_prestiges(path, player_tag, brawler_id).get(brawler_id)
-    return (goals[0] if goals else None), prestige
+    archived = read_brawler_trophy_observations(path, player_tag, brawler_id).get(brawler_id)
+    return (goals[0] if goals else None), archived
+
+
+def _goal_progress(
+    goal: PrestigeGoal,
+    brawler: dict | None,
+    archived: BrawlerTrophyObservations | None,
+    current_prestige: int | None,
+) -> PrestigeGoalProgress | None:
+    observation = archived.latest if archived is not None else None
+    if brawler is not None:
+        observation = BrawlerTrophyObservation(brawler["trophies"], brawler["prestige"])
+    previous = None
+    if archived is not None:
+        previous = archived.previous_known if observation == archived.last_known else archived.last_known
+    return calculate_goal_progress(goal, observation, current_prestige=current_prestige, previous=previous)
 
 
 @app.get("/objectifs", response_class=HTMLResponse)
@@ -243,16 +271,20 @@ async def prestige_goals(request: Request):
         try:
             goals = await asyncio.to_thread(read_prestige_goals, collector.archive_path, player_tag)
             if goals:
-                archived = await asyncio.to_thread(read_brawler_prestiges, collector.archive_path, player_tag)
+                archived_by_id = await asyncio.to_thread(
+                    read_brawler_trophy_observations, collector.archive_path, player_tag
+                )
                 result = collector.latest(player_tag)
                 profile = result.profile if result is not None else None
                 brawlers = {item["id"]: item for item in present_brawlers(profile or {})}
                 for goal in goals:
                     brawler = brawlers.get(goal.brawler_id)
-                    current = _known_prestige(brawler, archived.get(goal.brawler_id))
+                    archived = archived_by_id.get(goal.brawler_id)
+                    current = _known_prestige(brawler, archived)
                     name = brawler["name"] if brawler and brawler["name"] != "—" else goal.brawler_name
                     context["goals"].append({
                         "goal": goal, "name": name, "current": current, "reached": goal.is_reached(current),
+                        "progress": _goal_progress(goal, brawler, archived, current),
                     })
         except sqlite3.Error:
             context["archive_error"] = True
@@ -390,19 +422,21 @@ async def brawler_detail(
         selected_id = 0
 
     player_tag, profile, profile_error = None, None, None
-    goal, archived_prestige, goal_error = None, None, False
+    goal, archived, goal_error = None, None, False
     valid_id = 1 <= selected_id <= SQLITE_MAX_INTEGER
     if valid_id:
         player_tag, profile, profile_error = await _cached_profile(collector, require_token=False)
         if player_tag is not None:
             try:
-                goal, archived_prestige = await asyncio.to_thread(
+                goal, archived = await asyncio.to_thread(
                     _read_goal_state, collector.archive_path, player_tag, selected_id
                 )
             except sqlite3.Error:
                 goal_error = True
 
     brawler = _brawler_from_profile(profile, selected_id)
+    current_prestige = _known_prestige(brawler, archived)
+    goal_progress = _goal_progress(goal, brawler, archived, current_prestige) if goal is not None else None
     if brawler is None and goal is not None:
         brawler = present_brawlers({"brawlers": [{"id": selected_id, "name": goal.brawler_name}]})[0]
     if brawler is None:
@@ -415,7 +449,6 @@ async def brawler_detail(
             headers={"Cache-Control": "no-store"},
         )
 
-    current_prestige = _known_prestige(brawler, archived_prestige)
     brawler["prestige"] = current_prestige
     minimum_goal = (current_prestige or 0) + 1
     target_goal = minimum_goal if current_prestige is not None else None
@@ -455,6 +488,7 @@ async def brawler_detail(
             "minimum_goal": minimum_goal,
             "target_goal": target_goal,
             "goal_reached": goal is not None and goal.is_reached(current_prestige),
+            "goal_progress": goal_progress,
         },
         headers={"Cache-Control": "no-store"},
     )

@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% from 'brawler_stats.html' import stat, progress_cell %}
+{% from 'goal_progress.html' import goal_progress_bar %}
 
 {% block title %}{{ brawler.name }} — Mes brawlers — BRAWLIPROUT{% endblock %}
 {% block navigation %}<a href="{{ roster_url }}">Retour aux brawlers</a>{% endblock %}
@@ -44,6 +45,7 @@
       {% endif %}
     </div>
     {% endif %}
+    {% if goal %}{{ goal_progress_bar(goal_progress, goal.target_prestige, brawler.name) }}{% endif %}
   </section>
 
   <section class="history" id="historique-trophees" aria-labelledby="trophy-history-title">
