@@ -206,6 +206,12 @@ h1 > span { color: var(--gold); }
 .period-picker a { padding: 6px 11px; border-radius: 6px; color: var(--muted); font-size: 12px; font-weight: 650; }
 .period-picker a:hover { color: var(--text); background: #282b32; }
 .period-picker a[aria-current] { color: #202016; background: var(--gold); }
+.comparison-hint { margin-top: 20px; color: var(--muted); font-size: 13px; }
+.comparison-order a { display: inline-flex; align-items: center; min-height: 44px; }
+.ranked-comparison-table { min-width: 0; table-layout: auto; }
+.ranked-comparison-table th:last-child { width: auto; }
+.ranked-comparison-table tbody .comparison-selected { background: #f5cb5c0d; box-shadow: inset 3px 0 var(--gold); }
+.comparison-current { display: inline-block; margin-inline-start: 7px; color: var(--muted); font-size: 11px; font-weight: 400; }
 .chart-panel { border: 1px solid var(--border); border-radius: 12px; background: #191c23; }
 .chart-progress { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 15px 20px 10px; font-size: 13px; }
 .chart-progress > span:first-child { color: var(--muted); }
@@ -299,6 +305,26 @@ h1 > span { color: var(--gold); }
   .roster-table { font-size: 12px; }
   .roster-table :is(th, td) { padding: 10px 7px; }
   .roster-table thead { font-size: 10px; }
+  .ranked-comparison-table, .ranked-comparison-table tbody { display: block; }
+  .ranked-comparison-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ranked-comparison-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px 4px;
+    align-items: start;
+    padding: 12px;
+    text-align: left;
+  }
+  .ranked-comparison-table tbody :is(th, td) { padding: 0; }
+  .ranked-comparison-table tbody th:first-child { grid-column: span 3; width: auto; }
+  .ranked-comparison-table .comparison-rate { grid-column: span 2; text-align: right; }
+  .ranked-comparison-table .mobile-label { margin-bottom: 2px; font-size: 10px; letter-spacing: 0; text-transform: none; }
   .brawler-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .brawler-stats > div { padding: 12px 15px; }
   .chart-axis { font-size: 14px; }

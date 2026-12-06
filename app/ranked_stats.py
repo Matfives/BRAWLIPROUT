@@ -16,6 +16,10 @@ RANKED_PERIODS = {
     "7": ("7 jours", 7),
     "30": ("30 jours", 30),
 }
+COMPARISON_SORTS = {
+    "volume": "Entrées décisives",
+    "winrate": "Taux de victoire",
+}
 
 
 @dataclass(frozen=True)
@@ -33,6 +37,10 @@ class RankedTotals:
     draws: int
     unknown: int
 
+    @classmethod
+    def from_counts(cls, counts: Counter[str]) -> "RankedTotals":
+        return cls(counts["victory"], counts["defeat"], counts["draw"], counts["unknown"])
+
     @property
     def total(self) -> int:
         return self.victories + self.defeats + self.draws + self.unknown
@@ -47,6 +55,13 @@ class RankedTotals:
 
 
 @dataclass(frozen=True)
+class RankedBrawler:
+    key: str
+    name: str
+    totals: RankedTotals
+
+
+@dataclass(frozen=True)
 class RankedReport:
     archive_has_ranked: bool
     totals: RankedTotals
@@ -55,6 +70,7 @@ class RankedReport:
     modes: dict[str, str]
     maps: list[str]
     selected_brawler: str
+    comparison: list[RankedBrawler]
 
 
 def _brawler_picks(battle: dict, player_tag: str) -> list[tuple[str, str]]:
@@ -75,9 +91,14 @@ def _sorted_options(options: dict[str, str]) -> dict[str, str]:
 
 
 def read_ranked_report(
-    path: Path, player_tag: str, filters: RankedFilters, *, now: datetime | None = None
+    path: Path,
+    player_tag: str,
+    filters: RankedFilters,
+    *,
+    comparison_sort: str = "volume",
+    now: datetime | None = None,
 ) -> RankedReport:
-    """Construit choix, bilan et lignes récentes à partir de la même lecture SQLite."""
+    """Construit choix, bilan, comparaison et lignes récentes depuis la même lecture SQLite."""
     player_tag = normalize_tag(player_tag)
     items = read_ranked_battles(path, player_tag, limit=None)
     named_ids: dict[str, str] = {}
@@ -124,29 +145,48 @@ def read_ranked_report(
     days = RANKED_PERIODS.get(filters.period, RANKED_PERIODS["all"])[1]
     cutoff = now_utc - timedelta(days=days) if days is not None else None
     counts: Counter[str] = Counter()
+    brawler_counts: dict[str, Counter[str]] = defaultdict(Counter)
     recent = []
     for item, picks, mode, map_name in entries:
         if filters.mode and mode != filters.mode:
             continue
         if filters.map_name and map_name != filters.map_name:
             continue
-        if selected_brawler and all(pick_key(*pick) != selected_brawler for pick in picks):
-            continue
         if cutoff is not None:
             date = parse_battle_time(item.get("battleTime"))
             if date is None or not cutoff <= date <= now_utc:
                 continue
         result = text_or(as_dict(item.get("battle")).get("result"), "")
-        counts[result if result in RESULTS else "unknown"] += 1
+        outcome = result if result in RESULTS else "unknown"
+        keys = {pick_key(*pick) for pick in picks} if filters.map_name or selected_brawler else set()
+        if filters.map_name:
+            for key in keys:
+                brawler_counts[key][outcome] += 1
+        if selected_brawler and selected_brawler not in keys:
+            continue
+        counts[outcome] += 1
         if len(recent) < RANKED_HISTORY_LIMIT:
             recent.append(item)
 
+    comparison = [
+        RankedBrawler(key, brawlers[key], RankedTotals.from_counts(outcomes))
+        for key, outcomes in brawler_counts.items()
+    ]
+
+    def comparison_order(row: RankedBrawler):
+        by_volume = (-row.totals.decisive, row.name.casefold(), row.key)
+        if comparison_sort == "winrate":
+            winrate = row.totals.winrate
+            return (winrate is None, -(winrate or 0), *by_volume)
+        return by_volume
+
     return RankedReport(
         archive_has_ranked=bool(items),
-        totals=RankedTotals(counts["victory"], counts["defeat"], counts["draw"], counts["unknown"]),
+        totals=RankedTotals.from_counts(counts),
         recent=recent,
         brawlers=_sorted_options(brawlers),
         modes=_sorted_options(modes),
         maps=sorted(maps, key=lambda name: (name.casefold(), name)),
         selected_brawler=selected_brawler,
+        comparison=sorted(comparison, key=comparison_order),
     )

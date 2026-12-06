@@ -22,12 +22,13 @@ from app.presentation import (
     BRAWLER_SORT_OPTIONS,
     PARIS,
     format_number,
+    format_percent,
     present_battles,
     present_brawlers,
     present_profile,
     present_trophy_progress,
 )
-from app.ranked_stats import RANKED_PERIODS, RankedFilters, read_ranked_report
+from app.ranked_stats import COMPARISON_SORTS, RANKED_PERIODS, RankedFilters, read_ranked_report
 from app.trophy_chart import present_trophy_chart
 from app.trophy_history import BrawlerHistory, read_brawler_history, read_brawler_progress
 
@@ -57,6 +58,7 @@ app.state.collector = Collector(ARCHIVE_DB)
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="static")
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates")
 templates.env.filters["format_number"] = format_number
+templates.env.filters["format_percent"] = format_percent
 templates.env.filters["paris_date"] = lambda date: date.astimezone(PARIS).strftime("%d/%m/%Y")
 templates.env.filters["paris_datetime"] = lambda date: date.astimezone(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
 
@@ -132,6 +134,7 @@ async def ranked_history(
     brawler: str = "",
     mode: str = "",
     map_name: str = Query("", alias="map"),
+    comparison_sort: str = "volume",
 ):
     filters = RankedFilters(
         period=period if period in RANKED_PERIODS else "all",
@@ -139,6 +142,8 @@ async def ranked_history(
         mode=mode.strip(),
         map_name=map_name.strip(),
     )
+    if comparison_sort not in COMPARISON_SORTS:
+        comparison_sort = "volume"
     context = {
         "battles": [],
         "report": None,
@@ -146,7 +151,8 @@ async def ranked_history(
         "archive_error": False,
         "filters": filters,
         "period_options": {key: label for key, (label, _) in RANKED_PERIODS.items()},
-        "winrate_percent": None,
+        "comparison_sort": comparison_sort,
+        "comparison_sorts": COMPARISON_SORTS,
     }
     try:
         player_tag = load_player_tag()
@@ -155,7 +161,11 @@ async def ranked_history(
     else:
         try:
             report = await asyncio.to_thread(
-                read_ranked_report, request.app.state.collector.archive_path, player_tag, filters
+                read_ranked_report,
+                request.app.state.collector.archive_path,
+                player_tag,
+                filters,
+                comparison_sort=comparison_sort,
             )
         except sqlite3.Error:
             context["archive_error"] = True
@@ -165,9 +175,6 @@ async def ranked_history(
             context["battles"] = present_battles(
                 report.recent, player_tag, limit=RANKED_HISTORY_LIMIT, show_rank=False
             )
-            winrate = report.totals.winrate
-            if winrate is not None:
-                context["winrate_percent"] = f"{winrate:.1f}".removesuffix(".0").replace(".", ",")
 
     return templates.TemplateResponse(
         request=request,
