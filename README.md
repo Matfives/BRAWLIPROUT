@@ -116,6 +116,24 @@ Le compteur **N parties archivées** est lu dans SQLite pour le tag configuré. 
 conserve les parties après un redémarrage. Si le journal ne répond plus, la page affiche
 jusqu’à cinq parties issues de l’archive avec une indication de leur provenance.
 
+## Statistiques par carte à trophées
+
+Le bilan utilise les entrées de l’archive locale dont la carte est renseignée. La règle est dans `app/battle_types.py`.
+Le journal peut utiliser `battle.type = "ranked"` pour une partie à trophées. Les types `soloRanked` et `teamRanked` restent réservés au Classé dans le tracker.
+
+| Exemple de champs du journal | Traitement |
+| --- | --- |
+| `ranked`, `battle.trophyChange = -4`, carte de Braquage | Une entrée à trophées avec un gain net de −4. |
+| `ranked`, carte nommée avec `event.id = 15000132`, Brawlball, `battle.trophyChange = 0` | Une entrée avec une variation connue et nulle. |
+| Même type, carte et mode avec `battle.trophyChange` absent | Une entrée avec une variation inconnue. La carte identifiée et le mode compatible corroborent le type. |
+| `ranked` sans variation exploitable ni carte identifiée dans la série d’IDs `15xxxxxx` et mode compatible | Entrée ambiguë écartée. |
+| `friendly`, `soloRanked`, `teamRanked`, défi ou type manquant | Entrée écartée du bilan à trophées. |
+
+Une variation entière non nulle est un indice fort pour le type `ranked`. Un zéro ou une variation manquante ou illisible demande les autres indices de la table. Un ID d’événement nul ou négatif et les modes explicitement hors trophées, comme la Partie libre ou le Créateur de cartes, écartent l’entrée même si une variation figure dans le journal. Ce sont des règles d’interprétation du journal archivé.
+[Exemple de journal avec `ranked` et variation non nulle](https://github.com/pascalaigner/brawl-stars-club-league) · [Notes de Supercell sur la Partie libre](https://supercell.com/brawlstars/en/blog/release-notes/release-notes-february-2026/)
+
+Le taux de victoire divise les victoires par les victoires plus les défaites. Les places de Survivant restent dans l’archive. Solo, Duo et Trio partagent la même ligne par nom de carte et affichent leur volume et leurs trophées. En Duels, `battle.trophyChange` compte une fois pour la carte. Chaque sélection participe à la comparaison des résultats du match.
+
 ## Historique des trophées
 
 Le premier profil valide crée un relevé du compte et de chaque brawler présent. Les dates
