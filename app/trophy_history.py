@@ -60,7 +60,7 @@ class BrawlerProgress:
 @dataclass(frozen=True)
 class BrawlerTrophyPoint:
     recorded_at: datetime
-    trophies: int
+    trophies: int | None
     reached_prestige: int | None = None
 
 
@@ -77,10 +77,17 @@ class BrawlerTrophyObservation:
 
 
 @dataclass(frozen=True)
+class DatedBrawlerTrophyObservation:
+    recorded_at: datetime
+    observation: BrawlerTrophyObservation
+
+
+@dataclass(frozen=True)
 class BrawlerTrophyObservations:
     latest: BrawlerTrophyObservation
     last_known: BrawlerTrophyObservation | None
     previous_known: BrawlerTrophyObservation | None
+    timeline: tuple[DatedBrawlerTrophyObservation, ...] = ()
 
 
 def _brawler_period(
@@ -133,15 +140,16 @@ def _brawler_period(
 
 
 def _read_brawler_rows(
-    path: Path, player_tag: str, brawler_id: int | None = None
+    path: Path, player_tag: str, brawler_ids: tuple[int, ...] | None = None
 ) -> Iterator[sqlite3.Row]:
-    if not path.is_file():
+    if brawler_ids == () or not path.is_file():
         return
     criteria = "player_tag = ?"
     parameters = (normalize_tag(player_tag),)
-    if brawler_id is not None:
-        criteria += " AND brawler_id = ?"
-        parameters += (brawler_id,)
+    if brawler_ids is not None:
+        placeholders = ", ".join("?" for _ in brawler_ids)
+        criteria += f" AND brawler_id IN ({placeholders})"
+        parameters += brawler_ids
     uri = path.resolve().as_uri() + "?mode=ro"
 
     with closing(sqlite3.connect(uri, uri=True)) as connection:
@@ -185,7 +193,7 @@ def read_brawler_history(
     path: Path, player_tag: str, brawler_id: int, *, days: int | None = 7, now: datetime | None = None
 ) -> BrawlerHistory:
     """Renvoie les relevés de la période, avec le relevé de référence pour l'écart."""
-    points = list(_read_brawler_rows(path, player_tag, brawler_id))
+    points = list(_read_brawler_rows(path, player_tag, (brawler_id,)))
     if not points:
         return BrawlerHistory()
     progress, baseline, resets = _brawler_period(points, _cutoff(days, now) if days is not None else None)
@@ -198,27 +206,43 @@ def read_brawler_history(
     )
 
 
-def read_brawler_trophy_observations(
-    path: Path, player_tag: str, brawler_id: int | None = None
+def _read_brawler_trophy_observations(
+    rows: Iterator[sqlite3.Row], *, with_timeline: bool
 ) -> dict[int, BrawlerTrophyObservations]:
-    """Lit le dernier relevé et les deux derniers relevés au prestige connu par brawler."""
-    rows = _read_brawler_rows(path, player_tag, brawler_id)
     observations = {}
     for selected_id, points in groupby(rows, key=lambda row: row["brawler_id"]):
         last_known = previous_known = None
+        timeline = []
         for point in points:
             latest = BrawlerTrophyObservation(point["trophies"], point["prestige"])
             if latest.prestige is not None and latest != last_known:
                 previous_known, last_known = last_known, latest
-        observations[selected_id] = BrawlerTrophyObservations(latest, last_known, previous_known)
+            if with_timeline:
+                timeline.append(DatedBrawlerTrophyObservation(datetime.fromisoformat(point["recorded_at"]), latest))
+        observations[selected_id] = BrawlerTrophyObservations(latest, last_known, previous_known, tuple(timeline))
     return observations
+
+
+def read_brawler_trophy_observations(
+    path: Path, player_tag: str, brawler_id: int | None = None
+) -> dict[int, BrawlerTrophyObservations]:
+    """Lit le dernier relevé et les deux derniers relevés au prestige connu par brawler."""
+    rows = _read_brawler_rows(path, player_tag, (brawler_id,) if brawler_id is not None else None)
+    return _read_brawler_trophy_observations(rows, with_timeline=False)
+
+
+def read_brawler_trophy_timelines(
+    path: Path, player_tag: str, brawler_ids: tuple[int, ...]
+) -> dict[int, BrawlerTrophyObservations]:
+    """Charge les relevés des brawlers demandés en une lecture SQLite."""
+    return _read_brawler_trophy_observations(_read_brawler_rows(path, player_tag, brawler_ids), with_timeline=True)
 
 
 def read_brawler_prestiges(path: Path, player_tag: str, brawler_id: int | None = None) -> dict[int, int]:
     """Renvoie le dernier prestige renseigné de chaque brawler lu."""
     return {
         row["brawler_id"]: row["prestige"]
-        for row in _read_brawler_rows(path, player_tag, brawler_id)
+        for row in _read_brawler_rows(path, player_tag, (brawler_id,) if brawler_id is not None else None)
         if row["prestige"] is not None
     }
 

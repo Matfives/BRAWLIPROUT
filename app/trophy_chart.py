@@ -1,43 +1,53 @@
 """Mise en forme de la courbe locale des relevés d'un brawler."""
 
-from app.presentation import PARIS
+from app.presentation import PARIS, format_number
 from app.trophy_history import BrawlerTrophyPoint
 
 
-def present_trophy_chart(points: tuple[BrawlerTrophyPoint, ...]) -> dict | None:
-    if not points:
+def present_trophy_chart(points: tuple[BrawlerTrophyPoint, ...], *, target_trophies: int | None = None) -> dict | None:
+    values = [point.trophies for point in points if point.trophies is not None]
+    if not values:
         return None
-
     width, height = 738, 244
     left, top, right, bottom = 65, 20, 673, 209
     first_date = points[0].recorded_at
     elapsed = (points[-1].recorded_at - first_date).total_seconds()
-    low = min(point.trophies for point in points)
-    high = max(point.trophies for point in points)
-    if low == high:
+    low, high = min(values), max(values)
+    if target_trophies is not None:
+        margin = max(30, (high - low) // 10)
+        low = max(0, min(low, target_trophies) - margin)
+        high = max(high, target_trophies) + margin
+        left = max(left, len(format_number(high)) * 7 + 12)
+    elif low == high:
         low, high = max(0, low - 2), high + 2
 
     def y(value: int) -> float:
         return round(bottom - (value - low) / (high - low) * (bottom - top), 2)
 
-    plotted = []
+    positions, plotted, gaps = [], [], []
     segments: list[list[str]] = [[]]
     for point in points:
         seconds = (point.recorded_at - first_date).total_seconds()
         fraction = seconds / elapsed if elapsed else 0.5
         x = round(left + fraction * (right - left), 2)
+        position = {"x": x, "point": point}
+        positions.append(position)
+        if point.trophies is None:
+            gaps.append(position)
+            segments.append([])
+            continue
         plot_y = y(point.trophies)
         plotted.append({"x": x, "y": plot_y, "point": point})
         if point.reached_prestige is not None:
             segments.append([])
         segments[-1].append(f"{x},{plot_y}")
 
-    date_ticks = [plotted[0]]
-    for entry in plotted[1:-1]:
-        if entry["x"] - date_ticks[-1]["x"] >= 132 and plotted[-1]["x"] - entry["x"] >= 132:
+    date_ticks = [positions[0]]
+    for entry in positions[1:-1]:
+        if entry["x"] - date_ticks[-1]["x"] >= 132 and positions[-1]["x"] - entry["x"] >= 132:
             date_ticks.append(entry)
     if elapsed:
-        date_ticks.append(plotted[-1])
+        date_ticks.append(positions[-1])
 
     date_format = "%d/%m/%Y"
     if elapsed < 2 * 86400:
@@ -47,6 +57,8 @@ def present_trophy_chart(points: tuple[BrawlerTrophyPoint, ...]) -> dict | None:
         "width": width, "height": height,
         "left": left, "top": top, "right": right, "bottom": bottom,
         "points": plotted,
+        "gaps": gaps,
+        "target_y": y(target_trophies) if target_trophies is not None else None,
         "segments": [" ".join(segment) for segment in segments if len(segment) > 1],
         "y_ticks": [(y(value), value) for value in values],
         "x_ticks": [

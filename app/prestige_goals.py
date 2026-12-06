@@ -3,11 +3,11 @@
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.config import normalize_tag
-from app.trophy_history import BrawlerTrophyObservation
+from app.trophy_history import BrawlerTrophyObservation, BrawlerTrophyPoint, DatedBrawlerTrophyObservation
 
 SQLITE_MAX_INTEGER = 2**63 - 1
 TROPHIES_PER_PRESTIGE = 1_000
@@ -33,6 +33,10 @@ class PrestigeGoal:
     created_at: datetime
     reached: bool
 
+    @property
+    def target_trophies(self) -> int:
+        return self.target_prestige * TROPHIES_PER_PRESTIGE
+
     def is_reached(self, current_prestige: int | None) -> bool:
         return self.reached or (current_prestige is not None and current_prestige >= self.target_prestige)
 
@@ -42,6 +46,19 @@ class PrestigeGoalProgress:
     percent: int
     trophies_remaining: int
     awaiting_confirmation: bool = False
+
+
+@dataclass(frozen=True)
+class PrestigeGoalVariation:
+    delta: int | None = None
+    since: datetime | None = None
+    first_reading: bool = False
+
+
+@dataclass(frozen=True)
+class PrestigeGoalHistory:
+    points: tuple[BrawlerTrophyPoint, ...] = ()
+    variation: PrestigeGoalVariation = PrestigeGoalVariation()
 
 
 def _cumulative_trophies(
@@ -82,10 +99,39 @@ def calculate_goal_progress(
     if cumulative is None:
         return None
 
-    target_trophies = goal.target_prestige * TROPHIES_PER_PRESTIGE
-    remaining = max(target_trophies - cumulative, 0)
-    percent = 100 * (target_trophies - remaining) // target_trophies
+    remaining = max(goal.target_trophies - cumulative, 0)
+    percent = 100 * (goal.target_trophies - remaining) // goal.target_trophies
     return PrestigeGoalProgress(percent, remaining, awaiting_confirmation=remaining == 0)
+
+
+def calculate_goal_history(
+    timeline: tuple[DatedBrawlerTrophyObservation, ...], *, days: int | None = 7, now: datetime | None = None
+) -> PrestigeGoalHistory:
+    if not timeline:
+        return PrestigeGoalHistory()
+
+    last_known = previous_known = None
+    points = []
+    for entry in timeline:
+        observation = entry.observation
+        if observation.prestige is not None and observation != last_known:
+            previous_known, last_known = last_known, observation
+        total = _cumulative_trophies(observation, previous_known)
+        points.append(BrawlerTrophyPoint(entry.recorded_at, total))
+
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=days) if days is not None else None
+    baseline = None
+    if cutoff is not None:
+        baseline = next((i for i in range(len(points) - 1, -1, -1) if points[i].recorded_at <= cutoff), None)
+    selected = tuple(points[baseline if baseline is not None else 0:])
+    start, end = selected[0], selected[-1]
+
+    variation = PrestigeGoalVariation()
+    if len(points) == 1 and start.trophies is not None:
+        variation = PrestigeGoalVariation(first_reading=True)
+    elif len(selected) > 1 and start.trophies is not None and end.trophies is not None:
+        variation = PrestigeGoalVariation(end.trophies - start.trophies, start.recorded_at if baseline is None else None)
+    return PrestigeGoalHistory(selected, variation)
 
 
 def save_prestige_goal(

@@ -1,14 +1,21 @@
+{% if chart %}
 <figure class="trophy-figure">
   <div class="chart-scroll" role="region" aria-label="Graphique des relevés" tabindex="0">
     <svg class="trophy-chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-labelledby="trophy-chart-title" aria-describedby="trophy-chart-desc">
-      <title id="trophy-chart-title">Courbe des trophées de {{ brawler.name }}</title>
-      <desc id="trophy-chart-desc">{{ chart.points | length }} {{ 'relevé' if chart.points | length == 1 else 'relevés' }}. Les dates et valeurs sont disponibles sous le graphique.</desc>
+      <title id="trophy-chart-title">Courbe des trophées{{ ' cumulés' if cumulative_view else '' }} de {{ brawler.name }}</title>
+      <desc id="trophy-chart-desc">{{ chart.points | length }} {{ 'relevé' if chart.points | length == 1 else 'relevés' }}. Les dates et valeurs sont disponibles sous le graphique.{% if chart.gaps %} La courbe s’interrompt aux relevés non interprétables.{% endif %}</desc>
       {% for y, value in chart.y_ticks %}
       <line class="chart-grid" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ y }}" y2="{{ y }}" />
       <text class="chart-axis" x="{{ chart.left - 10 }}" y="{{ y }}" text-anchor="end" dominant-baseline="middle">{{ value | format_number }}</text>
       {% endfor %}
       {% for x, label in chart.x_ticks %}
       <text class="chart-axis" x="{{ x }}" y="{{ chart.bottom + 24 }}" text-anchor="middle">{{ label }}</text>
+      {% endfor %}
+      {% if chart.target_y is not none %}
+      <line class="chart-target" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.target_y }}" y2="{{ chart.target_y }}"><title>Cible Prestige {{ goal.target_prestige | format_number }}</title></line>
+      {% endif %}
+      {% for entry in chart.gaps %}
+      <line class="chart-gap" x1="{{ entry.x }}" x2="{{ entry.x }}" y1="{{ chart.top }}" y2="{{ chart.bottom }}"><title>{{ entry.point.recorded_at | paris_datetime }} · Relevé non interprétable</title></line>
       {% endfor %}
       {% for entry in chart.points if entry.point.reached_prestige is not none %}
       <line class="chart-reset" x1="{{ entry.x }}" x2="{{ entry.x }}" y1="{{ chart.top }}" y2="{{ chart.bottom }}" />
@@ -26,18 +33,26 @@
   </div>
   {% if chart.has_reset %}
   <figcaption class="chart-caption"><span class="chart-key" aria-hidden="true"></span> Remise à zéro lors d’un passage de prestige</figcaption>
+  {% elif cumulative_view %}
+  <figcaption class="chart-caption cumulative-chart-caption">
+    <span><span class="chart-key target-key" aria-hidden="true"></span> Cible actuelle · Prestige {{ goal.target_prestige | format_number }} ({{ goal.target_trophies | format_number }} trophées cumulés)</span>
+    {% if chart.gaps %}<span><span class="chart-key gap-key" aria-hidden="true"></span> Relevé non interprétable</span>{% endif %}
+  </figcaption>
   {% endif %}
 </figure>
+{% else %}
+<p class="chart-caption">Aucun relevé interprétable sur cette période.</p>
+{% endif %}
 <details class="trophy-reports">
   <summary>Voir les relevés ({{ history.points | length }})</summary>
   <table class="trophy-reports-table">
-    <thead><tr><th scope="col">Date et heure</th><th scope="col">Trophées</th><th scope="col">Passage de prestige</th></tr></thead>
+    <thead><tr><th scope="col">Date et heure</th><th scope="col">Trophées{{ ' cumulés' if cumulative_view else '' }}</th>{% if not cumulative_view %}<th scope="col">Passage de prestige</th>{% endif %}</tr></thead>
     <tbody>
       {% for point in history.points | reverse %}
       <tr>
         <td><time datetime="{{ point.recorded_at.isoformat() }}">{{ point.recorded_at | paris_datetime }}</time></td>
-        <td>{{ point.trophies | format_number }}</td>
-        <td>{% if point.reached_prestige is not none %}Prestige {{ point.reached_prestige }}{% else %}—{% endif %}</td>
+        <td>{{ point.trophies | format_number if point.trophies is not none else 'Indisponible' }}</td>
+        {% if not cumulative_view %}<td>{% if point.reached_prestige is not none %}Prestige {{ point.reached_prestige }}{% else %}—{% endif %}</td>{% endif %}
       </tr>
       {% endfor %}
     </tbody>
