@@ -59,8 +59,8 @@ class PrestigeGoalHistory:
     variation: TrophyVariation = TrophyVariation()
 
 
-def _cumulative_trophies(
-    observation: BrawlerTrophyObservation, previous: BrawlerTrophyObservation | None
+def cumulative_trophies(
+    observation: BrawlerTrophyObservation, previous: BrawlerTrophyObservation | None = None
 ) -> int | None:
     trophies, prestige = observation.trophies, observation.prestige
     if type(trophies) is not int or type(prestige) is not int or trophies < 0 or prestige < 0:
@@ -93,7 +93,7 @@ def calculate_goal_progress(
         return PrestigeGoalProgress(100, 0)
     if observation is None:
         return None
-    cumulative = _cumulative_trophies(observation, previous)
+    cumulative = cumulative_trophies(observation, previous)
     if cumulative is None:
         return None
 
@@ -114,7 +114,7 @@ def calculate_goal_history(
         observation = entry.observation
         if observation.prestige is not None and observation != last_known:
             previous_known, last_known = last_known, observation
-        total = _cumulative_trophies(observation, previous_known)
+        total = cumulative_trophies(observation, previous_known)
         points.append(BrawlerTrophyPoint(entry.recorded_at, total))
 
     cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=days) if days is not None else None

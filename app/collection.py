@@ -12,6 +12,7 @@ from typing import Literal
 
 import httpx
 
+from app.account_prestige_trophies import save_account_prestige_trophies
 from app.battle_archive import save_battles
 from app.brawl_api import BrawlAPIError, BrawlClient
 from app.config import ConfigurationError, Settings
@@ -129,6 +130,13 @@ class Collector:
 
     def _save(self, player_tag: str, result: CollectionResult) -> None:
         if result.profile is not None:
+            try:
+                save_account_prestige_trophies(
+                    self.archive_path, player_tag, result.profile,
+                    recorded_at=result.fetched_at or datetime.now(timezone.utc),
+                )
+            except sqlite3.Error:
+                LOGGER.warning("L’archive des trophées de prestige n’a pas pu être mise à jour.")
             try:
                 result.trophy_progress = save_trophy_points(self.archive_path, player_tag, result.profile)
             except (sqlite3.Error, OverflowError, UnicodeError):

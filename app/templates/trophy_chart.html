@@ -15,7 +15,7 @@
       <line class="chart-target" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.target_y }}" y2="{{ chart.target_y }}"><title>Cible Prestige {{ goal.target_prestige | format_number }}</title></line>
       {% endif %}
       {% for entry in chart.gaps %}
-      <line class="chart-gap" x1="{{ entry.x }}" x2="{{ entry.x }}" y1="{{ chart.top }}" y2="{{ chart.bottom }}"><title>{{ entry.point.recorded_at | paris_datetime }} · Relevé non interprétable</title></line>
+      <line class="chart-gap" x1="{{ entry.x }}" x2="{{ entry.x }}" y1="{{ chart.top }}" y2="{{ chart.bottom }}"><title>{{ entry.point.recorded_at | paris_datetime }} · {{ chart_gap_label | default('Relevé non interprétable') }}</title></line>
       {% endfor %}
       {% for entry in chart.points if entry.reset is not none %}
       <line class="chart-reset" x1="{{ entry.x }}" x2="{{ entry.x }}" y1="{{ chart.top }}" y2="{{ chart.bottom }}" />
@@ -38,6 +38,8 @@
     <span><span class="chart-key target-key" aria-hidden="true"></span> Cible actuelle · Prestige {{ goal.target_prestige | format_number }} ({{ goal.target_trophies | format_number }} trophées cumulés)</span>
     {% if chart.gaps %}<span><span class="chart-key gap-key" aria-hidden="true"></span> Relevé non interprétable</span>{% endif %}
   </figcaption>
+  {% elif chart.gaps and chart_gap_label is defined %}
+  <figcaption class="chart-caption"><span class="chart-key gap-key" aria-hidden="true"></span> {{ chart_gap_label }}</figcaption>
   {% endif %}
 </figure>
 {% else %}
@@ -51,7 +53,7 @@
       {% for point in history.points | reverse %}
       <tr>
         <td><time datetime="{{ point.recorded_at.isoformat() }}">{{ point.recorded_at | paris_datetime }}</time></td>
-        <td>{{ point.trophies | format_number if point.trophies is not none else 'Indisponible' }}</td>
+        <td>{{ point.trophies | format_number if point.trophies is not none else chart_gap_label | default('Indisponible') }}</td>
         {% if show_prestige_column %}<td>{% if point.reached_prestige is not none %}Prestige {{ point.reached_prestige }}{% else %}—{% endif %}</td>{% endif %}
       </tr>
       {% endfor %}
