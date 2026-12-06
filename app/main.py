@@ -252,22 +252,19 @@ async def ranked_history(
     )
 
 
-@app.get("/cartes", response_class=HTMLResponse)
-async def trophy_maps(
-    request: Request,
-    period: str = "all",
-    mode: str = "",
-    brawler: str = "",
-    showdown_format: str = Query("", alias="format"),
-    map_name: str = Query("", alias="map"),
-):
-    filters = TrophyMapFilters(
+def _trophy_map_filters(
+    period: str, mode: str, brawler: str, showdown_format: str, map_name: str = ""
+) -> TrophyMapFilters:
+    return TrophyMapFilters(
         period=period if period in TROPHY_MAP_PERIODS else "all",
         mode=mode.strip(),
         brawler=brawler.strip(),
         showdown_format=showdown_format if showdown_format in SURVIVOR_FORMATS else "",
         map_name=map_name.strip(),
     )
+
+
+async def _trophy_map_context(request: Request, filters: TrophyMapFilters) -> dict:
     context = {
         "report": None,
         "config_error": None,
@@ -290,7 +287,64 @@ async def trophy_maps(
         else:
             context["report"] = report
             context["map_preview"] = find_map_preview(report.selected_map, report.selected_map_ids)
+    return context
 
+
+@app.get("/cartes", response_class=HTMLResponse)
+async def trophy_maps(
+    request: Request,
+    period: str = "all",
+    mode: str = "",
+    brawler: str = "",
+    showdown_format: str = Query("", alias="format"),
+    map_name: str = Query("", alias="map"),
+):
+    filters = _trophy_map_filters(period, mode, brawler, showdown_format, map_name)
+    context = await _trophy_map_context(request, filters)
+
+    return templates.TemplateResponse(
+        request=request, name="trophy_maps.html", context=context, headers={"Cache-Control": "no-store"}
+    )
+
+
+@app.get("/modes", response_class=HTMLResponse)
+async def trophy_modes(request: Request):
+    context = await _trophy_map_context(request, TrophyMapFilters())
+    return templates.TemplateResponse(
+        request=request, name="trophy_maps.html", context=context, headers={"Cache-Control": "no-store"}
+    )
+
+
+@app.get("/modes/{mode}", response_class=HTMLResponse)
+async def trophy_mode(
+    request: Request,
+    mode: str,
+    period: str = "all",
+    brawler: str = "",
+    showdown_format: str = Query("", alias="format"),
+):
+    filters = _trophy_map_filters(period, mode, brawler, showdown_format if mode == "showdown" else "")
+    context = await _trophy_map_context(request, filters)
+    if (report := context["report"]) is not None and filters.mode not in report.modes:
+        raise HTTPException(status_code=404, detail="Aucune partie archivée dans ce mode.")
+    return templates.TemplateResponse(
+        request=request, name="trophy_maps.html", context=context, headers={"Cache-Control": "no-store"}
+    )
+
+
+@app.get("/modes/{mode}/carte", response_class=HTMLResponse)
+async def trophy_mode_map(
+    request: Request,
+    mode: str,
+    period: str = "all",
+    brawler: str = "",
+    showdown_format: str = Query("", alias="format"),
+    map_name: str = Query("", alias="map"),
+):
+    filters = _trophy_map_filters(period, mode, brawler, showdown_format if mode == "showdown" else "", map_name)
+    context = await _trophy_map_context(request, filters)
+    if (report := context["report"]) is not None and not report.selected_map_exists:
+        raise HTTPException(status_code=404, detail="Aucune partie archivée sur cette carte dans ce mode.")
     return templates.TemplateResponse(
         request=request, name="trophy_maps.html", context=context, headers={"Cache-Control": "no-store"}
     )
