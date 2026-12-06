@@ -9,6 +9,7 @@ from pathlib import Path
 
 from app.battle_participants import player_brawler_groups
 from app.battle_time import parse_battle_time
+from app.brawler_catalog import brawler_name_key, catalog_names
 from app.config import ROOT_DIR, normalize_tag
 
 ARCHIVE_DB = ROOT_DIR / "battles.sqlite3"
@@ -79,7 +80,7 @@ def read_archive(path: Path, player_tag: str) -> tuple[int, list[dict]]:
     return count, [json.loads(payload) for (payload,) in rows]
 
 
-def _played_brawler(item: dict, player_tag: str, brawler_id: int, brawler_name: str) -> bool:
+def _played_brawler(item: dict, player_tag: str, brawler_id: int, names: set[str]) -> bool:
     battle = item.get("battle")
     if not isinstance(battle, dict):
         return False
@@ -90,9 +91,8 @@ def _played_brawler(item: dict, player_tag: str, brawler_id: int, brawler_name: 
                 return True
             # Certains anciens objets ne contiennent que le nom de la sélection.
             entry_name = brawler.get("name")
-            if entry_id is None and brawler_name and isinstance(entry_name, str):
-                if entry_name.strip().casefold() == brawler_name:
-                    return True
+            if entry_id is None and isinstance(entry_name, str) and brawler_name_key(entry_name) in names:
+                return True
     return False
 
 
@@ -132,9 +132,9 @@ def read_brawler_battles(
 ) -> list[dict]:
     """Lit jusqu'à dix matchs du joueur avec ce brawler, du plus récent au plus ancien."""
     player_tag = normalize_tag(player_tag)
-    name = brawler_name.strip().casefold()
+    names = {key for name in (brawler_name, *catalog_names(brawler_id)) if (key := brawler_name_key(name))}
     return _read_matching_battles(
-        path, player_tag, lambda item: _played_brawler(item, player_tag, brawler_id, name), limit=10
+        path, player_tag, lambda item: _played_brawler(item, player_tag, brawler_id, names), limit=10
     )
 
 

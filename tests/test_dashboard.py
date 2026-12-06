@@ -20,7 +20,7 @@ def test_real_page_with_mock_api(client_factory, caplog):
     assert "#2ABC123" in response.text
     assert "42\u202f137" in response.text
     assert response.text.count('<li class="battle-row">') == 5
-    positions = [response.text.index(name) for name in ("SPIKE", "COLT", "BROCK", "PIPER", "BIBI")]
+    positions = [response.text.index(name) for name in ("Spike", "Colt", "Brock", "Polly", "Billie")]
     assert positions == sorted(positions)
     assert "OLD BRAWLER" not in response.text
     assert "MORTIS" not in response.text
@@ -77,7 +77,7 @@ def test_archive_survives_api_failure_and_remains_scoped_to_player(client_factor
         assert "Journal en ligne indisponible" in response.text
         assert "Voici les dernières parties archivées." in response.text
         assert "7 parties archivées" in response.text
-        assert "SPIKE" in response.text
+        assert "Spike" in response.text
         assert response.text.count('<li class="battle-row">') == 5
         assert "Dernière récupération" not in response.text
 
@@ -85,7 +85,7 @@ def test_archive_survives_api_failure_and_remains_scoped_to_player(client_factor
         other_player = offline.get("/")
         assert other_player.status_code == 200
         assert "0 parties archivées" in other_player.text
-        assert "SPIKE" not in other_player.text
+        assert "Spike" not in other_player.text
         assert '<li class="battle-row">' not in other_player.text
 
 
@@ -205,7 +205,7 @@ def test_partial_api_failure_keeps_other_section(client_factory, profile, battle
     assert response.status_code == 200
     if failed_section == "profile":
         assert "Profil indisponible" in response.text
-        assert "SPIKE" in response.text
+        assert "Spike" in response.text
         assert "7 parties archivées" in response.text
         assert "Suivi commencé aujourd’hui" not in response.text
     else:
@@ -267,7 +267,7 @@ def test_duels_and_zero_trophy_change():
         "players": [{"tag": "#OTHER"}, {"tag": "#2ABC123", "brawlers": [{"name": "COLT"}, {"name": "BIBI"}]}],
         "trophyChange": 0,
     }}], "#2ABC123")
-    assert battles[0]["brawler"] == "COLT / BIBI"
+    assert battles[0]["brawlers"] == [{"id": None, "name": "COLT"}, {"id": None, "name": "BIBI"}]
     assert battles[0]["trophy_change"] == "+0"
 
 

@@ -1,8 +1,10 @@
-{% macro battle_table(battles, show_trophies=true) -%}
+{% from 'brawler_portrait.html' import portrait with context %}
+
+{% macro battle_table(battles, show_trophies=true, trophy_label='Trophées') -%}
   <div class="battle-table{% if not show_trophies %} ranked-battles{% endif %}">
     <div class="battle-columns" aria-hidden="true">
       <span>DATE &amp; HEURE</span><span>MODE / CARTE</span><span>BRAWLER</span><span>RÉSULTAT</span>
-      {% if show_trophies %}<span>TROPHÉES</span>{% endif %}
+      {% if show_trophies %}<span>{{ trophy_label | upper }}</span>{% endif %}
     </div>
     <ol class="battle-list" role="list">
       {% for battle in battles %}
@@ -13,10 +15,20 @@
           {% else %}<span class="muted">{{ battle.date }}</span>{% endif %}
         </div>
         <div class="battle-event"><strong>{{ battle.mode }}</strong><span>{{ battle.map }}</span></div>
-        <div class="battle-brawler"><span class="mobile-label">Brawler</span><span>{{ battle.brawler }}</span></div>
+        <div class="battle-brawler">
+          <span class="mobile-label">{{ 'Brawlers' if battle.brawlers | length > 1 else 'Brawler' }}</span>
+          <div class="battle-picks">
+            {% for brawler in battle.brawlers %}
+            <span class="brawler-identity">{{ portrait(brawler.id) }}<span>{{ brawler_display_name(brawler.id, brawler.name or 'Brawler non renseigné') }}</span></span>
+            {% endfor %}
+          </div>
+        </div>
         <div class="battle-result"><span class="mobile-label">Résultat</span><span class="result result-{{ battle.result_kind }}">{{ battle.result }}</span></div>
         {% if show_trophies %}
-        <div class="battle-trophies"><span class="mobile-label">Trophées</span><span class="trophy-change {{ battle.trophy_kind }}">{{ battle.trophy_change }}</span></div>
+        <div class="battle-trophies">
+          <span class="mobile-label">{{ trophy_label }}</span><span class="trophy-change {{ battle.trophy_kind }}">{{ battle.trophy_change }}</span>
+          {% if battle.trophy_change_is_match %}<span class="roster-period">Variation du match</span>{% endif %}
+        </div>
         {% endif %}
       </li>
       {% endfor %}

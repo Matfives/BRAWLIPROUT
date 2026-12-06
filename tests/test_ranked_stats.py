@@ -50,7 +50,7 @@ def test_totals_and_filter_choices_include_entries_beyond_the_twenty_visible_row
     assert report.totals.decisive == 26
     assert report.totals.winrate == pytest.approx(100 * 6 / 26)
     assert report.recent == items[:20]
-    assert report.brawlers == {"16000001": "COLT", "16000000": "SHELLY"}
+    assert report.brawlers == {"16000001": "Colt", "16000000": "Shelly"}
     assert report.modes == {"heist": "Braquage", "brawlBall": "Brawlball"}
     assert report.maps == ["Backyard Bowl", "Safe Zone"]
 
@@ -76,7 +76,7 @@ def test_combines_all_four_filters_using_the_players_own_brawler(archive_path):
     assert report.recent == [win, draw]
     assert report.totals == RankedTotals(victories=1, defeats=0, draws=1, unknown=0)
     assert report.totals.winrate == 100
-    assert report.brawlers == {"16000001": "Colt", "16000000": "SHELLY"}
+    assert report.brawlers == {"16000001": "Colt", "16000000": "Shelly"}
     assert report.modes == {"heist": "Braquage", "brawlBall": "Brawlball"}
     assert report.maps == ["Autre carte", "Backyard Bowl"]
 
@@ -150,7 +150,7 @@ def test_comparison_combines_map_mode_and_period_but_keeps_all_the_players_brawl
     scope = {"period": "7", "mode": "brawlBall", "map_name": "Backyard Bowl"}
 
     volume = read_ranked_report(archive_path, PLAYER, RankedFilters(**scope), now=NOW)
-    assert [row.name for row in volume.comparison] == ["COLT", "SPIKE"]
+    assert [row.name for row in volume.comparison] == ["Colt", "Spike"]
     colt_row, spike_row = volume.comparison
     assert colt_row.key == "16000001"
     assert colt_row.totals == RankedTotals(victories=6, defeats=4, draws=2, unknown=0)
@@ -186,7 +186,7 @@ def test_comparison_uses_older_rows_and_breaks_equal_winrates_by_decisive_volume
 
     assert len(report.recent) == 20
     assert report.totals.total == 29
-    assert [row.name for row in report.comparison] == ["COLT", "SPIKE", "SHELLY", "NITA"]
+    assert [row.name for row in report.comparison] == ["Colt", "Spike", "Shelly", "Nita"]
     assert [row.totals.winrate for row in report.comparison] == [50, 50, 0, None]
     assert [row.totals.decisive for row in report.comparison] == [24, 2, 1, 0]
     assert report.comparison[-1].totals == RankedTotals(victories=0, defeats=0, draws=1, unknown=1)

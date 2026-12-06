@@ -19,6 +19,7 @@ from app.battle_archive import (
     read_archive,
     read_brawler_battles,
 )
+from app.brawler_catalog import brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag
 from app.player_collection import PlayerCollection, summarize_player_collection
@@ -82,6 +83,7 @@ app = FastAPI(title="BRAWLIPROUT", docs_url=None, redoc_url=None, openapi_url=No
 app.state.collector = Collector(ARCHIVE_DB)
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="static")
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates")
+templates.env.globals.update(brawler_display_name=brawler_display_name, brawler_portrait_path=brawler_portrait_path)
 templates.env.filters["format_number"] = format_number
 templates.env.filters["format_percent"] = format_percent
 templates.env.filters["paris_date"] = lambda date: date.astimezone(PARIS).strftime("%d/%m/%Y")
@@ -336,7 +338,8 @@ async def prestige_goals(request: Request):
                     name = brawler["name"] if brawler and brawler["name"] != "—" else goal.brawler_name
                     history = calculate_goal_history(archived.timeline if archived is not None else (), now=now)
                     context["goals"].append({
-                        "goal": goal, "name": name, "current": current, "reached": goal.is_reached(current),
+                        "goal": goal, "name": brawler_display_name(goal.brawler_id, name),
+                        "current": current, "reached": goal.is_reached(current),
                         "progress": _goal_progress(goal, brawler, archived, current),
                         "variation": history.variation,
                     })
@@ -540,6 +543,7 @@ async def brawler_detail(
         context={
             **context,
             "brawler": brawler,
+            "brawler_name": brawler_display_name(selected_id, brawler["name"]),
             "period": period,
             "periods": TROPHY_PERIODS,
             "history": history,

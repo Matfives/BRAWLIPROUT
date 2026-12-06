@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'brawler_portrait.html' import portrait with context %}
 {% from 'goal_progress.html' import goal_progress_bar %}
 {% from 'trophy_controls.html' import trophy_variation %}
 
@@ -31,7 +32,7 @@
     {% for item in goals %}
     <li class="goal-record">
       <div class="goal-record-heading">
-        <h2><a class="brawler-link" href="{{ url_for('brawler_detail', brawler_id=item.goal.brawler_id).path }}#objectif-prestige">{{ item.name }}</a></h2>
+        <h2 class="brawler-identity">{{ portrait(item.goal.brawler_id) }}<a class="brawler-link" href="{{ url_for('brawler_detail', brawler_id=item.goal.brawler_id).path }}#objectif-prestige">{{ item.name }}</a></h2>
         {% if item.reached %}<span class="result result-victory">Atteint</span>{% endif %}
       </div>
       <dl class="goal-values">

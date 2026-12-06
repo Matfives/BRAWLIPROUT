@@ -96,8 +96,8 @@ nouveau processus démarre sa propre collecte. **Ctrl+C** arrête le serveur et 
 Les parties sont triées par date décroissante avant d’en retenir cinq. Si une date est absente
 ou illisible, la partie est placée après les dates connues. Le brawler est recherché par **tag**
 dans toutes les équipes ou tous les joueurs, et non par sa position dans la liste ; les listes
-de brawlers du mode Duels sont aussi prises en charge. Les noms des cartes et brawlers restent
-ceux fournis par l’API. Un mode inconnu reste affichable.
+de brawlers du mode Duels sont aussi prises en charge. Les noms des cartes viennent de l’API.
+Un mode inconnu reste affichable.
 
 ## Archive locale des parties
 
@@ -156,6 +156,20 @@ Les ressources HTML/CSS sont locales, sans dépendance à un CDN.
 `.env`, `.venv/`, `battles.sqlite3` et les fichiers auxiliaires SQLite sont exclus par `.gitignore`.
 Garde ton jeton et ta base sur ton PC. L’archive se remplit à partir du journal de parties récent
 fourni par l’API à chaque collecte.
+
+## Portraits et noms des brawlers
+
+Les 111 IDs du [catalogue](app/data/brawler_catalog.json) ont un portrait, vérifié le 6 décembre 2026.
+Les liens d’origine sont conservés par ID dans le catalogue. Le kit fournit des images redimensionnées à 240 px de large, enregistrées en WebP sans perte dans `app/static/brawler-portraits/`.
+[Fan Kit Supercell](https://fankit.supercell.com/d/YvtsWV4pUQVm/game-assets?asset-type18=Brawler+Portraits)
+
+Les noms français proviennent du catalogue français Brawlify et des notes officielles de Supercell. Les IDs sont recoupés avec BrawlAPI.
+[Catalogue français Brawlify](https://brawlify.com/fr/brawlers) · [Notes de patch Supercell](https://supercell.com/brawlstars/fr/blog/release-notes/notes-de-patch-aout-2026/)
+
+Les portraits sont servis depuis le site local. La recherche accepte les noms français et ceux de l’API. Si un portrait manque, le nom reste visible à côté d’un emplacement neutre.
+
+Les portraits appartiennent à leurs ayants droit. BRAWLIPROUT est un projet de fans indépendant de Supercell.
+[Règlement de Supercell sur les contenus créés par les fans](https://supercell.com/en/fan-content-policy/fr/)
 
 ## Tests sans clé réelle
 

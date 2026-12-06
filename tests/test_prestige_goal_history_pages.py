@@ -90,7 +90,7 @@ def test_cumulative_chart_keeps_gaps_periods_and_history_when_the_target_changes
     params = {"view": "cumul", "q": "shel", "sort": "prestige"}
     response = client.get(url, params=params)
     assert response.status_code == 200
-    assert "Courbe des trophées cumulés de SHELLY" in response.text
+    assert "Courbe des trophées cumulés de Shelly" in response.text
     assert "Cible actuelle · Prestige 2 (2\u202f000 trophées cumulés)" in response.text
     assert '<line class="chart-gap"' in response.text
     assert "<td>Indisponible</td>" in response.text
@@ -106,11 +106,11 @@ def test_cumulative_chart_keeps_gaps_periods_and_history_when_the_target_changes
         link = re.search(rf'href="(\?[^\"]+)"[^>]*>{label}</a>', response.text)
         period_page = client.get(url + unescape(link[1]))
         assert f'aria-current="page">{label}</a>' in period_page.text
-        assert "Courbe des trophées cumulés de SHELLY" in period_page.text
+        assert "Courbe des trophées cumulés de Shelly" in period_page.text
         assert "Voir les relevés (6)" in period_page.text
 
     raw = client.get(url)
-    assert "Courbe des trophées de SHELLY" in raw.text
+    assert "Courbe des trophées de Shelly" in raw.text
     assert 'class="chart-target"' not in raw.text
     assert "Remise à zéro lors d’un passage de prestige" in raw.text
 

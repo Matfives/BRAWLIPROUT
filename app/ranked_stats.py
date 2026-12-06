@@ -8,6 +8,7 @@ from pathlib import Path
 from app.battle_archive import RANKED_HISTORY_LIMIT, read_ranked_battles
 from app.battle_participants import player_brawler_groups
 from app.battle_time import parse_battle_time
+from app.brawler_catalog import brawler_display_name, brawler_name_key
 from app.config import normalize_tag
 from app.presentation import RESULTS, as_dict, battle_mode, integer_or_none, present_mode, text_or
 
@@ -128,8 +129,10 @@ def read_ranked_report(
 
     # Les anciennes entrées sans ID rejoignent les entrées avec ID si le nom est sans ambiguïté.
     aliases = {name: next(iter(ids)) for name, ids in ids_by_name.items() if len(ids) == 1}
-    brawlers = {key: name or f"Brawler #{key}" for key, name in named_ids.items()}
-    brawlers.update({f"name:{key}": name for key, name in legacy_names.items() if key not in aliases})
+    brawlers = {key: brawler_display_name(int(key), name or f"Brawler #{key}") for key, name in named_ids.items()}
+    brawlers.update({
+        f"name:{key}": brawler_display_name(None, name) for key, name in legacy_names.items() if key not in aliases
+    })
 
     def pick_key(brawler_id: str, name: str) -> str:
         folded = name.casefold()
@@ -174,7 +177,7 @@ def read_ranked_report(
     ]
 
     def comparison_order(row: RankedBrawler):
-        by_volume = (-row.totals.decisive, row.name.casefold(), row.key)
+        by_volume = (-row.totals.decisive, brawler_name_key(row.name), row.key)
         if comparison_sort == "winrate":
             winrate = row.totals.winrate
             return (winrate is None, -(winrate or 0), *by_volume)

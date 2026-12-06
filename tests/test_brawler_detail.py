@@ -37,15 +37,15 @@ def test_navigation_and_periods_preserve_filters_without_new_api_requests(client
 
     roster = client.get("/brawlers", params={"q": "ShEl", "sort": "prestige"})
     assert roster.status_code == 200
-    assert "SPIKE" not in roster.text
-    link = re.search(r'href="([^"]+)">SHELLY</a>', roster.text)
+    assert "Spike" not in roster.text
+    link = re.search(r'href="([^"]+)">Shelly</a>', roster.text)
     assert link is not None
     assert unescape(link[1]) == f"/brawlers/{SHELLY}?q=ShEl&sort=prestige"
 
     detail = client.get(unescape(link[1]))
     assert detail.status_code == 200
     assert detail.headers["cache-control"] == "no-store"
-    assert '<h1><span>SHELLY</span></h1>' in detail.text
+    assert '<h1><span>Shelly</span></h1>' in detail.text
     assert "<dt>Trophées actuels</dt><dd>800</dd>" in detail.text
     assert "<dt>Prestige</dt><dd>1</dd>" in detail.text
     assert "<dt>Série de victoires actuelle</dt><dd>0</dd>" in detail.text

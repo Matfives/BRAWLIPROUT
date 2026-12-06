@@ -1,3 +1,4 @@
+{% from 'brawler_portrait.html' import portrait with context %}
 {% if not filters.map_name %}
 <p class="comparison-hint">Sélectionne une carte pour comparer tes brawlers.</p>
 {% else %}
@@ -35,7 +36,10 @@
         {% set winrate = totals.winrate %}
         <tr role="row"{% if selected %} class="comparison-selected"{% endif %}>
           <th scope="row" role="rowheader">
-            <a class="brawler-link" href="{{ ranked_url }}?{{ dict(scope, brawler=brawler.key, comparison_sort=comparison_sort) | urlencode }}#ranked-summary-title"{% if selected %} aria-current="true"{% endif %}>{{ brawler.name }}</a>
+            <div class="brawler-identity">
+              {{ portrait(brawler.key | int(default=none)) }}
+              <a class="brawler-link" href="{{ ranked_url }}?{{ dict(scope, brawler=brawler.key, comparison_sort=comparison_sort) | urlencode }}#ranked-summary-title"{% if selected %} aria-current="true"{% endif %}>{{ brawler.name }}</a>
+            </div>
             {% if selected %}<span class="comparison-current">Filtré</span>{% endif %}
           </th>
           <td class="comparison-rate" role="cell">
