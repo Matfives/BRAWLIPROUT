@@ -9,3 +9,14 @@
     {% endif %}
   </div>
 {% endmacro %}
+
+{% macro goal_variation(variation) %}
+  {% if variation.first_reading %}
+  <span>Premier relevé</span>
+  {% elif variation.delta is none %}
+  <span>Variation indisponible</span>
+  {% else %}
+  <strong class="{{ 'positive' if variation.delta > 0 else 'negative' if variation.delta < 0 else '' }}">{{ '+' if variation.delta > 0 else '−' if variation.delta < 0 else '' }}{{ variation.delta | abs | format_number }} {{ 'trophée' if variation.delta | abs <= 1 else 'trophées' }}</strong>
+  {% if variation.since %}<span>depuis le {{ variation.since | paris_date }}</span>{% endif %}
+  {% endif %}
+{% endmacro %}

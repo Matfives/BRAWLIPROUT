@@ -3,6 +3,7 @@
 import asyncio
 import sqlite3
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
@@ -22,7 +23,9 @@ from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_inte
 from app.prestige_goals import (
     SQLITE_MAX_INTEGER,
     PrestigeGoal,
+    PrestigeGoalHistory,
     PrestigeGoalProgress,
+    calculate_goal_history,
     calculate_goal_progress,
     read_prestige_goals,
     remove_prestige_goal,
@@ -47,6 +50,7 @@ from app.trophy_history import (
     read_brawler_history,
     read_brawler_progress,
     read_brawler_trophy_observations,
+    read_brawler_trophy_timelines,
 )
 
 BRAWLER_PERIODS = {
@@ -237,11 +241,14 @@ def _known_prestige(brawler: dict | None, archived: BrawlerTrophyObservations | 
 
 
 def _read_goal_state(
-    path: Path, player_tag: str, brawler_id: int
+    path: Path, player_tag: str, brawler_id: int, *, with_timeline: bool = False
 ) -> tuple[PrestigeGoal | None, BrawlerTrophyObservations | None]:
     goals = read_prestige_goals(path, player_tag, brawler_id=brawler_id)
-    archived = read_brawler_trophy_observations(path, player_tag, brawler_id).get(brawler_id)
-    return (goals[0] if goals else None), archived
+    if goals and with_timeline:
+        observations = read_brawler_trophy_timelines(path, player_tag, (brawler_id,))
+    else:
+        observations = read_brawler_trophy_observations(path, player_tag, brawler_id)
+    return (goals[0] if goals else None), observations.get(brawler_id)
 
 
 def _goal_progress(
@@ -272,20 +279,26 @@ async def prestige_goals(request: Request):
             goals = await asyncio.to_thread(read_prestige_goals, collector.archive_path, player_tag)
             if goals:
                 archived_by_id = await asyncio.to_thread(
-                    read_brawler_trophy_observations, collector.archive_path, player_tag
+                    read_brawler_trophy_timelines, collector.archive_path, player_tag,
+                    tuple(goal.brawler_id for goal in goals),
                 )
                 result = collector.latest(player_tag)
                 profile = result.profile if result is not None else None
                 brawlers = {item["id"]: item for item in present_brawlers(profile or {})}
+                now = datetime.now(timezone.utc)
                 for goal in goals:
                     brawler = brawlers.get(goal.brawler_id)
                     archived = archived_by_id.get(goal.brawler_id)
                     current = _known_prestige(brawler, archived)
                     name = brawler["name"] if brawler and brawler["name"] != "—" else goal.brawler_name
+                    history = calculate_goal_history(archived.timeline if archived is not None else (), now=now)
                     context["goals"].append({
                         "goal": goal, "name": name, "current": current, "reached": goal.is_reached(current),
                         "progress": _goal_progress(goal, brawler, archived, current),
+                        "variation": history.variation,
                     })
+                reached = sum(item["reached"] for item in context["goals"])
+                context["summary"] = {"reached": reached, "total": len(goals), "percent": 100 * reached // len(goals)}
         except sqlite3.Error:
             context["archive_error"] = True
 
@@ -406,7 +419,7 @@ async def brawler_roster(request: Request, q: str = "", sort: str = "trophies"):
 
 @app.get("/brawlers/{brawler_id}", response_class=HTMLResponse)
 async def brawler_detail(
-    request: Request, brawler_id: str, q: str = "", sort: str = "trophies", period: str = "7"
+    request: Request, brawler_id: str, q: str = "", sort: str = "trophies", period: str = "7", view: str = ""
 ):
     list_params = _roster_params(q, sort)
     roster_url = request.url_for("brawler_roster").path
@@ -429,7 +442,7 @@ async def brawler_detail(
         if player_tag is not None:
             try:
                 goal, archived = await asyncio.to_thread(
-                    _read_goal_state, collector.archive_path, player_tag, selected_id
+                    _read_goal_state, collector.archive_path, player_tag, selected_id, with_timeline=view == "cumul"
                 )
             except sqlite3.Error:
                 goal_error = True
@@ -455,14 +468,22 @@ async def brawler_detail(
     if goal is not None and goal.target_prestige >= minimum_goal:
         target_goal = goal.target_prestige
 
-    history, items = BrawlerHistory(), []
+    cumulative_view = goal is not None and view == "cumul"
+    days = BRAWLER_PERIODS[period][1]
     history_error, battles_error = False, False
-    try:
-        history = await asyncio.to_thread(
-            read_brawler_history, collector.archive_path, player_tag, selected_id, days=BRAWLER_PERIODS[period][1]
-        )
-    except sqlite3.Error:
-        history_error = True
+    history: BrawlerHistory | PrestigeGoalHistory
+    if cumulative_view:
+        timeline = archived.timeline if archived is not None else ()
+        history = await asyncio.to_thread(calculate_goal_history, timeline, days=days)
+        chart = present_trophy_chart(history.points, target_trophies=goal.target_trophies)
+    else:
+        history = BrawlerHistory()
+        try:
+            history = await asyncio.to_thread(read_brawler_history, collector.archive_path, player_tag, selected_id, days=days)
+        except sqlite3.Error:
+            history_error = True
+        chart = present_trophy_chart(history.points)
+    items = []
     try:
         items = await asyncio.to_thread(
             read_brawler_battles, collector.archive_path, player_tag, selected_id, brawler["name"]
@@ -479,7 +500,8 @@ async def brawler_detail(
             "period": period,
             "periods": BRAWLER_PERIODS,
             "history": history,
-            "chart": present_trophy_chart(history.points),
+            "chart": chart,
+            "cumulative_view": cumulative_view,
             "history_error": history_error,
             "battles": present_battles(items, player_tag, limit=10),
             "battles_error": battles_error,
