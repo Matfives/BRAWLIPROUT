@@ -31,6 +31,7 @@ class TrophyMapFilters:
 @dataclass(frozen=True)
 class _MapBattle:
     name: str
+    map_id: int | None
     mode: str
     showdown_format: str
     date: datetime | None
@@ -85,6 +86,7 @@ class TrophyMapReport:
     brawlers: dict[str, str]
     selected_brawler: str
     selected_map: str
+    selected_map_ids: tuple[int, ...]
     comparison: list[TrophyBrawlerRow]
     comparison_has_duels: bool
     showdown_placements: list[ShowdownPlacements]
@@ -102,6 +104,7 @@ def _map_battles(path: Path, player_tag: str) -> list[_MapBattle]:
         showdown_format = SHOWDOWN_FORMATS.get(mode, "")
         entries.append(_MapBattle(
             name,
+            integer_or_none(event.get("id")),
             "showdown" if showdown_format else mode,
             showdown_format,
             parse_battle_time(item.get("battleTime")),
@@ -138,6 +141,7 @@ def read_trophy_map_report(
     by_brawler: dict[str, TrophyMapTotals] = defaultdict(TrophyMapTotals)
     showdown_ranks: dict[str, list[int | None]] = defaultdict(list)
     comparison_has_duels = False
+    selected_map_ids: dict[int, None] = {}
     for entry in entries:
         if filters.mode and entry.mode != filters.mode:
             continue
@@ -157,6 +161,8 @@ def read_trophy_map_report(
         if selected_brawler and selected_brawler not in keys:
             continue
         by_map[map_key].add(entry)
+        if selected_map_key == map_key and entry.map_id is not None and entry.map_id > 0:
+            selected_map_ids[entry.map_id] = None
         if entry.mode == "showdown" and (not selected_map_key or selected_map_key == map_key):
             showdown_ranks[entry.showdown_format].append(entry.rank)
 
@@ -169,6 +175,7 @@ def read_trophy_map_report(
         brawlers=_sorted_options(brawlers),
         selected_brawler=selected_brawler,
         selected_map=map_names.get(selected_map_key, filters.map_name),
+        selected_map_ids=tuple(selected_map_ids),
         comparison=sorted(comparison, key=lambda row: (-row.totals.entries, brawler_name_key(row.name), row.key)),
         comparison_has_duels=comparison_has_duels,
         showdown_placements=summarize_showdown_placements(showdown_ranks),

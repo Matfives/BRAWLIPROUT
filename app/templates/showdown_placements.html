@@ -1,0 +1,60 @@
+<section class="history" id="classements-survivant" aria-labelledby="showdown-placements-title">
+  <div class="section-heading">
+    <div>
+      <div class="heading-with-count"><h2 id="showdown-placements-title">Mes classements en Survivant</h2></div>
+      <p class="archive-count">{{ report.selected_map or 'Toutes les cartes' }}</p>
+    </div>
+  </div>
+
+  {% if report.showdown_unknown_format %}
+  <p class="placement-scope-note">{{ report.showdown_unknown_format | format_number }} {{ 'partie au format non renseigné' if report.showdown_unknown_format == 1 else 'parties au format non renseigné' }}.</p>
+  {% endif %}
+
+  {% if report.showdown_placements %}
+  <div class="placement-grid">
+    {% for distribution in report.showdown_placements %}
+    {% set format = distribution.format %}
+    {% set label = format_options[format] %}
+    {% set known = distribution.known %}
+    <article class="placement-card" aria-labelledby="placements-{{ format }}-title">
+      <header class="placement-heading">
+        <h3 id="placements-{{ format }}-title">{{ label }}</h3>
+        <span>{{ 'Place individuelle' if format == 'solo' else 'Place de l’équipe' }}</span>
+      </header>
+      <p class="placement-coverage" id="placements-{{ format }}-coverage">
+        {{ known | format_number }} {{ 'classements connus' if known > 1 else 'classement connu' }} sur {{ distribution.entries | format_number }} {{ 'partie' if distribution.entries == 1 else 'parties' }}
+      </p>
+
+      {% if known %}
+      <dl class="placement-summary">
+        {% if format == 'trio' %}
+        <div><dt>Victoires selon ta règle : places 1 à 3</dt><dd>{{ distribution.trio_wins | format_number }}/{{ known | format_number }}</dd></div>
+        <div><dt>Défaites selon ta règle : 4e place</dt><dd>{{ distribution.trio_losses | format_number }}/{{ known | format_number }}</dd></div>
+        {% else %}
+        <div><dt>Top 1</dt><dd>{{ distribution.top_one | format_number }}/{{ known | format_number }}</dd></div>
+        <div><dt>Top 4</dt><dd>{{ distribution.top_four | format_number }}/{{ known | format_number }}</dd></div>
+        {% endif %}
+      </dl>
+      <table class="placement-chart" aria-labelledby="placements-{{ format }}-title" aria-describedby="placements-{{ format }}-coverage">
+        <thead><tr><th scope="col">Place</th><th aria-hidden="true"></th><th scope="col">Parties</th><th scope="col">Part</th></tr></thead>
+        <tbody>
+          {% for count in distribution.counts %}
+          <tr>
+            <th scope="row">{{ loop.index }}{{ 're' if loop.first else 'e' }}</th>
+            <td aria-hidden="true"><meter class="placement-bar" min="0" max="{{ known }}" value="{{ count }}"></meter></td>
+            <td>{{ count | format_number }}</td>
+            <td>{{ (count * 100 / known) | format_percent }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="placement-scope-note">Aucun classement exploitable dans ce format.</p>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state placement-empty"><p>Aucun classement en Survivant exploitable pour ces filtres.</p></div>
+  {% endif %}
+</section>

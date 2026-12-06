@@ -139,6 +139,11 @@ Le taux de victoire divise les victoires par les victoires plus les défaites. S
 Les distributions Survivant utilisent `battle.rank` pour le joueur en Solo et pour son équipe en Duo ou Trio. Les places valides vont de 1 à 10 en Solo, de 1 à 5 en Duo et de 1 à 4 en Trio standard. Une place manquante ou invalide compte dans le volume, et seuls les classements exploitables entrent dans les fractions et les pourcentages. Le Trio standard applique ta règle des places 1 à 3 comme victoires et de la 4e place comme défaite.
 [Modes Survivant de Supercell](https://support.supercell.com/brawl-stars/fr/articles/game-modes-13.html) · [Exemple d’une partie Trio à quatre équipes](https://brawlify.com/player/R0G2YLUL8/battles)
 
+« Mes classements en Survivant » utilise les filtres de la page et la carte ouverte. En l’absence de carte ouverte, le bilan des places couvre toutes les cartes qui correspondent aux filtres. Un format non renseigné est signalé séparément.
+
+Clique sur une carte pour voir son aperçu. Le catalogue local couvre **1 399 IDs** du CDN Brawlify vérifiés le 6 décembre 2026. `event.id` correspond à un aperçu WebP dans `app/data/map_previews.zip`. Un ancien match sans ID peut utiliser le nom de la carte s’il correspond à une seule image. Un aperçu indisponible laisse la comparaison et les classements utilisables. Le site sert ces images depuis le serveur local.
+[Catalogue des aperçus](app/data/map_previews.json) · [Source des images Brawlify](https://github.com/Brawlify/CDN/tree/b97ef0c5e578bf10750f2f39255703143b869af0/maps/regular) · [Règlement Supercell sur les contenus de fans](https://supercell.com/en/fan-content-policy/fr/)
+
 ## Historique des trophées
 
 Le premier profil valide crée un relevé du compte et de chaque brawler présent. Les dates

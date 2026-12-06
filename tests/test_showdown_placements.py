@@ -1,4 +1,6 @@
+import re
 from datetime import datetime, timedelta, timezone
+from html import unescape
 
 import pytest
 
@@ -113,3 +115,57 @@ def test_keeps_unknown_formats_and_nonstandard_trio_out_of_the_percentages(archi
     assert report.maps[0].totals.entries == 3
     assert report.showdown_unknown_format == 1
     assert (trio.entries, trio.known, trio.trio_wins, trio.trio_losses) == (2, 0, 0, 0)
+
+
+def test_maps_page_renders_the_examples_after_opening_a_map(client_factory, archive_path):
+    save_battles(archive_path, PLAYER, [
+        _showdown(NOW - timedelta(minutes=index), rank)
+        for index, rank in enumerate([1, 1, 4, 10, None])
+    ] + [
+        _showdown(NOW - timedelta(minutes=10 + index), rank, mode="trioShowdown")
+        for index, rank in enumerate([1, 3, 4])
+    ] + [_showdown(NOW - timedelta(minutes=20), 5, mode="duoShowdown")])
+    client, requests = client_factory()
+    page = client.get("/cartes")
+    assert page.status_code == 200 and '<figure class="map-preview">' not in page.text
+    card = re.search(r'href="([^"]+)"[^>]*>Skull Creek</a>', page.text)
+    assert card is not None
+    selected = client.get(unescape(card[1]))
+    assert selected.status_code == 200
+    assert 'src="/cartes/apercu/15000944.webp"' in selected.text
+    assert 'alt="Plan de la carte Skull Creek"' in selected.text
+    assert '<h2 id="showdown-placements-title">Mes classements en Survivant</h2>' in selected.text
+
+    solo = selected.text.split('aria-labelledby="placements-solo-title"', 1)[1].split("</article>", 1)[0]
+    assert "4 classements connus sur 5 parties" in solo
+    assert "<dt>Top 1</dt><dd>2/4</dd>" in solo
+    assert "<dt>Top 4</dt><dd>3/4</dd>" in solo
+    assert re.findall(r'<th scope="row">(\d+)\w+</th>', solo) == [str(rank) for rank in range(1, 11)]
+    assert 'max="4" value="0"' in solo and "<td>0 %</td>" in solo and "<td>50 %</td>" in solo
+    assert "Victoires selon ta règle" not in solo
+
+    duo = client.get("/cartes", params={"map": "Skull Creek", "format": "duo"})
+    assert 'src="/cartes/apercu/15000945.webp"' in duo.text
+    assert 'id="placements-duo-title"' in duo.text and 'id="placements-solo-title"' not in duo.text
+
+    trio = client.get("/cartes", params={"map": "Skull Creek", "format": "trio"})
+    assert 'id="placements-trio-title"' in trio.text and 'id="placements-duo-title"' not in trio.text
+    assert "Victoires selon ta règle : places 1 à 3</dt><dd>2/3</dd>" in trio.text
+    assert "Défaites selon ta règle : 4e place</dt><dd>1/3</dd>" in trio.text
+    assert requests == []
+
+
+def test_maps_page_shows_empty_histogram_and_unavailable_image_without_an_api_call(client_factory, archive_path):
+    entry = _showdown(NOW, 11, map_name="Carte inconnue")
+    entry["event"]["id"] = 15099999
+    save_battles(archive_path, PLAYER, [entry])
+    client, requests = client_factory()
+
+    page = client.get("/cartes", params={"map": "Carte inconnue"})
+    assert page.status_code == 200
+    assert "0 classement connu sur 1 partie" in page.text
+    assert "Aucun classement exploitable dans ce format." in page.text
+    assert "Aperçu de la carte indisponible." in page.text and '<figure class="map-preview">' not in page.text
+    assert 'class="placement-chart"' not in page.text
+    assert client.get("/cartes/apercu/15099999.webp").status_code == 404
+    assert requests == []
