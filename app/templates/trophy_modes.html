@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+
+{% block title %}Modes à trophées — BRAWLIPROUT{% endblock %}
+
+{% block content %}
+  <section class="intro mode-intro" aria-labelledby="page-title">
+    <h1 id="page-title">Modes <span>à trophées</span></h1>
+    <a class="brawler-link mode-global-link" href="{{ url_for('trophy_maps').path }}">Bilan global par carte</a>
+  </section>
+
+  {% include 'trophy_archive_notice.html' %}
+  {% if report is not none %}
+    {% if report.mode_rows %}
+    <ul class="mode-index" role="list" aria-labelledby="page-title">
+      {% for row in report.mode_rows %}
+      <li><a class="mode-index-link" href="{{ url_for('trophy_mode', mode=row.key).path }}">
+        <strong>{{ row.name }}</strong>
+        <span>{{ row.entries | format_number }} {{ 'partie' if row.entries == 1 else 'parties' }} · {{ row.map_count | format_number }} {{ 'carte' if row.map_count == 1 else 'cartes' }}</span>
+      </a></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty-state">
+      <h2>Aucun mode à trophées dans l’archive</h2>
+      <p>Après une partie à trophées, clique sur « Actualiser » depuis l’accueil.</p>
+    </div>
+    {% endif %}
+  {% endif %}
+{% endblock %}

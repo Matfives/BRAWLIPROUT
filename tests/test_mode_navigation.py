@@ -1,4 +1,7 @@
+import re
 from datetime import datetime, timedelta, timezone
+from html import unescape
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -32,7 +35,8 @@ def played_modes(archive_path):
         battle(2, "duoShowdown", 15000945, "Skull Creek", 4, COLT, rank=2),
         battle(3, "trioShowdown", 15000946, "Skull Creek", -2, CROW, rank=4),
         battle(10, "duoShowdown", 15000945, "Skull Creek", 9, COLT, rank=3),
-        battle(4, "soloShowdown", 15000004, "Double Trouble", 2, CROW, rank=3),
+        battle(4, "soloShowdown", 15000965, "Double Trouble", 2, CROW, rank=3),
+        # L’archive simulée donne le même titre à des événements de deux modes.
         battle(1, "brawlBall", 15000132, "Skull Creek", -6, SPIKE, minutes=10, result="defeat"),
         battle(2, "brawlBall", 15099999, NO_PREVIEW, 6, COLT, minutes=10, result="victory"),
         battle(3, "brawlBall", None, None, 2, COLT, minutes=10),
@@ -55,7 +59,7 @@ def test_modes_group_all_showdown_formats_and_count_only_distinct_played_maps(cl
     assert showdown.totals.results.winrate is None
     assert [(row.name, row.totals.entries, row.map_ids) for row in showdown.maps] == [
         ("Skull Creek", 4, (15000944, 15000945, 15000946)),
-        ("Double Trouble", 1, (15000004,)),
+        ("Double Trouble", 1, (15000965,)),
     ]
     assert client.get("/modes/heist").status_code == 404
     assert requests == []
@@ -103,5 +107,66 @@ def test_legacy_filtered_maps_link_preserves_its_scope(client_factory, played_mo
     report = legacy.context["report"]
     assert (report.selected_map, report.totals.entries, report.totals.net_trophies) == ("Skull Creek", 1, 4)
     assert legacy.context["map_preview"].image == 15000945
+    assert '<h2 id="map-comparison-title">Mes brawlers sur Skull Creek</h2>' in legacy.text
+    assert "Bilan par carte" in legacy.text and 'id="placements-duo-title"' in legacy.text
+    global_report = client.get("/cartes", params={"map": "Skull Creek"}).context["report"]
+    assert (global_report.totals.entries, global_report.totals.net_trophies) == (5, 13)
     assert client.get("/cartes/apercu/15000945.webp").headers["content-type"] == "image/webp"
     assert requests == []
+
+
+def _map_links(html):
+    return {
+        unescape(name): unescape(url)
+        for url, name in re.findall(r'<a class="mode-map-link" href="([^"]+)">.*?<h3>(.*?)</h3>', html, re.S)
+    }
+
+
+def test_mode_links_and_breadcrumb_restore_period_brawler_and_format(client_factory, played_modes):
+    client, requests = client_factory()
+    modes = client.get("/modes")
+    assert 'href="/cartes">Bilan global par carte</a>' in modes.text
+    assert modes.text.count('href="/modes/showdown"') == 1
+    assert "5 parties · 2 cartes" in modes.text
+    assert modes.text.index('href="/modes/showdown"') < modes.text.index('href="/modes/brawlBall"')
+
+    params = {"period": "7", "brawler": str(COLT["id"]), "format": "duo"}
+    mode = client.get("/modes/showdown", params=params)
+    assert 'src="/cartes/apercu/15000945.webp"' in mode.text
+    assert "Taux de victoire" not in mode.text
+    assert "Bilan du mode" in mode.text and "Cartes jouées" in mode.text
+    links = _map_links(mode.text)
+    assert list(links) == ["Skull Creek"]
+    detail = client.get(links["Skull Creek"])
+    assert urlsplit(links["Skull Creek"]).path == "/modes/showdown/carte"
+    assert parse_qs(urlsplit(links["Skull Creek"]).query) == {key: [value] for key, value in (params | {"map": "Skull Creek"}).items()}
+    assert detail.status_code == 200 and '<h1 id="page-title">Skull Creek</h1>' in detail.text
+    assert 'alt="Plan de la carte Skull Creek"' in detail.text and "Bilan de la carte" in detail.text
+    assert 'src="/static/brawler-portraits/16000001.webp"' in detail.text
+    assert 'id="placements-duo-title"' in detail.text and 'id="placements-solo-title"' not in detail.text
+    assert 'name="map" value="Skull Creek"' in detail.text
+
+    breadcrumb = detail.text.split('aria-label="Fil d’Ariane"', 1)[1].split("</nav>", 1)[0]
+    link = re.search(r'href="([^"]+)">Survivant</a>', breadcrumb)
+    assert link and 'href="/modes">Modes</a>' in breadcrumb and 'aria-current="page"' in breadcrumb
+    back_url = unescape(link[1])
+    assert urlsplit(back_url).path == "/modes/showdown"
+    assert parse_qs(urlsplit(back_url).query) == {key: [value] for key, value in params.items()}
+    back = client.get(back_url)
+    assert 'value="7" selected' in back.text
+    assert 'value="16000001" selected' in back.text and 'value="duo" selected' in back.text
+    assert _map_links(back.text) == links and requests == []
+
+
+def test_map_without_preview_still_opens_and_only_lists_cards_from_the_selected_mode(client_factory, played_modes):
+    client, requests = client_factory()
+    page = client.get("/modes/brawlBall")
+    assert "Aperçu indisponible" in page.text and "Taux de victoire" in page.text
+    assert 'name="format"' not in page.text
+    links = _map_links(page.text)
+    assert set(links) == {NO_PREVIEW, "Skull Creek"}
+    detail = client.get(links[NO_PREVIEW])
+    assert detail.status_code == 200 and NO_PREVIEW in unescape(detail.text)
+    assert "Aperçu de la carte indisponible." in detail.text
+    assert "100 % · 1/1" in detail.text and "Mes brawlers sur" in detail.text
+    assert 'id="classements-survivant"' not in detail.text and requests == []

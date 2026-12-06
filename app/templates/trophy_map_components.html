@@ -1,0 +1,39 @@
+{% macro trophy_gain(totals, missing_label='Variation inconnue') -%}
+  {% set net = totals.net_trophies %}
+  {% if net is none %}
+  <span class="muted">—</span><small class="roster-period">{{ missing_label }}</small>
+  {% else %}
+  <strong{% if net > 0 %} class="positive"{% elif net < 0 %} class="negative"{% endif %}>{% if net > 0 %}+{% elif net < 0 %}−{% endif %}{{ net | abs | format_number }}</strong>
+  {% if totals.known_changes < totals.entries %}
+  <small class="roster-period">{{ totals.known_changes | format_number }} / {{ totals.entries | format_number }} entrées avec variation connue</small>
+  {% endif %}
+  {% endif %}
+{%- endmacro %}
+
+{% macro winrate(results) -%}
+  {% if results.winrate is none %}<span class="muted">—</span>{% else %}
+  <strong>{{ results.winrate | format_percent }} · {{ results.victories | format_number }}/{{ results.decisive | format_number }}</strong>
+  {% endif %}
+{%- endmacro %}
+
+{% macro map_image(preview, alt='', lazy=false) -%}
+  <img src="{{ url_for('trophy_map_image', image_id=preview.image).path }}" width="{{ preview.width }}" height="{{ preview.height }}" alt="{{ alt }}" decoding="async"{% if lazy %} loading="lazy"{% endif %}>
+{%- endmacro %}
+
+{% macro map_preview_figure(preview, name, large=false) -%}
+  {% if preview %}
+  <figure class="map-preview{% if large %} map-detail-preview{% endif %}">
+    {{ map_image(preview, 'Plan de la carte ' ~ name) }}
+  </figure>
+  {% else %}
+  <p class="map-preview-empty{% if large %} map-detail-empty{% endif %}">Aperçu de la carte indisponible.</p>
+  {% endif %}
+{%- endmacro %}
+
+{% macro map_metrics(totals, show_winrate) -%}
+  <dl class="map-metrics">
+    <div><dt>Parties</dt><dd>{{ totals.entries | format_number }}</dd></div>
+    <div><dt>Trophées nets</dt><dd>{{ trophy_gain(totals) }}</dd></div>
+    {% if show_winrate %}<div><dt>Taux de victoire</dt><dd>{{ winrate(totals.results) }}</dd></div>{% endif %}
+  </dl>
+{%- endmacro %}

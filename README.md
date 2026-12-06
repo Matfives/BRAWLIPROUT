@@ -116,11 +116,15 @@ Le compteur **N parties archivées** est lu dans SQLite pour le tag configuré. 
 conserve les parties après un redémarrage. Si le journal ne répond plus, la page affiche
 jusqu’à cinq parties issues de l’archive avec une indication de leur provenance.
 
-## Statistiques par carte à trophées
+## Parties à trophées par mode et par carte
 
-Depuis l’accueil, ouvre **Cartes**. Les filtres de période, de mode, de brawler et de format Survivant restent dans l’URL. Clique sur un nom de carte pour comparer les brawlers joués. Le brawler filtré est mis en évidence dans la comparaison, aux côtés des autres sélections. La page lit SQLite même lorsque Supercell est inaccessible.
+Depuis l’accueil, ouvre **Modes** (`/modes`). La liste présente les modes joués, du plus au moins fréquent, avec le nombre de parties et de cartes distinctes. Les formats Solo, Duo et Trio partagent l’entrée **Survivant**. [Noms des modes dans l’assistance Supercell](https://support.supercell.com/brawl-stars/fr/articles/game-modes-13.html)
 
-Le bilan utilise les entrées de l’archive locale dont la carte est renseignée. La règle est dans `app/battle_types.py`.
+Choisis un mode, puis une carte pour ouvrir son bilan, son plan et la comparaison des brawlers joués. Le brawler filtré est mis en évidence aux côtés des autres sélections. La période, le brawler et, dans Survivant, le format restent dans l’URL. Le lien du mode dans le fil d’Ariane restaure ces filtres. Par exemple, ouvre **Modes › Survivant**, sélectionne **Duo**, puis ouvre **Skull Creek**. Le retour par **Survivant** conserve le filtre **Duo**.
+
+Le lien **Bilan global par carte** ouvre `/cartes`. Les anciens liens et leurs paramètres `period`, `mode`, `brawler`, `format` et `map` restent utilisables. L’ensemble du parcours lit SQLite même lorsque Supercell est inaccessible.
+
+Les bilans des modes incluent les parties reconnues sans carte renseignée. Les listes et bilans des cartes utilisent les entrées dont le nom de carte est renseigné. Une même carte Survivant regroupe ses formats. Les cartes homonymes de modes différents ont des bilans distincts dans **Modes**. La règle de reconnaissance est dans `app/battle_types.py`.
 Le journal peut utiliser `battle.type = "ranked"` pour une partie à trophées. Les types `soloRanked` et `teamRanked` restent réservés au Classé dans le tracker.
 
 | Exemple de champs du journal | Traitement |
@@ -139,9 +143,9 @@ Le taux de victoire divise les victoires par les victoires plus les défaites. S
 Les distributions Survivant utilisent `battle.rank` pour le joueur en Solo et pour son équipe en Duo ou Trio. Les places valides vont de 1 à 10 en Solo, de 1 à 5 en Duo et de 1 à 4 en Trio standard. Une place manquante ou invalide compte dans le volume, et seuls les classements exploitables entrent dans les fractions et les pourcentages. Le Trio standard applique ta règle des places 1 à 3 comme victoires et de la 4e place comme défaite.
 [Modes Survivant de Supercell](https://support.supercell.com/brawl-stars/fr/articles/game-modes-13.html) · [Exemple d’une partie Trio à quatre équipes](https://brawlify.com/player/R0G2YLUL8/battles)
 
-« Mes classements en Survivant » utilise les filtres de la page et la carte ouverte. En l’absence de carte ouverte, le bilan des places couvre toutes les cartes qui correspondent aux filtres. Un format non renseigné est signalé séparément.
+« Mes classements en Survivant » utilise les filtres et la carte ouverte. Sur le bilan global sans carte ouverte, le bilan des places couvre toutes les cartes qui correspondent aux filtres. Un format non renseigné est signalé séparément.
 
-Clique sur une carte pour voir son aperçu. Le catalogue local couvre **1 399 IDs** du CDN Brawlify vérifiés le 6 décembre 2026. `event.id` correspond à un aperçu WebP dans `app/data/map_previews.zip`. Un ancien match sans ID peut utiliser le nom de la carte s’il correspond à une seule image. Un aperçu indisponible laisse la comparaison et les classements utilisables. Le site sert ces images depuis le serveur local.
+Les miniatures et les grands plans utilisent les mêmes aperçus locaux via `/cartes/apercu/{image_id}.webp`. Le catalogue couvre **1 399 IDs** du CDN Brawlify vérifiés le 6 décembre 2026. `event.id` correspond à un aperçu WebP dans `app/data/map_previews.zip`. Un ancien match sans ID peut utiliser le nom de la carte s’il correspond à une seule image. Un aperçu indisponible laisse la carte accessible.
 [Catalogue des aperçus](app/data/map_previews.json) · [Source des images Brawlify](https://github.com/Brawlify/CDN/tree/b97ef0c5e578bf10750f2f39255703143b869af0/maps/regular) · [Règlement Supercell sur les contenus de fans](https://supercell.com/en/fan-content-policy/fr/)
 
 ## Historique des trophées

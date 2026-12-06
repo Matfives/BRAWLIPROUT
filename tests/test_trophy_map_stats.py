@@ -236,5 +236,5 @@ def test_maps_page_works_without_token_and_distinguishes_empty_states(client_fac
     assert not archive_path.exists()
     save_battles(archive_path, PLAYER, [_entry(NOW, 4)])
     assert "Aucune partie à trophées ne correspond aux filtres" in client.get("/cartes?format=duo").text
-    assert 'href="/cartes">Cartes</a>' in client.get("/").text
+    assert 'href="/modes">Modes</a>' in client.get("/").text
     assert requests == []

@@ -311,7 +311,30 @@ async def trophy_maps(
 async def trophy_modes(request: Request):
     context = await _trophy_map_context(request, TrophyMapFilters())
     return templates.TemplateResponse(
-        request=request, name="trophy_maps.html", context=context, headers={"Cache-Control": "no-store"}
+        request=request, name="trophy_modes.html", context=context, headers={"Cache-Control": "no-store"}
+    )
+
+
+async def _trophy_mode_response(request: Request, filters: TrophyMapFilters, *, map_detail: bool = False):
+    context = await _trophy_map_context(request, filters)
+    report = context["report"]
+    mode_label = report.modes.get(filters.mode) if report is not None else None
+    title = "Carte à trophées" if map_detail else mode_label or "Mode à trophées"
+    not_found = None
+    if report is not None:
+        if mode_label is None:
+            not_found = "Aucune partie archivée dans ce mode."
+        elif map_detail:
+            if report.selected_map_exists:
+                title = report.selected_map
+            else:
+                not_found = "Aucune partie archivée sur cette carte dans ce mode."
+        else:
+            context["map_previews"] = {row.name: find_map_preview(row.name, row.map_ids) for row in report.maps}
+    context.update(page_title=title, mode_label=mode_label, map_detail=map_detail, not_found=not_found)
+    return templates.TemplateResponse(
+        request=request, name="trophy_mode.html", context=context,
+        status_code=404 if not_found else 200, headers={"Cache-Control": "no-store"},
     )
 
 
@@ -324,12 +347,7 @@ async def trophy_mode(
     showdown_format: str = Query("", alias="format"),
 ):
     filters = _trophy_map_filters(period, mode, brawler, showdown_format if mode == "showdown" else "")
-    context = await _trophy_map_context(request, filters)
-    if (report := context["report"]) is not None and filters.mode not in report.modes:
-        raise HTTPException(status_code=404, detail="Aucune partie archivée dans ce mode.")
-    return templates.TemplateResponse(
-        request=request, name="trophy_maps.html", context=context, headers={"Cache-Control": "no-store"}
-    )
+    return await _trophy_mode_response(request, filters)
 
 
 @app.get("/modes/{mode}/carte", response_class=HTMLResponse)
@@ -342,12 +360,7 @@ async def trophy_mode_map(
     map_name: str = Query("", alias="map"),
 ):
     filters = _trophy_map_filters(period, mode, brawler, showdown_format if mode == "showdown" else "", map_name)
-    context = await _trophy_map_context(request, filters)
-    if (report := context["report"]) is not None and not report.selected_map_exists:
-        raise HTTPException(status_code=404, detail="Aucune partie archivée sur cette carte dans ce mode.")
-    return templates.TemplateResponse(
-        request=request, name="trophy_maps.html", context=context, headers={"Cache-Control": "no-store"}
-    )
+    return await _trophy_mode_response(request, filters, map_detail=True)
 
 
 @app.get("/cartes/apercu/{image_id}.webp")

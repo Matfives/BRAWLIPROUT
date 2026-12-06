@@ -1,0 +1,16 @@
+{% from 'battle_filters.html' import filter_select %}
+
+{% set mode_class = ' mode-filters mode-showdown-filters' if filters.mode == 'showdown' else ' mode-filters' %}
+<form class="roster-filters trophy-map-filters{{ '' if legacy_maps else mode_class }}" method="get" action="{{ filter_url }}" aria-label="Filtres des parties à trophées">
+  {{ filter_select('period', 'Période', period_options, filters.period) }}
+  {% if legacy_maps %}{{ filter_select('mode', 'Mode', report.modes, filters.mode, 'Tous') }}{% endif %}
+  {{ filter_select('brawler', 'Brawler joué', report.brawlers, report.selected_brawler, 'Tous') }}
+  {% if legacy_maps or filters.mode == 'showdown' %}
+  {{ filter_select('format', 'Format Survivant', format_options, filters.showdown_format) }}
+  {% endif %}
+  {% if report.selected_map %}<input type="hidden" name="map" value="{{ report.selected_map }}">{% endif %}
+  <div class="ranked-filter-actions">
+    <button class="refresh-button roster-apply" type="submit">Appliquer</button>
+    <a class="ranked-reset" href="{{ reset_url }}">Réinitialiser</a>
+  </div>
+</form>
