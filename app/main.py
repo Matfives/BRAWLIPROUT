@@ -21,6 +21,7 @@ from app.battle_archive import (
 )
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag
+from app.player_collection import PlayerCollection, summarize_player_collection
 from app.prestige_goals import (
     SQLITE_MAX_INTEGER,
     PrestigeGoal,
@@ -91,6 +92,7 @@ templates.env.filters["paris_datetime"] = lambda date: date.astimezone(PARIS).st
 async def dashboard(request: Request, refresh: bool = False):
     context = {
         "profile": None,
+        "player_collection": PlayerCollection(),
         "battles": [],
         "player_tag": None,
         "config_error": None,
@@ -125,6 +127,7 @@ async def dashboard(request: Request, refresh: bool = False):
             context["fetched_at"] = result.fetched_at.astimezone(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
         if result.profile is not None:
             context["profile"] = present_profile(result.profile)
+            context["player_collection"] = summarize_player_collection(result.profile)
         if result.trophy_error:
             context["trophy_progress"] = "Suivi des trophées indisponible."
         elif result.trophy_progress is not None:

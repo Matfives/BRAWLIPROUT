@@ -205,6 +205,23 @@ h1 > span { color: var(--gold); }
 .brawler-stats dt { color: var(--muted); font-size: 12px; font-weight: 600; }
 .brawler-stats dd { margin: 3px 0 0; font-size: clamp(22px, 3vw, 29px); line-height: 1.3; font-weight: 750; font-variant-numeric: tabular-nums; }
 .brawler-stats > div:first-child dd { color: var(--gold); }
+.collection-section .section-heading { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.collection-section .brawler-link { font-size: 13px; }
+.collection-count-note { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.collection-breakdown { min-inline-size: 0; margin: 14px 0 0; padding: 0; border: 0; }
+.collection-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.collection-breakdown-switch { width: fit-content; }
+.collection-breakdown-switch label { display: flex; align-items: center; min-height: 38px; cursor: pointer; }
+.collection-distribution { display: none; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); gap: 8px; margin: 10px 0 0; }
+.collection-distribution > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.collection-distribution dt { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.collection-distribution dd { margin: 0; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#collection-rarity:checked ~ .collection-by-rarity,
+#collection-class:checked ~ .collection-by-class { display: grid; }
+#collection-rarity:checked ~ .collection-breakdown-switch label[for="collection-rarity"],
+#collection-class:checked ~ .collection-breakdown-switch label[for="collection-class"] { color: #202016; background: var(--gold); }
+#collection-rarity:focus-visible ~ .collection-breakdown-switch label[for="collection-rarity"],
+#collection-class:focus-visible ~ .collection-breakdown-switch label[for="collection-class"] { outline: 2px solid var(--gold); outline-offset: 3px; }
 .account-trophy-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .account-trophy-stats dd { overflow-wrap: anywhere; }
 .account-trophy-stats dd > strong { font-weight: inherit; }
@@ -253,8 +270,8 @@ h1 > span { color: var(--gold); }
 .goal-variation-label { display: block; }
 .goal-history-link { display: inline-flex; min-height: 44px; align-items: center; font-size: 13px; }
 .period-picker { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border: 1px solid var(--border); background: var(--surface); border-radius: 9px; }
-.period-picker a { padding: 6px 11px; border-radius: 6px; color: var(--muted); font-size: 12px; font-weight: 650; }
-.period-picker a:hover { color: var(--text); background: #282b32; }
+.period-picker :is(a, label) { padding: 6px 11px; border-radius: 6px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.period-picker :is(a, label):hover { color: var(--text); background: #282b32; }
 .period-picker a[aria-current] { color: #202016; background: var(--gold); }
 .trophy-view-picker { width: fit-content; margin-bottom: 12px; }
 .comparison-hint { margin-top: 20px; color: var(--muted); font-size: 13px; }

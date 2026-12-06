@@ -1,0 +1,44 @@
+{% macro collection_stat(label, count) %}
+  <div>
+    <dt>{{ label }}</dt>
+    <dd>
+      {% if count.value is none %}—{% else %}{% if count.partial %}<span aria-hidden="true">≥ </span><span class="collection-sr-only">Au moins </span>{% endif %}{{ count.value | format_number }}{% endif %}
+      {% if count.partial %}<small class="collection-count-note">Données partielles</small>{% elif count.value is none %}<small class="collection-count-note">Non renseigné</small>{% endif %}
+    </dd>
+  </div>
+{% endmacro %}
+
+{% macro collection_distribution(categories, panel_class, label) %}
+  <dl class="collection-distribution {{ panel_class }}" aria-label="{{ label }}">
+    {% for category, count in categories %}
+    <div><dt>{{ category }}</dt><dd>{{ count | format_number }}</dd></div>
+    {% endfor %}
+  </dl>
+{% endmacro %}
+
+<section class="history collection-section" aria-labelledby="collection-title">
+  <div class="section-heading">
+    <div class="heading-with-count"><h2 id="collection-title">Ma collection</h2></div>
+    <a class="brawler-link" href="{{ url_for('brawler_roster').path }}">Voir mes brawlers</a>
+  </div>
+  <dl class="brawler-stats" aria-label="Compteurs de collection">
+    {{ collection_stat('Brawlers débloqués', player_collection.brawlers) }}
+    {{ collection_stat('Gadgets possédés', player_collection.gadgets) }}
+    {{ collection_stat('Pouvoirs star possédés', player_collection.star_powers) }}
+    {{ collection_stat('Hypercharges possédées', player_collection.hypercharges) }}
+  </dl>
+
+  {% if player_collection.by_rarity %}
+  <fieldset class="collection-breakdown">
+    <legend class="collection-sr-only">Répartition des brawlers</legend>
+    <input class="collection-sr-only" type="radio" name="collection-breakdown" id="collection-rarity" checked>
+    <input class="collection-sr-only" type="radio" name="collection-breakdown" id="collection-class">
+    <div class="period-picker collection-breakdown-switch">
+      <label for="collection-rarity">Par rareté</label>
+      <label for="collection-class">Par classe</label>
+    </div>
+    {{ collection_distribution(player_collection.by_rarity, 'collection-by-rarity', 'Brawlers par rareté') }}
+    {{ collection_distribution(player_collection.by_class, 'collection-by-class', 'Brawlers par classe') }}
+  </fieldset>
+  {% endif %}
+</section>

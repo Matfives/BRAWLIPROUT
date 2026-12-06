@@ -1,3 +1,5 @@
+import re
+
 from app.player_collection import CollectionCount, PlayerCollection, summarize_player_collection
 
 SHELLY = 16000000
@@ -89,3 +91,36 @@ def test_a_brawler_without_a_valid_id_leaves_a_lower_bound_and_consistent_breakd
     assert collection.gadgets == CollectionCount(partial=True)
     assert dict(collection.by_rarity) == {"Premier brawler": 1}
     assert dict(collection.by_class) == {"Dégâts bruts": 1}
+
+
+def test_dashboard_renders_both_distributions_from_the_collected_profile(client_factory, profile):
+    profile["brawlers"] = [
+        {"id": SHELLY, "gadgets": [{"id": 23000255}, {"id": 23000255}], "starPowers": []},
+        {"id": NEW_BRAWLER, "starPowers": []},
+    ]
+    client, requests = client_factory()
+    home = client.get("/")
+    assert home.status_code == 200
+    section = home.text.split('aria-labelledby="collection-title">', 1)[1].split("</section>", 1)[0]
+    assert '<h2 id="collection-title">Ma collection</h2>' in section
+    assert 'href="/brawlers">Voir mes brawlers</a>' in section
+    assert re.search(r"<dt>Brawlers débloqués</dt>\s*<dd>\s*2\s*</dd>", section)
+    assert re.search(r"<dt>Pouvoirs star possédés</dt>\s*<dd>\s*0\s*</dd>", section)
+    assert "Au moins </span>1" in section and "Données partielles" in section
+    assert re.search(r"<dt>Hypercharges possédées</dt>\s*<dd>\s*—.*?Non renseigné", section, re.DOTALL)
+    assert 'id="collection-rarity" checked' in section
+    assert 'for="collection-class">Par classe</label>' in section
+    assert "<dt>Premier brawler</dt><dd>1</dd>" in section
+    assert "<dt>Dégâts bruts</dt><dd>1</dd>" in section
+    assert section.count("<dt>Non renseigné</dt><dd>1</dd>") == 2
+    assert len(requests) == 2
+
+
+def test_dashboard_shows_unknown_collection_when_the_roster_is_absent(client_factory, profile):
+    profile.pop("brawlers")
+    client, requests = client_factory()
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.text.count('<small class="collection-count-note">Non renseigné</small>') == 4
+    assert 'name="collection-breakdown"' not in response.text
+    assert len(requests) == 2
