@@ -1,14 +1,19 @@
 {% extends 'base.html' %}
+{% from 'battle_list.html' import battle_table with context %}
+{% from 'brawler_portrait.html' import portrait with context %}
 {% from 'brawler_stats.html' import stat, progress_cell %}
 {% from 'goal_progress.html' import goal_progress_bar %}
 {% from 'trophy_controls.html' import trophy_period_picker, trophy_variation %}
 
-{% block title %}{{ brawler.name }} — Mes brawlers — BRAWLIPROUT{% endblock %}
+{% block title %}{{ brawler_name }} — Mes brawlers — BRAWLIPROUT{% endblock %}
 {% block navigation %}<a href="{{ roster_url }}">Retour aux brawlers</a>{% endblock %}
 
 {% block content %}
   <div class="intro">
-    <h1><span>{{ brawler.name }}</span></h1>
+    <div class="brawler-identity detail-identity">
+      {{ portrait(brawler.id, large=true) }}
+      <h1><span>{{ brawler_name }}</span></h1>
+    </div>
   </div>
   <dl class="brawler-stats" aria-label="Statistiques actuelles">
     <div><dt>Trophées actuels</dt><dd>{{ stat(brawler.trophies) }}</dd></div>
@@ -46,7 +51,7 @@
       {% endif %}
     </div>
     {% endif %}
-    {% if goal %}{{ goal_progress_bar(goal_progress, goal.target_prestige, brawler.name) }}{% endif %}
+    {% if goal %}{{ goal_progress_bar(goal_progress, goal.target_prestige, brawler_name) }}{% endif %}
   </section>
 
   <section class="history" id="historique-trophees" aria-labelledby="trophy-history-title">
@@ -71,7 +76,7 @@
       {% else %}
       <p class="chart-progress"><span>Progression sur la période</span> {{ progress_cell(history.progress, with_unit=true) }}</p>
       {% endif %}
-      {% set chart_title = 'Courbe des trophées' ~ (' cumulés' if cumulative_view else '') ~ ' de ' ~ brawler.name %}
+      {% set chart_title = 'Courbe des trophées' ~ (' cumulés' if cumulative_view else '') ~ ' de ' ~ brawler_name %}
       {% set show_prestige_column = not cumulative_view %}
       {% include 'trophy_chart.html' %}
     </div>
@@ -82,32 +87,12 @@
 
   <section class="history" aria-labelledby="archived-matches-title">
     <header class="section-heading">
-      <div class="heading-with-count"><h2 id="archived-matches-title">Dernières parties avec {{ brawler.name }}</h2>{% if battles %}<span class="count">{{ battles | length }} / 10</span>{% endif %}</div>
+      <div class="heading-with-count"><h2 id="archived-matches-title">Dernières parties avec {{ brawler_name }}</h2>{% if battles %}<span class="count">{{ battles | length }} / 10</span>{% endif %}</div>
     </header>
     {% if battles_error %}
     <div class="notice" role="status">{{ icon('alert') }}<div><strong>Archive des parties indisponible</strong><p>Les parties locales n’ont pas pu être lues.</p></div></div>
     {% elif battles %}
-    <div class="battle-table detail-battles">
-      <div class="battle-columns" aria-hidden="true"><span>DATE &amp; HEURE</span><span>MODE / CARTE</span><span>RÉSULTAT</span><span>VARIATION DE TROPHÉES</span></div>
-      <ol class="battle-list" role="list">
-        {% for battle in battles %}
-        <li class="battle-row">
-          <div class="battle-date">
-            {% if battle.datetime %}
-            <time datetime="{{ battle.datetime }}">{{ battle.date }}<span>{{ battle.time }}</span></time>
-            {% else %}<span class="muted">{{ battle.date }}</span>{% endif %}
-          </div>
-          <div class="battle-event"><strong>{{ battle.mode }}</strong><span>{{ battle.map }}</span></div>
-          <div class="battle-result"><span class="mobile-label">Résultat</span><span class="result result-{{ battle.result_kind }}">{{ battle.result }}</span></div>
-          <div class="battle-trophies">
-            <span class="mobile-label">Variation de trophées</span>
-            <span class="trophy-change {{ battle.trophy_kind }}">{{ battle.trophy_change }}</span>
-            {% if battle.trophy_change_is_match %}<span class="roster-period">Variation du match</span>{% endif %}
-          </div>
-        </li>
-        {% endfor %}
-      </ol>
-    </div>
+    {{ battle_table(battles, trophy_label='Variation de trophées') }}
     {% else %}
     <div class="empty-state"><h3>Aucune partie archivée avec ce brawler</h3><p>Ses prochaines parties archivées apparaîtront ici.</p></div>
     {% endif %}

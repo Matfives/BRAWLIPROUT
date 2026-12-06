@@ -96,8 +96,8 @@ nouveau processus démarre sa propre collecte. **Ctrl+C** arrête le serveur et 
 Les parties sont triées par date décroissante avant d’en retenir cinq. Si une date est absente
 ou illisible, la partie est placée après les dates connues. Le brawler est recherché par **tag**
 dans toutes les équipes ou tous les joueurs, et non par sa position dans la liste ; les listes
-de brawlers du mode Duels sont aussi prises en charge. Les noms des cartes et brawlers restent
-ceux fournis par l’API. Un mode inconnu reste affichable.
+de brawlers du mode Duels sont aussi prises en charge. Les noms des cartes viennent de l’API.
+Un mode inconnu reste affichable.
 
 ## Archive locale des parties
 
@@ -165,6 +165,8 @@ Les liens d’origine sont conservés par ID dans le catalogue. Le kit fournit d
 
 Les noms français proviennent du catalogue français Brawlify et des notes officielles de Supercell. Les IDs sont recoupés avec BrawlAPI.
 [Catalogue français Brawlify](https://brawlify.com/fr/brawlers) · [Notes de patch Supercell](https://supercell.com/brawlstars/fr/blog/release-notes/notes-de-patch-aout-2026/)
+
+Les portraits sont servis depuis le site local. La recherche accepte les noms français et ceux de l’API. Si un portrait manque, le nom reste visible à côté d’un emplacement neutre.
 
 Les portraits appartiennent à leurs ayants droit. BRAWLIPROUT est un projet de fans indépendant de Supercell.
 [Règlement de Supercell sur les contenus créés par les fans](https://supercell.com/en/fan-content-policy/fr/)

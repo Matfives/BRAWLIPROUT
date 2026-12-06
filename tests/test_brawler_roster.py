@@ -23,7 +23,7 @@ def test_roster_reuses_home_profile_and_renders_zero_and_missing_values(client_f
     assert '<a href="/">Retour à l’accueil</a>' in roster.text
     assert 'aria-sort="descending"' in roster.text
     assert "3 brawlers débloqués" in roster.text
-    assert roster.text.index("SHELLY") < roster.text.index("SPIKE") < roster.text.index("PIPER")
+    assert roster.text.index("Shelly") < roster.text.index("Spike") < roster.text.index("Polly")
     assert "<td>0</td>" in roster.text
     assert '<td><span class="muted">—</span></td>' in roster.text
 
@@ -40,7 +40,7 @@ def test_roster_explains_when_the_configured_player_has_no_profile(client_factor
     assert response.status_code == 200
     assert "Aucun profil disponible" in response.text
     assert "« Actualiser »" in response.text
-    assert "SHELLY" not in response.text
+    assert "Shelly" not in response.text
     assert len(requests) == 2
 
 
@@ -71,7 +71,7 @@ def test_search_and_sort_render_progress_without_collecting_again(client_factory
     sorted_page = client.get("/brawlers", params={"sort": "progression"})
     assert sorted_page.status_code == 200
     assert '<option value="progression" selected>' in sorted_page.text
-    assert sorted_page.text.index("COLT") < sorted_page.text.index("SHELLY") < sorted_page.text.index("NITA")
+    assert sorted_page.text.index("Colt") < sorted_page.text.index("Shelly") < sorted_page.text.index("Nita")
     assert ">+24</strong>" in sorted_page.text
     assert ">0</strong>" in sorted_page.text
     assert f"depuis le {first_shelly.astimezone(PARIS):%d/%m/%Y}" in sorted_page.text
@@ -81,7 +81,7 @@ def test_search_and_sort_render_progress_without_collecting_again(client_factory
 
     filtered = client.get("/brawlers", params={"q": "CoL", "sort": "progression"})
     assert filtered.status_code == 200
-    assert "COLT" in filtered.text and "SHELLY" not in filtered.text
+    assert "Colt" in filtered.text and "Shelly" not in filtered.text
     assert 'form="clear-roster-query"' in filtered.text
     assert '<input type="hidden" name="sort" value="progression">' in filtered.text
 
@@ -134,8 +134,8 @@ def test_roster_joins_startup_collection_without_making_another_request(
                         release.set()
                         roster = await request
                     assert roster.status_code == 200
-                    assert "SHELLY" in roster.text
-                    assert "SPIKE" in roster.text
+                    assert "Shelly" in roster.text
+                    assert "Spike" in roster.text
 
         assert sorted(routes) == [b"/v1/players/%232ABC123", b"/v1/players/%232ABC123/battlelog"]
 

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'battle_list.html' import battle_table %}
+{% from 'battle_list.html' import battle_table with context %}
 
 {% block title %}Parties classées — BRAWLIPROUT{% endblock %}
 {% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}

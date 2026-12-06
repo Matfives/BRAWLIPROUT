@@ -1,0 +1,10 @@
+{% macro portrait(brawler_id, large=false) -%}
+  {% set path = brawler_portrait_path(brawler_id) %}
+  {% set modifier = ' brawler-portrait-large' if large else '' %}
+  {% set size = 112 if large else 36 %}
+  {% if path %}
+  <img class="brawler-portrait{{ modifier }}" src="{{ url_for('static', path=path).path }}" width="{{ size }}" height="{{ size }}" alt="" decoding="async"{% if not large %} loading="lazy"{% endif %}>
+  {% else %}
+  <span class="brawler-portrait brawler-portrait-missing{{ modifier }}" aria-hidden="true"></span>
+  {% endif %}
+{%- endmacro %}

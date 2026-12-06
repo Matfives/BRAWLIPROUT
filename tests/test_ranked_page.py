@@ -62,11 +62,11 @@ def test_ranked_page_uses_only_the_archive_and_displays_the_players_brawler(
     assert "Brawlball" in response.text
     assert "Hors-jeu" in response.text
     assert "05/12/2026<span>15:20" in response.text
-    assert "SHELLY" in response.text
+    assert "Shelly" in response.text
     assert "Victoire" in response.text
     assert "Résultat non renseigné" in response.text
     assert response.text.index("Autre carte classée") < response.text.index("Carte classée")
-    assert "COLT" not in response.text
+    assert "Colt" not in response.text
     assert "Carte à trophées" not in response.text
     assert requests == []
 
@@ -109,7 +109,7 @@ def test_ranked_page_matches_the_same_four_filters_for_totals_and_rows(client_fa
     response = client.get("/ranked", params={"period": "7", "brawler": "16000001", "mode": "brawlBall", "map": "Backyard Bowl"})
     assert response.status_code == 200
     assert '<option value="7" selected>7 jours</option>' in response.text
-    assert '<option value="16000001" selected>COLT</option>' in response.text
+    assert '<option value="16000001" selected>Colt</option>' in response.text
     assert '<option value="brawlBall" selected>Brawlball</option>' in response.text
     assert '<option value="Backyard Bowl" selected>Backyard Bowl</option>' in response.text
     assert '<option value="Carte ancienne">Carte ancienne</option>' in response.text
@@ -174,15 +174,15 @@ def test_comparison_links_change_sort_or_brawler_and_keep_the_map_mode_and_perio
     assert "Mes brawlers sur cette carte" in volume.text
     assert "<strong>60 % · 6/10</strong>" in volume.text
     assert "<strong>100 % · 1/1</strong>" in volume.text
-    assert volume.text.index(">COLT</a>") < volume.text.index(">SPIKE</a>")
+    assert volume.text.index(">Colt</a>") < volume.text.index(">Spike</a>")
     assert volume.text.count('class="battle-row"') == 13
     sort_link = re.search(r'<a href="([^"]+)"[^>]*>Taux de victoire</a>', volume.text)
     assert sort_link is not None
     winrate = client.get(unescape(sort_link[1]))
     assert winrate.status_code == 200
-    assert winrate.text.index(">SPIKE</a>") < winrate.text.index(">COLT</a>")
+    assert winrate.text.index(">Spike</a>") < winrate.text.index(">Colt</a>")
 
-    colt_link = re.search(r'<a class="brawler-link" href="([^"]+)"[^>]*>COLT</a>', winrate.text)
+    colt_link = re.search(r'<a class="brawler-link" href="([^"]+)"[^>]*>Colt</a>', winrate.text)
     assert colt_link is not None
     target = unescape(colt_link[1])
     assert parse_qs(urlsplit(target).query) == {
@@ -191,13 +191,13 @@ def test_comparison_links_change_sort_or_brawler_and_keep_the_map_mode_and_perio
 
     selected = client.get(target)
     assert selected.status_code == 200
-    assert '<option value="16000001" selected>COLT</option>' in selected.text
-    assert 'aria-current="true">COLT</a>' in selected.text
+    assert '<option value="16000001" selected>Colt</option>' in selected.text
+    assert 'aria-current="true">Colt</a>' in selected.text
     assert selected.text.count('class="comparison-selected"') == 1
-    assert selected.text.index(">SPIKE</a>") < selected.text.index(">COLT</a>")
+    assert selected.text.index(">Spike</a>") < selected.text.index(">Colt</a>")
     assert "<dt>Entrées classées</dt><dd>12</dd>" in selected.text
     assert selected.text.count('class="battle-row"') == 12
-    assert selected.text.count('<span class="mobile-label">Brawler</span><span>COLT</span>') == 12
+    assert selected.text.count("<span>Colt</span></span>") == 12
     assert requests == []
 
 

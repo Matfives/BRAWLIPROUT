@@ -31,7 +31,7 @@ def test_goal_lifecycle_from_brawler_detail_keeps_trophy_history(client_factory,
         assert created.headers["location"] == "/objectifs"
     original, = read_prestige_goals(archive_path, PLAYER)
     goals = client.get("/objectifs")
-    assert 'href="/brawlers/16000001#objectif-prestige">COLT</a>' in goals.text
+    assert 'href="/brawlers/16000001#objectif-prestige">Colt</a>' in goals.text
     assert "<dt>Prestige actuel</dt><dd>1</dd>" in goals.text
     assert "<dt>Prestige cible</dt><dd>2</dd>" in goals.text
 
@@ -72,7 +72,7 @@ def test_reached_goal_and_detail_are_available_after_restart_without_any_api_req
 
     detail = restarted.get(f"/brawlers/{SHELLY}")
     assert detail.status_code == 200
-    assert "<h1><span>SHELLY</span></h1>" in detail.text
+    assert "<h1><span>Shelly</span></h1>" in detail.text
     assert "Retirer l’objectif" in detail.text
     assert 'name="target_prestige" min="3" step="1" required value="3"' in detail.text
     assert ">Atteint</span>" in detail.text
@@ -174,7 +174,7 @@ def test_existing_goal_shows_the_same_progress_after_restart_and_target_edit(
         response = client.get(path)
         assert response.status_code == 200
         assert "<strong>84 %</strong> · 160 trophées restants" in response.text
-        assert '<progress max="100" value="84" aria-label="Progression vers le prestige 1 de SHELLY"' in response.text
+        assert '<progress max="100" value="84" aria-label="Progression vers le prestige 1 de Shelly"' in response.text
     assert archive_path.read_bytes() == before
 
     edited = client.post(f"/objectifs/{SHELLY}", data={"target_prestige": "3"}, follow_redirects=False)
@@ -182,7 +182,7 @@ def test_existing_goal_shows_the_same_progress_after_restart_and_target_edit(
     for path in pages:
         response = client.get(path)
         assert "<strong>28 %</strong> · 2\u202f160 trophées restants" in response.text
-        assert 'aria-label="Progression vers le prestige 3 de SHELLY"' in response.text
+        assert 'aria-label="Progression vers le prestige 3 de Shelly"' in response.text
     assert requests == []
 
 

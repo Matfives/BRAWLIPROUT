@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'brawler_portrait.html' import portrait with context %}
 {% from 'brawler_stats.html' import stat, progress_cell %}
 
 {% block title %}Mes brawlers — BRAWLIPROUT{% endblock %}
@@ -89,11 +90,15 @@
         {% for brawler in brawlers %}
         <tr>
           <th scope="row">
-            {% if brawler.id is not none and brawler.id > 0 %}
-            <a class="brawler-link" href="{{ url_for('brawler_detail', brawler_id=brawler.id).path }}{% if list_params %}?{{ list_params | urlencode }}{% endif %}">{{ brawler.name }}</a>
-            {% else %}
-            {{ brawler.name }}
-            {% endif %}
+            <div class="brawler-identity">
+              {{ portrait(brawler.id) }}
+              {% set name = brawler_display_name(brawler.id, brawler.name) %}
+              {% if brawler.id is not none and brawler.id > 0 %}
+              <a class="brawler-link" href="{{ url_for('brawler_detail', brawler_id=brawler.id).path }}{% if list_params %}?{{ list_params | urlencode }}{% endif %}">{{ name }}</a>
+              {% else %}
+              <span>{{ name }}</span>
+              {% endif %}
+            </div>
           </th>
           <td>{{ stat(brawler.trophies) }}</td>
           <td>{{ stat(brawler.prestige) }}</td>

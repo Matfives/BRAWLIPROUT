@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from app.battle_participants import player_brawler_groups
 from app.battle_time import parse_battle_time
+from app.brawler_catalog import brawler_display_name, brawler_name_key, catalog_names
 from app.trophy_history import BrawlerProgress
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -70,12 +71,15 @@ def format_percent(value: float) -> str:
     return f"{value:.1f}".removesuffix(".0").replace(".", ",") + " %"
 
 
-def find_brawler(battle: dict, player_tag: str) -> str:
+def present_battle_brawlers(battle: dict, player_tag: str) -> list[dict]:
     for group in player_brawler_groups(battle, player_tag):
-        names = [name for brawler in group if (name := text_or(brawler.get("name"), ""))]
-        if names:
-            return " / ".join(names)
-    return "Brawler non renseigné"
+        picks = [
+            {"id": integer_or_none(brawler.get("id")), "name": text_or(brawler.get("name"), "")}
+            for brawler in group
+        ]
+        if any(pick["id"] is not None or pick["name"] for pick in picks):
+            return picks
+    return [{"id": None, "name": ""}]
 
 
 def battle_mode(battle: dict, event: dict) -> str:
@@ -108,16 +112,18 @@ def present_brawlers(
     if not isinstance(entries, list):
         return []
 
-    search = query.strip().casefold()
+    search = brawler_name_key(query)
     progress_by_id = progress_by_id or {}
     brawlers = []
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        name = text_or(entry.get("name"), "")
-        if search not in name.casefold():
-            continue
         brawler_id = integer_or_none(entry.get("id"))
+        name = text_or(entry.get("name"), "")
+        if search:
+            aliases = (name, brawler_display_name(brawler_id, name), *catalog_names(brawler_id))
+            if not any(search in brawler_name_key(alias) for alias in aliases):
+                continue
         brawlers.append({
             "id": brawler_id,
             "name": name or "—",
@@ -133,7 +139,9 @@ def present_brawlers(
         if sort == "progression" and value is not None:
             value = value.delta
         # Une valeur inconnue vient après les valeurs connues, y compris zéro.
-        return value is None, -value if value is not None else 0, brawler["name"].casefold()
+        return value is None, -value if value is not None else 0, brawler_name_key(
+            brawler_display_name(brawler["id"], brawler["name"])
+        )
 
     return sorted(brawlers, key=sort_key)
 
@@ -174,7 +182,7 @@ def present_battles(items: list, player_tag: str, *, limit: int = 5, show_rank: 
             "time": date.astimezone(PARIS).strftime("%H:%M") if date else None,
             "mode": present_mode(mode),
             "map": text_or(event.get("map"), "Carte non renseignée"),
-            "brawler": find_brawler(battle, player_tag),
+            "brawlers": present_battle_brawlers(battle, player_tag),
             "result": result,
             "result_kind": result_kind,
             "trophy_change": f"{change:+d}" if change is not None else "Non fournie",
