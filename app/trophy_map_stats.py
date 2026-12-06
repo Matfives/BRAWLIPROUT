@@ -1,4 +1,4 @@
-"""Bilan local par carte et comparaison des brawlers joués à trophées."""
+"""Bilans locaux par mode et par carte des parties à trophées."""
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -16,7 +16,15 @@ from app.showdown_placements import ShowdownPlacements, showdown_rank, summarize
 
 TROPHY_MAP_PERIODS = {"7": ("7 jours", 7), "30": ("30 jours", 30), "all": ("Tout le suivi", None)}
 SURVIVOR_FORMATS = {"": "Tous", "solo": "Solo", "duo": "Duo", "trio": "Trio"}
-MODE_LABELS = {"showdown": "Survivant", "airHockey": "Hockey Brawl"}
+MODE_LABELS = {
+    "showdown": "Survivant",
+    "airHockey": "Hockey Brawl",
+    "brawlArena": "Brawl Arena",
+    "brawlBall5V5": "Brawlball 5c5",
+    "gemGrab5V5": "Razzia de gemmes 5c5",
+    "knockout5V5": "Hors-jeu 5c5",
+    "wipeout5V5": "Chasse ouverte 5c5",
+}
 
 
 @dataclass(frozen=True)
@@ -29,7 +37,7 @@ class TrophyMapFilters:
 
 
 @dataclass(frozen=True)
-class _MapBattle:
+class _TrophyBattle:
     name: str
     map_id: int | None
     mode: str
@@ -56,7 +64,7 @@ class TrophyMapTotals:
     def results(self) -> BattleResults:
         return BattleResults.from_counts(self._outcomes)
 
-    def add(self, battle: _MapBattle, *, attribute_trophies: bool = True) -> None:
+    def add(self, battle: _TrophyBattle, *, attribute_trophies: bool = True) -> None:
         self.entries += 1
         if battle.mode != "showdown":
             self._outcomes[battle.outcome] += 1
@@ -66,9 +74,18 @@ class TrophyMapTotals:
 
 
 @dataclass(frozen=True)
+class TrophyModeRow:
+    key: str
+    name: str
+    entries: int
+    map_count: int
+
+
+@dataclass(frozen=True)
 class TrophyMapRow:
     name: str
     totals: TrophyMapTotals
+    map_ids: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -83,9 +100,12 @@ class TrophyMapReport:
     archive_has_trophy_maps: bool
     maps: list[TrophyMapRow]
     modes: dict[str, str]
+    mode_rows: list[TrophyModeRow]
+    totals: TrophyMapTotals
     brawlers: dict[str, str]
     selected_brawler: str
     selected_map: str
+    selected_map_exists: bool
     selected_map_ids: tuple[int, ...]
     comparison: list[TrophyBrawlerRow]
     comparison_has_duels: bool
@@ -93,16 +113,14 @@ class TrophyMapReport:
     showdown_unknown_format: int
 
 
-def _map_battles(path: Path, player_tag: str) -> list[_MapBattle]:
+def _trophy_battles(path: Path, player_tag: str) -> list[_TrophyBattle]:
     entries = []
     for item in read_trophy_battles(path, player_tag):
         battle, event = as_dict(item.get("battle")), as_dict(item.get("event"))
         name = text_or(event.get("map"), "")
-        if not name:
-            continue
-        mode = trophy_battle_mode(battle, event)
+        mode = trophy_battle_mode(battle, event) or "unknown"
         showdown_format = SHOWDOWN_FORMATS.get(mode, "")
-        entries.append(_MapBattle(
+        entries.append(_TrophyBattle(
             name,
             integer_or_none(event.get("id")),
             "showdown" if showdown_format else mode,
@@ -116,6 +134,19 @@ def _map_battles(path: Path, player_tag: str) -> list[_MapBattle]:
     return entries
 
 
+def _mode_rows(entries: list[_TrophyBattle]) -> list[TrophyModeRow]:
+    counts = Counter(entry.mode for entry in entries)
+    map_names: dict[str, set[str]] = defaultdict(set)
+    for entry in entries:
+        if entry.name:
+            map_names[entry.mode].add(entry.name.casefold())
+    rows = [
+        TrophyModeRow(mode, MODE_LABELS.get(mode) or present_mode(mode), count, len(map_names[mode]))
+        for mode, count in counts.items()
+    ]
+    return sorted(rows, key=lambda row: (-row.entries, brawler_name_key(row.name), row.key))
+
+
 def _sorted_options(options: dict[str, str]) -> dict[str, str]:
     return dict(sorted(options.items(), key=lambda item: (brawler_name_key(item[1]), item[0])))
 
@@ -125,34 +156,40 @@ def read_trophy_map_report(
 ) -> TrophyMapReport:
     """Applique les filtres à toutes les entrées, depuis la même lecture locale."""
     player_tag = normalize_tag(player_tag)
-    entries = _map_battles(path, player_tag)
+    entries = _trophy_battles(path, player_tag)
+    mode_rows = _mode_rows(entries)
     brawlers, aliases = brawler_choices(entry.picks for entry in entries)
     selected_brawler = selected_brawler_key(filters.brawler, brawlers, aliases)
-    modes = {entry.mode: MODE_LABELS.get(entry.mode) or present_mode(entry.mode) for entry in entries if entry.mode}
     map_names = {}
-    for entry in entries:
-        map_names.setdefault(entry.name.casefold(), entry.name)
     selected_map_key = filters.map_name.casefold()
 
     now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     days = TROPHY_MAP_PERIODS.get(filters.period, TROPHY_MAP_PERIODS["all"])[1]
     cutoff = now_utc - timedelta(days=days) if days is not None else None
+    scope_totals = TrophyMapTotals()
     by_map: dict[str, TrophyMapTotals] = defaultdict(TrophyMapTotals)
+    by_map_ids: dict[str, dict[int, None]] = defaultdict(dict)
     by_brawler: dict[str, TrophyMapTotals] = defaultdict(TrophyMapTotals)
     showdown_ranks: dict[str, list[int | None]] = defaultdict(list)
     comparison_has_duels = False
-    selected_map_ids: dict[int, None] = {}
+    archived_selected_map_ids: dict[int, None] = {}
     for entry in entries:
         if filters.mode and entry.mode != filters.mode:
             continue
+        map_key = entry.name.casefold()
+        if map_key:
+            map_names.setdefault(map_key, entry.name)
+        on_selected_map = bool(selected_map_key) and map_key == selected_map_key
         if filters.showdown_format and entry.showdown_format != filters.showdown_format:
             continue
+        if on_selected_map and entry.map_id is not None:
+            # Garde l’aperçu du format choisi même si la période ou le brawler écarte la partie.
+            archived_selected_map_ids[entry.map_id] = None
         if cutoff is not None and (entry.date is None or not cutoff <= entry.date <= now_utc):
             continue
 
-        map_key = entry.name.casefold()
         keys = {brawler_key(brawler_id, name, aliases) for brawler_id, name in entry.picks}
-        if selected_map_key == map_key:
+        if on_selected_map:
             # Un Duel compte pour chaque sélection côté volume et résultat. Son gain concerne le match.
             is_duel = entry.mode == "duels"
             comparison_has_duels |= is_duel
@@ -160,22 +197,29 @@ def read_trophy_map_report(
                 by_brawler[key].add(entry, attribute_trophies=not is_duel and len(keys) == 1)
         if selected_brawler and selected_brawler not in keys:
             continue
+        if not selected_map_key or on_selected_map:
+            scope_totals.add(entry)
+        if not map_key:
+            continue
         by_map[map_key].add(entry)
-        if selected_map_key == map_key and entry.map_id is not None and entry.map_id > 0:
-            selected_map_ids[entry.map_id] = None
-        if entry.mode == "showdown" and (not selected_map_key or selected_map_key == map_key):
+        if entry.map_id is not None:
+            by_map_ids[map_key][entry.map_id] = None
+        if entry.mode == "showdown" and (not selected_map_key or on_selected_map):
             showdown_ranks[entry.showdown_format].append(entry.rank)
 
-    maps = [TrophyMapRow(map_names[key], totals) for key, totals in by_map.items()]
+    maps = [TrophyMapRow(map_names[key], totals, tuple(by_map_ids.get(key, ()))) for key, totals in by_map.items()]
     comparison = [TrophyBrawlerRow(key, brawlers[key], totals) for key, totals in by_brawler.items()]
     return TrophyMapReport(
-        archive_has_trophy_maps=bool(entries),
+        archive_has_trophy_maps=any(entry.name for entry in entries),
         maps=sorted(maps, key=lambda row: (-row.totals.entries, row.name.casefold())),
-        modes=_sorted_options(modes),
+        modes=_sorted_options({row.key: row.name for row in mode_rows}),
+        mode_rows=mode_rows,
+        totals=scope_totals,
         brawlers=_sorted_options(brawlers),
         selected_brawler=selected_brawler,
         selected_map=map_names.get(selected_map_key, filters.map_name),
-        selected_map_ids=tuple(selected_map_ids),
+        selected_map_exists=selected_map_key in map_names,
+        selected_map_ids=tuple(by_map_ids.get(selected_map_key) or archived_selected_map_ids),
         comparison=sorted(comparison, key=lambda row: (-row.totals.entries, brawler_name_key(row.name), row.key)),
         comparison_has_duels=comparison_has_duels,
         showdown_placements=summarize_showdown_placements(showdown_ranks),

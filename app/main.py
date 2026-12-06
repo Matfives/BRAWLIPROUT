@@ -252,22 +252,19 @@ async def ranked_history(
     )
 
 
-@app.get("/cartes", response_class=HTMLResponse)
-async def trophy_maps(
-    request: Request,
-    period: str = "all",
-    mode: str = "",
-    brawler: str = "",
-    showdown_format: str = Query("", alias="format"),
-    map_name: str = Query("", alias="map"),
-):
-    filters = TrophyMapFilters(
+def _trophy_map_filters(
+    period: str, mode: str, brawler: str, showdown_format: str, map_name: str = ""
+) -> TrophyMapFilters:
+    return TrophyMapFilters(
         period=period if period in TROPHY_MAP_PERIODS else "all",
         mode=mode.strip(),
         brawler=brawler.strip(),
         showdown_format=showdown_format if showdown_format in SURVIVOR_FORMATS else "",
         map_name=map_name.strip(),
     )
+
+
+async def _trophy_map_context(request: Request, filters: TrophyMapFilters) -> dict:
     context = {
         "report": None,
         "config_error": None,
@@ -290,10 +287,80 @@ async def trophy_maps(
         else:
             context["report"] = report
             context["map_preview"] = find_map_preview(report.selected_map, report.selected_map_ids)
+    return context
+
+
+@app.get("/cartes", response_class=HTMLResponse)
+async def trophy_maps(
+    request: Request,
+    period: str = "all",
+    mode: str = "",
+    brawler: str = "",
+    showdown_format: str = Query("", alias="format"),
+    map_name: str = Query("", alias="map"),
+):
+    filters = _trophy_map_filters(period, mode, brawler, showdown_format, map_name)
+    context = await _trophy_map_context(request, filters)
 
     return templates.TemplateResponse(
         request=request, name="trophy_maps.html", context=context, headers={"Cache-Control": "no-store"}
     )
+
+
+@app.get("/modes", response_class=HTMLResponse)
+async def trophy_modes(request: Request):
+    context = await _trophy_map_context(request, TrophyMapFilters())
+    return templates.TemplateResponse(
+        request=request, name="trophy_modes.html", context=context, headers={"Cache-Control": "no-store"}
+    )
+
+
+async def _trophy_mode_response(request: Request, filters: TrophyMapFilters, *, map_detail: bool = False):
+    context = await _trophy_map_context(request, filters)
+    report = context["report"]
+    mode_label = report.modes.get(filters.mode) if report is not None else None
+    title = "Carte à trophées" if map_detail else mode_label or "Mode à trophées"
+    not_found = None
+    if report is not None:
+        if mode_label is None:
+            not_found = "Aucune partie archivée dans ce mode."
+        elif map_detail:
+            if report.selected_map_exists:
+                title = report.selected_map
+            else:
+                not_found = "Aucune partie archivée sur cette carte dans ce mode."
+        else:
+            context["map_previews"] = {row.name: find_map_preview(row.name, row.map_ids) for row in report.maps}
+    context.update(page_title=title, mode_label=mode_label, map_detail=map_detail, not_found=not_found)
+    return templates.TemplateResponse(
+        request=request, name="trophy_mode.html", context=context,
+        status_code=404 if not_found else 200, headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/modes/{mode}", response_class=HTMLResponse)
+async def trophy_mode(
+    request: Request,
+    mode: str,
+    period: str = "all",
+    brawler: str = "",
+    showdown_format: str = Query("", alias="format"),
+):
+    filters = _trophy_map_filters(period, mode, brawler, showdown_format if mode == "showdown" else "")
+    return await _trophy_mode_response(request, filters)
+
+
+@app.get("/modes/{mode}/carte", response_class=HTMLResponse)
+async def trophy_mode_map(
+    request: Request,
+    mode: str,
+    period: str = "all",
+    brawler: str = "",
+    showdown_format: str = Query("", alias="format"),
+    map_name: str = Query("", alias="map"),
+):
+    filters = _trophy_map_filters(period, mode, brawler, showdown_format if mode == "showdown" else "", map_name)
+    return await _trophy_mode_response(request, filters, map_detail=True)
 
 
 @app.get("/cartes/apercu/{image_id}.webp")

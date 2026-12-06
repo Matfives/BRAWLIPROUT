@@ -1,0 +1,58 @@
+{% from 'trophy_map_components.html' import trophy_gain, winrate, map_preview_figure with context %}
+{% from 'brawler_portrait.html' import portrait with context %}
+
+<section class="history map-comparison" id="comparaison-carte" aria-labelledby="map-comparison-title">
+  <div class="section-heading">
+    <div>
+      <div class="heading-with-count"><h2 id="map-comparison-title">Mes brawlers sur {{ report.selected_map }}</h2></div>
+      {% if report.comparison_has_duels %}<p class="archive-count">En Duels, les trophées du match figurent dans le bilan par carte.</p>{% endif %}
+    </div>
+    {% if legacy_maps %}<a class="brawler-link" href="{{ filter_url }}?{{ params | urlencode }}#trophy-maps-title">Fermer la comparaison</a>{% endif %}
+  </div>
+  {% if legacy_maps %}
+  {{ map_preview_figure(map_preview, report.selected_map) }}
+  {% endif %}
+  {% if report.comparison %}
+  {% set show_results = report.comparison | map(attribute='totals.results.total') | sum > 0 %}
+  <div class="roster-panel">
+    <table class="roster-table ranked-comparison-table trophy-brawler-table{% if not show_results %} trophy-brawler-volume{% endif %}" role="table" aria-labelledby="map-comparison-title">
+      <thead role="rowgroup"><tr role="row">
+        <th scope="col" role="columnheader">Brawler</th>
+        {% if show_results %}<th scope="col" role="columnheader">Taux de victoire</th>{% endif %}
+        <th scope="col" role="columnheader" aria-sort="descending">Entrées</th>
+        <th scope="col" role="columnheader">Trophées nets</th>
+        {% if show_results %}
+        <th scope="col" role="columnheader">Victoires</th><th scope="col" role="columnheader">Défaites</th>
+        <th scope="col" role="columnheader">Égalités</th><th scope="col" role="columnheader">Résultats inconnus</th>
+        {% endif %}
+      </tr></thead>
+      <tbody role="rowgroup">
+        {% for row in report.comparison %}
+        {% set selected = row.key == report.selected_brawler %}
+        {% set results = row.totals.results %}
+        <tr role="row"{% if selected %} class="comparison-selected"{% endif %}>
+          <th scope="row" role="rowheader">
+            <div class="brawler-identity">
+              {{ portrait(row.key | int(default=none)) }}
+              <a class="brawler-link" href="{{ filter_url }}?{{ dict(params, map=report.selected_map, brawler=row.key) | urlencode }}#comparaison-carte"{% if selected %} aria-current="true"{% endif %}>{{ row.name }}</a>
+            </div>
+            {% if selected %}<span class="comparison-current">Filtré</span>{% endif %}
+          </th>
+          {% if show_results %}<td class="comparison-rate" role="cell">{{ winrate(results) }}</td>{% endif %}
+          <td class="trophy-brawler-stat" role="cell"><span class="mobile-label" aria-hidden="true">Entrées</span>{{ row.totals.entries | format_number }}</td>
+          <td class="trophy-brawler-stat" role="cell"><span class="mobile-label" aria-hidden="true">Trophées nets</span>{{ trophy_gain(row.totals, 'Aucune variation attribuée' if report.comparison_has_duels else 'Variation inconnue') }}</td>
+          {% if show_results %}
+          <td role="cell" class="positive"><span class="mobile-label" aria-hidden="true">Victoires</span>{{ results.victories | format_number if results.total else '—' }}</td>
+          <td role="cell" class="negative"><span class="mobile-label" aria-hidden="true">Défaites</span>{{ results.defeats | format_number if results.total else '—' }}</td>
+          <td role="cell"><span class="mobile-label" aria-hidden="true">Égalités</span>{{ results.draws | format_number if results.total else '—' }}</td>
+          <td role="cell"><span class="mobile-label" aria-hidden="true">Inconnus</span>{{ results.unknown | format_number if results.total else '—' }}</td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="comparison-hint">Aucun brawler identifié sur cette carte pour la période, le mode et le format choisis.</p>
+  {% endif %}
+</section>

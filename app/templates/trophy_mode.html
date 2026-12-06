@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% from 'trophy_map_components.html' import map_image, map_metrics, map_preview_figure with context %}
+
+{% block title %}{{ page_title }} — BRAWLIPROUT{% endblock %}
+
+{% block content %}
+  {% set legacy_maps = false %}
+  {% set is_showdown = filters.mode == 'showdown' %}
+  {% if mode_label %}
+    {% set mode_url = url_for('trophy_mode', mode=filters.mode).path %}
+    {% set params = dict(period=filters.period, brawler=report.selected_brawler) %}
+    {% if is_showdown %}{% set params = dict(params, format=filters.showdown_format) %}{% endif %}
+  {% endif %}
+  <nav class="mode-breadcrumb" aria-label="Fil d’Ariane">
+    <ol role="list">
+      <li><a class="brawler-link" href="{{ url_for('trophy_modes').path }}">Modes</a></li>
+      {% if map_detail and mode_label %}
+      <li><span aria-hidden="true">›</span><a class="brawler-link" href="{{ mode_url }}?{{ params | urlencode }}">{{ mode_label }}</a></li>
+      {% endif %}
+      <li aria-current="page"><span aria-hidden="true">›</span>{{ page_title }}</li>
+    </ol>
+  </nav>
+  <section class="intro mode-intro mode-scoped-intro" aria-labelledby="page-title">
+    <h1 id="page-title">{{ page_title }}</h1>
+  </section>
+
+  {% include 'trophy_archive_notice.html' %}
+  {% if not_found %}
+  <div class="empty-state"><p>{{ not_found }}</p></div>
+  {% elif report is not none %}
+    {% set detail_url = url_for('trophy_mode_map', mode=filters.mode).path %}
+    {% set filter_url = detail_url if map_detail else mode_url %}
+    {% set reset_url = detail_url ~ '?' ~ (dict(map=report.selected_map) | urlencode) if map_detail else mode_url %}
+    {% include 'trophy_map_filters.html' %}
+
+    <section class="map-history" aria-labelledby="mode-summary-title">
+      <div class="section-heading">
+        <div class="heading-with-count"><h2 id="mode-summary-title">{{ 'Bilan de la carte' if map_detail else 'Bilan du mode' }}</h2></div>
+        {% if map_detail and is_showdown %}<a class="brawler-link placements-link" href="#classements-survivant">Mes classements en Survivant</a>{% endif %}
+      </div>
+      {% if map_detail %}
+      <div class="map-detail-summary">
+        {{ map_preview_figure(map_preview, report.selected_map, large=true) }}
+        {{ map_metrics(report.totals, not is_showdown) }}
+      </div>
+      {% else %}
+      {{ map_metrics(report.totals, not is_showdown) }}
+      {% endif %}
+    </section>
+
+    {% if map_detail %}
+      {% if not report.totals.entries %}<p class="comparison-hint">Aucune partie sur cette carte pour ces filtres.</p>{% endif %}
+      {% include 'trophy_map_comparison.html' %}
+      {% if is_showdown %}{% include 'showdown_placements.html' %}{% endif %}
+    {% else %}
+    <section class="history" aria-labelledby="mode-maps-title">
+      <div class="section-heading"><div class="heading-with-count"><h2 id="mode-maps-title">Cartes jouées</h2></div></div>
+      {% if report.maps %}
+      <ul class="mode-map-list" role="list">
+        {% for row in report.maps %}
+        {% set preview = map_previews[row.name] %}
+        <li class="mode-map-card">
+          <a class="mode-map-link" href="{{ detail_url }}?{{ dict(params, map=row.name) | urlencode }}">
+            <div class="mode-map-thumb">
+              {% if preview %}{{ map_image(preview, lazy=true) }}{% else %}<span aria-hidden="true">Aperçu indisponible</span>{% endif %}
+            </div>
+            <h3>{{ row.name }}</h3>
+          </a>
+          {{ map_metrics(row.totals, not is_showdown) }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty-state"><p>Aucune carte jouée pour ces filtres.</p></div>
+      {% endif %}
+    </section>
+    {% endif %}
+  {% endif %}
+{% endblock %}

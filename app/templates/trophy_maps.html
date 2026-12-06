@@ -1,49 +1,22 @@
 {% extends 'base.html' %}
-{% from 'battle_filters.html' import filter_select %}
-{% from 'brawler_portrait.html' import portrait with context %}
+{% from 'trophy_map_components.html' import trophy_gain, winrate %}
 
 {% block title %}Cartes à trophées — BRAWLIPROUT{% endblock %}
-{% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
-
-{% macro trophy_gain(totals, missing_label='Variation inconnue') -%}
-  {% set net = totals.net_trophies %}
-  {% if net is none %}
-  <span class="muted">—</span><small class="roster-period">{{ missing_label }}</small>
-  {% else %}
-  <strong{% if net > 0 %} class="positive"{% elif net < 0 %} class="negative"{% endif %}>{% if net > 0 %}+{% elif net < 0 %}−{% endif %}{{ net | abs | format_number }}</strong>
-  {% if totals.known_changes < totals.entries %}
-  <small class="roster-period">{{ totals.known_changes | format_number }} / {{ totals.entries | format_number }} entrées avec variation connue</small>
-  {% endif %}
-  {% endif %}
-{%- endmacro %}
-
-{% macro winrate(results) -%}
-  {% if results.winrate is none %}<span class="muted">—</span>{% else %}
-  <strong>{{ results.winrate | format_percent }} · {{ results.victories | format_number }}/{{ results.decisive | format_number }}</strong>
-  {% endif %}
-{%- endmacro %}
+{% block navigation %}
+<a href="{{ url_for('trophy_modes').path }}">Modes</a>
+<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>
+{% endblock %}
 
 {% block content %}
   <section class="intro" aria-labelledby="page-title"><h1 id="page-title">Cartes <span>à trophées</span></h1></section>
 
-  {% if config_error %}
-  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Tag joueur indisponible</strong><p>{{ config_error }}</p></div></div>
-  {% elif archive_error %}
-  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Archive locale indisponible</strong><p>Vérifie que le fichier battles.sqlite3 est accessible.</p></div></div>
-  {% elif report is not none %}
-  {% set maps_url = url_for('trophy_maps').path %}
+  {% include 'trophy_archive_notice.html' %}
+  {% if report is not none %}
+  {% set filter_url = url_for('trophy_maps').path %}
   {% set params = dict(period=filters.period, mode=filters.mode, brawler=report.selected_brawler, format=filters.showdown_format) %}
-  <form class="roster-filters trophy-map-filters" method="get" action="{{ maps_url }}" aria-label="Filtres des parties à trophées">
-    {{ filter_select('period', 'Période', period_options, filters.period) }}
-    {{ filter_select('mode', 'Mode', report.modes, filters.mode, 'Tous') }}
-    {{ filter_select('brawler', 'Brawler joué', report.brawlers, report.selected_brawler, 'Tous') }}
-    {{ filter_select('format', 'Format Survivant', format_options, filters.showdown_format) }}
-    {% if report.selected_map %}<input type="hidden" name="map" value="{{ report.selected_map }}">{% endif %}
-    <div class="ranked-filter-actions">
-      <button class="refresh-button roster-apply" type="submit">Appliquer</button>
-      <a class="ranked-reset" href="{{ maps_url }}">Réinitialiser</a>
-    </div>
-  </form>
+  {% set legacy_maps = true %}
+  {% set reset_url = filter_url %}
+  {% include 'trophy_map_filters.html' %}
 
   {% if report.maps %}
   <section class="map-history" aria-labelledby="trophy-maps-title">
@@ -63,7 +36,7 @@
           {% for row in report.maps %}
           {% set selected = row.name == report.selected_map %}
           <tr role="row"{% if selected %} class="comparison-selected"{% endif %}>
-            <th scope="row" role="rowheader"><a class="brawler-link" href="{{ maps_url }}?{{ dict(params, map=row.name) | urlencode }}#comparaison-carte"{% if selected %} aria-current="true"{% endif %}>{{ row.name }}</a></th>
+            <th scope="row" role="rowheader"><a class="brawler-link" href="{{ filter_url }}?{{ dict(params, map=row.name) | urlencode }}#comparaison-carte"{% if selected %} aria-current="true"{% endif %}>{{ row.name }}</a></th>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Entrées</span>{{ row.totals.entries | format_number }}</td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Trophées nets</span>{{ trophy_gain(row.totals) }}</td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Taux de victoire</span>{{ winrate(row.totals.results) }}</td>
@@ -87,65 +60,7 @@
   {% endif %}
 
   {% if report.selected_map %}
-  <section class="history map-comparison" id="comparaison-carte" aria-labelledby="map-comparison-title">
-    <div class="section-heading">
-      <div>
-        <div class="heading-with-count"><h2 id="map-comparison-title">Mes brawlers sur {{ report.selected_map }}</h2></div>
-        {% if report.comparison_has_duels %}<p class="archive-count">En Duels, les trophées du match figurent dans le bilan par carte.</p>{% endif %}
-      </div>
-      <a class="brawler-link" href="{{ maps_url }}?{{ params | urlencode }}#trophy-maps-title">Fermer la comparaison</a>
-    </div>
-    {% if map_preview %}
-    <figure class="map-preview">
-      <img src="{{ url_for('trophy_map_image', image_id=map_preview.image).path }}" width="{{ map_preview.width }}" height="{{ map_preview.height }}" alt="Plan de la carte {{ report.selected_map }}" decoding="async">
-    </figure>
-    {% else %}
-    <p class="map-preview-empty">Aperçu de la carte indisponible.</p>
-    {% endif %}
-    {% if report.comparison %}
-    {% set show_results = report.comparison | map(attribute='totals.results.total') | sum > 0 %}
-    <div class="roster-panel">
-      <table class="roster-table ranked-comparison-table trophy-brawler-table{% if not show_results %} trophy-brawler-volume{% endif %}" role="table" aria-labelledby="map-comparison-title">
-        <thead role="rowgroup"><tr role="row">
-          <th scope="col" role="columnheader">Brawler</th>
-          {% if show_results %}<th scope="col" role="columnheader">Taux de victoire</th>{% endif %}
-          <th scope="col" role="columnheader" aria-sort="descending">Entrées</th>
-          <th scope="col" role="columnheader">Trophées nets</th>
-          {% if show_results %}
-          <th scope="col" role="columnheader">Victoires</th><th scope="col" role="columnheader">Défaites</th>
-          <th scope="col" role="columnheader">Égalités</th><th scope="col" role="columnheader">Résultats inconnus</th>
-          {% endif %}
-        </tr></thead>
-        <tbody role="rowgroup">
-          {% for row in report.comparison %}
-          {% set selected = row.key == report.selected_brawler %}
-          {% set results = row.totals.results %}
-          <tr role="row"{% if selected %} class="comparison-selected"{% endif %}>
-            <th scope="row" role="rowheader">
-              <div class="brawler-identity">
-                {{ portrait(row.key | int(default=none)) }}
-                <a class="brawler-link" href="{{ maps_url }}?{{ dict(params, map=report.selected_map, brawler=row.key) | urlencode }}#comparaison-carte"{% if selected %} aria-current="true"{% endif %}>{{ row.name }}</a>
-              </div>
-              {% if selected %}<span class="comparison-current">Filtré</span>{% endif %}
-            </th>
-            {% if show_results %}<td class="comparison-rate" role="cell">{{ winrate(results) }}</td>{% endif %}
-            <td class="trophy-brawler-stat" role="cell"><span class="mobile-label" aria-hidden="true">Entrées</span>{{ row.totals.entries | format_number }}</td>
-            <td class="trophy-brawler-stat" role="cell"><span class="mobile-label" aria-hidden="true">Trophées nets</span>{{ trophy_gain(row.totals, 'Aucune variation attribuée' if report.comparison_has_duels else 'Variation inconnue') }}</td>
-            {% if show_results %}
-            <td role="cell" class="positive"><span class="mobile-label" aria-hidden="true">Victoires</span>{{ results.victories | format_number if results.total else '—' }}</td>
-            <td role="cell" class="negative"><span class="mobile-label" aria-hidden="true">Défaites</span>{{ results.defeats | format_number if results.total else '—' }}</td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Égalités</span>{{ results.draws | format_number if results.total else '—' }}</td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Inconnus</span>{{ results.unknown | format_number if results.total else '—' }}</td>
-            {% endif %}
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <p class="comparison-hint">Aucun brawler identifié sur cette carte pour la période, le mode et le format choisis.</p>
-    {% endif %}
-  </section>
+  {% include 'trophy_map_comparison.html' %}
   {% endif %}
 
   {% include 'showdown_placements.html' %}
