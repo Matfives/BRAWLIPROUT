@@ -1,0 +1,46 @@
+<section class="history" id="coequipiers" aria-labelledby="ranked-teammates-title">
+  <div class="section-heading heading-with-count"><h2 id="ranked-teammates-title">Mes coéquipiers</h2></div>
+  {% if report.teammates %}
+  <div class="roster-panel">
+    <table class="roster-table ranked-comparison-table ranked-teammate-table" role="table" aria-labelledby="ranked-teammates-title">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">Coéquipier</th>
+          <th scope="col" role="columnheader">Taux de victoire</th>
+          <th scope="col" role="columnheader" aria-sort="descending">Entrées partagées</th>
+          <th scope="col" role="columnheader">Victoires</th>
+          <th scope="col" role="columnheader">Défaites</th>
+          <th scope="col" role="columnheader">Égalités</th>
+          <th scope="col" role="columnheader">Résultats inconnus</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {% for teammate in report.teammates %}
+        {% set totals = teammate.totals %}
+        {% set selected = teammate.tag == report.selected_teammate %}
+        <tr role="row"{% if selected %} class="comparison-selected"{% endif %}>
+          <th scope="row" role="rowheader">
+            <a class="brawler-link" href="{{ ranked_url }}?{{ dict(base_query, teammate=teammate.tag) | urlencode }}#ranked-recent"{% if selected %} aria-current="true"{% endif %}>
+              {{ teammate.name or 'Pseudo non renseigné' }}
+              <small class="roster-period">{{ teammate.tag }}</small>
+            </a>
+          </th>
+          <td class="comparison-rate" role="cell">
+            {% if totals.winrate is none %}<span class="muted">—</span>{% else %}
+            <strong>{{ totals.winrate | format_percent }} · {{ totals.victories | format_number }}/{{ totals.decisive | format_number }}</strong>
+            {% endif %}
+          </td>
+          <td role="cell"><span class="mobile-label" aria-hidden="true">Partagées</span>{{ totals.total | format_number }}</td>
+          <td role="cell" class="positive"><span class="mobile-label" aria-hidden="true">Victoires</span>{{ totals.victories | format_number }}</td>
+          <td role="cell" class="negative"><span class="mobile-label" aria-hidden="true">Défaites</span>{{ totals.defeats | format_number }}</td>
+          <td role="cell"><span class="mobile-label" aria-hidden="true">Égalités</span>{{ totals.draws | format_number }}</td>
+          <td role="cell"><span class="mobile-label" aria-hidden="true">Inconnus</span>{{ totals.unknown | format_number }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="comparison-hint">Aucun coéquipier identifié pour ces filtres.</p>
+  {% endif %}
+</section>
