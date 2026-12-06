@@ -1,0 +1,141 @@
+"""Objectifs de prestige du joueur, conservés dans l'archive SQLite."""
+
+import sqlite3
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+from app.config import normalize_tag
+
+SQLITE_MAX_INTEGER = 2**63 - 1
+
+CREATE_GOALS = """
+    CREATE TABLE IF NOT EXISTS prestige_goals (
+        player_tag TEXT NOT NULL,
+        brawler_id INTEGER NOT NULL CHECK (brawler_id > 0),
+        brawler_name TEXT NOT NULL,
+        target_prestige INTEGER NOT NULL CHECK (target_prestige > 0),
+        created_at TEXT NOT NULL,
+        reached INTEGER NOT NULL DEFAULT 0 CHECK (reached IN (0, 1)),
+        PRIMARY KEY (player_tag, brawler_id)
+    )
+"""
+
+
+@dataclass(frozen=True)
+class PrestigeGoal:
+    brawler_id: int
+    brawler_name: str
+    target_prestige: int
+    created_at: datetime
+    reached: bool
+
+    def is_reached(self, current_prestige: int | None) -> bool:
+        return self.reached or (current_prestige is not None and current_prestige >= self.target_prestige)
+
+
+def save_prestige_goal(
+    path: Path, player_tag: str, brawler_id: int, brawler_name: str, target_prestige: int
+) -> None:
+    if type(brawler_id) is not int or not 1 <= brawler_id <= SQLITE_MAX_INTEGER:
+        raise ValueError("ID de brawler invalide.")
+    if type(target_prestige) is not int or not 1 <= target_prestige <= SQLITE_MAX_INTEGER:
+        raise ValueError("Le prestige cible doit être un entier positif.")
+
+    player_tag = normalize_tag(player_tag)
+    name = brawler_name.strip() or f"Brawler #{brawler_id}"
+    created_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute(CREATE_GOALS)
+        # La mise à jour conserve la date de création. Deux soumissions suivent la même clé.
+        connection.execute(
+            """
+            INSERT INTO prestige_goals (player_tag, brawler_id, brawler_name, target_prestige, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (player_tag, brawler_id) DO UPDATE SET
+                brawler_name = excluded.brawler_name,
+                reached = CASE WHEN target_prestige = excluded.target_prestige THEN reached ELSE 0 END,
+                target_prestige = excluded.target_prestige
+            """,
+            (player_tag, brawler_id, name, target_prestige, created_at),
+        )
+
+
+def read_prestige_goals(path: Path, player_tag: str, *, brawler_id: int | None = None) -> list[PrestigeGoal]:
+    if not path.is_file():
+        return []
+    where = "player_tag = ?"
+    parameters = (normalize_tag(player_tag),)
+    if brawler_id is not None:
+        where += " AND brawler_id = ?"
+        parameters += (brawler_id,)
+
+    uri = path.resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as connection:
+        try:
+            rows = connection.execute(
+                f"""
+                SELECT brawler_id, brawler_name, target_prestige, created_at, reached
+                FROM prestige_goals WHERE {where}
+                ORDER BY created_at, brawler_id
+                """,
+                parameters,
+            )
+        except sqlite3.OperationalError as error:
+            if str(error) == "no such table: prestige_goals":
+                return []
+            raise
+        return [
+            PrestigeGoal(brawler_id, name, target, datetime.fromisoformat(created_at), bool(reached))
+            for brawler_id, name, target, created_at, reached in rows
+        ]
+
+
+def mark_reached_goals(path: Path, player_tag: str, profile: dict) -> None:
+    brawlers = profile.get("brawlers")
+    if not isinstance(brawlers, list):
+        return
+
+    player_tag = normalize_tag(player_tag)
+    pending = {
+        goal.brawler_id: goal.target_prestige
+        for goal in read_prestige_goals(path, player_tag)
+        if not goal.reached
+    }
+    if not pending:
+        return
+
+    reached = []
+    for brawler in brawlers:
+        if not isinstance(brawler, dict):
+            continue
+        brawler_id, prestige = brawler.get("id"), brawler.get("prestigeLevel")
+        if type(brawler_id) is int and type(prestige) is int and brawler_id in pending:
+            target = pending[brawler_id]
+            if prestige >= target:
+                reached.append((player_tag, brawler_id, target))
+    if not reached:
+        return
+
+    uri = path.resolve().as_uri() + "?mode=rw"
+    with closing(sqlite3.connect(uri, uri=True)) as connection, connection:
+        connection.executemany(
+            "UPDATE prestige_goals SET reached = 1 WHERE player_tag = ? AND brawler_id = ? AND target_prestige = ?",
+            reached,
+        )
+
+
+def remove_prestige_goal(path: Path, player_tag: str, brawler_id: int) -> None:
+    if not path.is_file():
+        return
+    uri = path.resolve().as_uri() + "?mode=rw"
+    with closing(sqlite3.connect(uri, uri=True)) as connection, connection:
+        try:
+            connection.execute(
+                "DELETE FROM prestige_goals WHERE player_tag = ? AND brawler_id = ?",
+                (normalize_tag(player_tag), brawler_id),
+            )
+        except sqlite3.OperationalError as error:
+            if str(error) != "no such table: prestige_goals":
+                raise
