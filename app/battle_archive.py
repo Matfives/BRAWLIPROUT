@@ -97,7 +97,7 @@ def _played_brawler(item: dict, player_tag: str, brawler_id: int, brawler_name: 
 
 
 def _read_matching_battles(
-    path: Path, player_tag: str, matches_battle: Callable[[dict], bool], limit: int
+    path: Path, player_tag: str, matches_battle: Callable[[dict], bool], limit: int | None
 ) -> list[dict]:
     if not path.is_file():
         return []
@@ -144,8 +144,10 @@ def _is_ranked_battle(item: dict) -> bool:
     return isinstance(battle, dict) and battle.get("type") in RANKED_BATTLE_TYPES
 
 
-def read_ranked_battles(path: Path, player_tag: str) -> list[dict]:
-    """Lit les vingt dernières entrées classées de l'archive, sans les regrouper."""
+def read_ranked_battles(
+    path: Path, player_tag: str, *, limit: int | None = RANKED_HISTORY_LIMIT
+) -> list[dict]:
+    """Lit les entrées classées de la plus récente à la plus ancienne."""
     return _read_matching_battles(
-        path, normalize_tag(player_tag), _is_ranked_battle, limit=RANKED_HISTORY_LIMIT
+        path, normalize_tag(player_tag), _is_ranked_battle, limit=limit
     )

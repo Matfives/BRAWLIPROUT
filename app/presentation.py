@@ -74,6 +74,16 @@ def find_brawler(battle: dict, player_tag: str) -> str:
     return "Brawler non renseigné"
 
 
+def battle_mode(battle: dict, event: dict) -> str:
+    return text_or(battle.get("mode"), text_or(event.get("mode"), ""))
+
+
+def present_mode(mode: str) -> str:
+    return MODES.get(mode) or (
+        re.sub(r"(?<=[a-z])(?=[A-Z0-9])", " ", mode).capitalize() if mode else "Mode non renseigné"
+    )
+
+
 def present_profile(data: dict) -> dict:
     trophies = integer_or_none(data.get("trophies"))
     return {
@@ -134,7 +144,7 @@ def present_trophy_progress(delta: int, started_at: datetime, only_baseline: boo
     return f"{signed_delta} {unit} depuis le début du suivi"
 
 
-def present_battles(items: list, player_tag: str, *, limit: int = 5) -> list[dict]:
+def present_battles(items: list, player_tag: str, *, limit: int = 5, show_rank: bool = True) -> list[dict]:
     # Les dates absentes restent à la fin, dans l'ordre de réception de l'API.
     dated_items = [(as_dict(item), parse_battle_time(as_dict(item).get("battleTime"))) for item in items]
     dated_items.sort(
@@ -145,13 +155,9 @@ def present_battles(items: list, player_tag: str, *, limit: int = 5) -> list[dic
     for item, date in dated_items[:limit]:
         battle = as_dict(item.get("battle"))
         event = as_dict(item.get("event"))
-        mode = text_or(battle.get("mode"), text_or(event.get("mode"), ""))
-        mode_label = MODES.get(mode) or (
-            re.sub(r"(?<=[a-z])(?=[A-Z0-9])", " ", mode).capitalize()
-            if mode else "Mode non renseigné"
-        )
+        mode = battle_mode(battle, event)
         rank = integer_or_none(battle.get("rank"))
-        if rank is not None and rank > 0:
+        if show_rank and rank is not None and rank > 0:
             result, result_kind = f"{rank}{'re' if rank == 1 else 'e'} place", "rank"
         else:
             result, result_kind = RESULTS.get(
@@ -162,7 +168,7 @@ def present_battles(items: list, player_tag: str, *, limit: int = 5) -> list[dic
             "datetime": date.astimezone(PARIS).isoformat() if date else None,
             "date": date.astimezone(PARIS).strftime("%d/%m/%Y") if date else "Date non renseignée",
             "time": date.astimezone(PARIS).strftime("%H:%M") if date else None,
-            "mode": mode_label,
+            "mode": present_mode(mode),
             "map": text_or(event.get("map"), "Carte non renseignée"),
             "brawler": find_brawler(battle, player_tag),
             "result": result,

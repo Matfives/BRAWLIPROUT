@@ -4,11 +4,23 @@
 {% block title %}Parties classées — BRAWLIPROUT{% endblock %}
 {% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
 
+{% macro filter_select(name, label, options, selected, all_label=none) -%}
+  <label class="roster-filter">
+    <span>{{ label }}</span>
+    <select name="{{ name }}">
+      {% if all_label is not none %}<option value="">{{ all_label }}</option>{% endif %}
+      {% if selected and selected not in options %}<option value="{{ selected }}" selected>{{ selected }}</option>{% endif %}
+      {% for key, option in options.items() %}
+      <option value="{{ key }}"{% if key == selected %} selected{% endif %}>{{ option }}</option>
+      {% endfor %}
+    </select>
+  </label>
+{%- endmacro %}
+
 {% block content %}
   <section class="intro" aria-labelledby="page-title">
     <div>
       <h1 id="page-title">Parties <span>classées</span></h1>
-      <p class="intro-text">Jusqu’à {{ history_limit }} entrées, de la plus récente à la plus ancienne.</p>
     </div>
   </section>
 
@@ -16,14 +28,64 @@
   <div class="notice" role="status">{{ icon('alert') }}<div><strong>Tag joueur indisponible</strong><p>{{ config_error }}</p></div></div>
   {% elif archive_error %}
   <div class="notice" role="status">{{ icon('alert') }}<div><strong>Archive locale indisponible</strong><p>Vérifie que le fichier battles.sqlite3 est accessible.</p></div></div>
-  {% elif battles %}
-  {{ battle_table(battles, show_trophies=false) }}
-  <div class="history-meta"><span>Heures affichées en Europe/Paris</span></div>
+  {% elif report is not none %}
+  <form class="roster-filters ranked-filters" method="get" action="{{ url_for('ranked_history').path }}" aria-label="Filtres des entrées classées">
+    {{ filter_select('period', 'Période', period_options, filters.period) }}
+    {{ filter_select('brawler', 'Brawler joué', report.brawlers, report.selected_brawler, 'Tous les brawlers') }}
+    {{ filter_select('mode', 'Mode', report.modes, filters.mode, 'Tous les modes') }}
+    {{ filter_select('map', 'Carte', map_options, filters.map_name, 'Toutes les cartes') }}
+    <div class="ranked-filter-actions">
+      <button class="refresh-button roster-apply" type="submit">Appliquer</button>
+      <a class="ranked-reset" href="{{ url_for('ranked_history').path }}">Réinitialiser</a>
+    </div>
+  </form>
+
+  {% set totals = report.totals %}
+  <section class="ranked-summary" aria-labelledby="ranked-summary-title">
+    <div class="section-heading heading-with-count"><h2 id="ranked-summary-title">Bilan</h2></div>
+    <div class="ranked-overview">
+      <dl class="ranked-counts">
+        <div><dt>Entrées classées</dt><dd>{{ totals.total | format_number }}</dd></div>
+        <div><dt>Victoires</dt><dd class="positive">{{ totals.victories | format_number }}</dd></div>
+        <div><dt>Défaites</dt><dd class="negative">{{ totals.defeats | format_number }}</dd></div>
+        <div><dt>Égalités</dt><dd>{{ totals.draws | format_number }}</dd></div>
+        <div><dt>Résultats inconnus</dt><dd>{{ totals.unknown | format_number }}</dd></div>
+      </dl>
+      <div class="ranked-winrate">
+        <p>Taux de victoire</p>
+        {% if winrate_percent is none %}
+        <strong>—</strong>
+        {% else %}
+        <strong>{{ winrate_percent }} %</strong>
+        <span>· {{ totals.victories | format_number }} sur {{ totals.decisive | format_number }} {{ 'entrée décisive' if totals.decisive == 1 else 'entrées décisives' }}</span>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  {% if battles %}
+  <section class="history" aria-labelledby="ranked-recent-title">
+    <div class="section-heading">
+      <div class="heading-with-count">
+        <h2 id="ranked-recent-title">Entrées récentes</h2>
+        <span class="count">{{ battles | length }} / {{ totals.total | format_number }}</span>
+      </div>
+      <span class="sort-label">{{ icon('clock', 15) }} De la plus récente à la plus ancienne</span>
+    </div>
+    {{ battle_table(battles, show_trophies=false) }}
+    <div class="history-meta"><span>Heures affichées en Europe/Paris</span></div>
+  </section>
   {% else %}
-  <div class="empty-state">
+  <div class="empty-state ranked-empty">
     <span class="empty-icon">{{ icon('history', 30) }}</span>
-    <h2>Aucune partie classée archivée</h2>
+    {% if report.archive_has_ranked %}
+    <h2>Aucune entrée classée ne correspond aux filtres</h2>
+    <p>Modifie les sélections ou réinitialise les filtres.</p>
+    {% else %}
+    <h2>Aucune entrée classée reconnue dans l’archive</h2>
     <p>Après une partie en mode Classé, clique sur « Actualiser » depuis l’accueil.</p>
+    {% endif %}
   </div>
+  {% endif %}
   {% endif %}
 {% endblock %}

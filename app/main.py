@@ -5,7 +5,7 @@ import sqlite3
 from contextlib import asynccontextmanager
 from urllib.parse import urlencode
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -15,7 +15,6 @@ from app.battle_archive import (
     RANKED_HISTORY_LIMIT,
     read_archive,
     read_brawler_battles,
-    read_ranked_battles,
 )
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag
@@ -28,6 +27,7 @@ from app.presentation import (
     present_profile,
     present_trophy_progress,
 )
+from app.ranked_stats import RANKED_PERIODS, RankedFilters, read_ranked_report
 from app.trophy_chart import present_trophy_chart
 from app.trophy_history import BrawlerHistory, read_brawler_history, read_brawler_progress
 
@@ -126,12 +126,27 @@ async def dashboard(request: Request, refresh: bool = False):
 
 
 @app.get("/ranked", response_class=HTMLResponse)
-async def ranked_history(request: Request):
+async def ranked_history(
+    request: Request,
+    period: str = "all",
+    brawler: str = "",
+    mode: str = "",
+    map_name: str = Query("", alias="map"),
+):
+    filters = RankedFilters(
+        period=period if period in RANKED_PERIODS else "all",
+        brawler=brawler.strip(),
+        mode=mode.strip(),
+        map_name=map_name.strip(),
+    )
     context = {
         "battles": [],
+        "report": None,
         "config_error": None,
         "archive_error": False,
-        "history_limit": RANKED_HISTORY_LIMIT,
+        "filters": filters,
+        "period_options": {key: label for key, (label, _) in RANKED_PERIODS.items()},
+        "winrate_percent": None,
     }
     try:
         player_tag = load_player_tag()
@@ -139,11 +154,20 @@ async def ranked_history(request: Request):
         context["config_error"] = str(error)
     else:
         try:
-            items = await asyncio.to_thread(read_ranked_battles, request.app.state.collector.archive_path, player_tag)
+            report = await asyncio.to_thread(
+                read_ranked_report, request.app.state.collector.archive_path, player_tag, filters
+            )
         except sqlite3.Error:
             context["archive_error"] = True
         else:
-            context["battles"] = present_battles(items, player_tag, limit=RANKED_HISTORY_LIMIT)
+            context["report"] = report
+            context["map_options"] = {name: name for name in report.maps}
+            context["battles"] = present_battles(
+                report.recent, player_tag, limit=RANKED_HISTORY_LIMIT, show_rank=False
+            )
+            winrate = report.totals.winrate
+            if winrate is not None:
+                context["winrate_percent"] = f"{winrate:.1f}".removesuffix(".0").replace(".", ",")
 
     return templates.TemplateResponse(
         request=request,
