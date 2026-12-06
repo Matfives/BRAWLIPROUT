@@ -70,6 +70,19 @@ class BrawlerHistory:
     progress: BrawlerProgress | None = None
 
 
+@dataclass(frozen=True)
+class BrawlerTrophyObservation:
+    trophies: int | None
+    prestige: int | None
+
+
+@dataclass(frozen=True)
+class BrawlerTrophyObservations:
+    latest: BrawlerTrophyObservation
+    last_known: BrawlerTrophyObservation | None
+    previous_known: BrawlerTrophyObservation | None
+
+
 def _brawler_period(
     points: list[sqlite3.Row], cutoff: str | None
 ) -> tuple[BrawlerProgress, int, dict[int, int]]:
@@ -183,6 +196,22 @@ def read_brawler_history(
         ),
         progress=progress,
     )
+
+
+def read_brawler_trophy_observations(
+    path: Path, player_tag: str, brawler_id: int | None = None
+) -> dict[int, BrawlerTrophyObservations]:
+    """Lit le dernier relevé et les deux derniers relevés au prestige connu par brawler."""
+    rows = _read_brawler_rows(path, player_tag, brawler_id)
+    observations = {}
+    for selected_id, points in groupby(rows, key=lambda row: row["brawler_id"]):
+        last_known = previous_known = None
+        for point in points:
+            latest = BrawlerTrophyObservation(point["trophies"], point["prestige"])
+            if latest.prestige is not None and latest != last_known:
+                previous_known, last_known = last_known, latest
+        observations[selected_id] = BrawlerTrophyObservations(latest, last_known, previous_known)
+    return observations
 
 
 def read_brawler_prestiges(path: Path, player_tag: str, brawler_id: int | None = None) -> dict[int, int]:
