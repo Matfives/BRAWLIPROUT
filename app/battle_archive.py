@@ -9,6 +9,7 @@ from pathlib import Path
 
 from app.battle_participants import player_brawler_groups
 from app.battle_time import parse_battle_time
+from app.battle_types import is_trophy_battle
 from app.brawler_catalog import brawler_name_key, catalog_names
 from app.config import ROOT_DIR, normalize_tag
 
@@ -151,3 +152,8 @@ def read_ranked_battles(
     return _read_matching_battles(
         path, normalize_tag(player_tag), _is_ranked_battle, limit=limit
     )
+
+
+def read_trophy_battles(path: Path, player_tag: str) -> list[dict]:
+    """Lit toutes les parties à trophées reconnues pour le joueur."""
+    return _read_matching_battles(path, normalize_tag(player_tag), is_trophy_battle, limit=None)

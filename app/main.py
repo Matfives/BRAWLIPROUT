@@ -46,6 +46,7 @@ from app.presentation import (
 )
 from app.ranked_stats import COMPARISON_SORTS, RANKED_PERIODS, RankedFilters, read_ranked_report
 from app.trophy_chart import present_trophy_chart
+from app.trophy_map_stats import SURVIVOR_FORMATS, TROPHY_MAP_PERIODS, TrophyMapFilters, read_trophy_map_report
 from app.trophy_history import (
     AccountTrophyHistory,
     BrawlerHistory,
@@ -247,6 +248,47 @@ async def ranked_history(
         name="ranked.html",
         context=context,
         headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/cartes", response_class=HTMLResponse)
+async def trophy_maps(
+    request: Request,
+    period: str = "all",
+    mode: str = "",
+    brawler: str = "",
+    showdown_format: str = Query("", alias="format"),
+    map_name: str = Query("", alias="map"),
+):
+    filters = TrophyMapFilters(
+        period=period if period in TROPHY_MAP_PERIODS else "all",
+        mode=mode.strip(),
+        brawler=brawler.strip(),
+        showdown_format=showdown_format if showdown_format in SURVIVOR_FORMATS else "",
+        map_name=map_name.strip(),
+    )
+    context = {
+        "report": None,
+        "config_error": None,
+        "archive_error": False,
+        "filters": filters,
+        "period_options": {key: label for key, (label, _) in TROPHY_MAP_PERIODS.items()},
+        "format_options": SURVIVOR_FORMATS,
+    }
+    try:
+        player_tag = load_player_tag()
+    except ConfigurationError as error:
+        context["config_error"] = str(error)
+    else:
+        try:
+            context["report"] = await asyncio.to_thread(
+                read_trophy_map_report, request.app.state.collector.archive_path, player_tag, filters
+            )
+        except sqlite3.Error:
+            context["archive_error"] = True
+
+    return templates.TemplateResponse(
+        request=request, name="trophy_maps.html", context=context, headers={"Cache-Control": "no-store"}
     )
 
 

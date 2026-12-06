@@ -147,7 +147,7 @@ h1 > span { color: var(--gold); }
 }
 .roster-clear:hover { background: #242831; color: var(--text); }
 .roster-clear:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
-.roster-filters.ranked-filters { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
+.roster-filters:is(.ranked-filters, .trophy-map-filters) { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
 .ranked-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ranked-reset, .goal-remove {
   display: inline-flex;
@@ -288,7 +288,12 @@ h1 > span { color: var(--gold); }
 .comparison-order a { display: inline-flex; align-items: center; min-height: 44px; }
 .ranked-comparison-table { min-width: 0; table-layout: auto; }
 .ranked-comparison-table th:last-child { width: auto; }
-.ranked-comparison-table tbody .comparison-selected { background: #f5cb5c0d; box-shadow: inset 3px 0 var(--gold); }
+:is(.ranked-comparison-table, .trophy-map-table) tbody .comparison-selected { background: #f5cb5c0d; box-shadow: inset 3px 0 var(--gold); }
+.map-history { margin-top: 26px; }
+.trophy-map-table { min-width: 0; table-layout: auto; }
+.trophy-map-table th:first-child { width: 43%; }
+.map-comparison .section-heading > a { font-size: 13px; }
+.trophy-brawler-table :is(th, td) { padding-inline: 12px; }
 .comparison-current { display: inline-block; margin-inline-start: 7px; color: var(--muted); font-size: 11px; font-weight: 400; }
 .chart-panel { border: 1px solid var(--border); border-radius: 12px; background: #191c23; }
 .chart-progress { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 15px 20px 10px; font-size: 13px; }
@@ -335,7 +340,7 @@ h1 > span { color: var(--gold); }
 .skip-link:focus { top: 15px; }
 @media (max-width: 900px) {
   .shell { padding-inline: 24px; }
-  .roster-filters.ranked-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .roster-filters:is(.ranked-filters, .trophy-map-filters) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ranked-filter-actions { grid-column: 1 / -1; justify-self: end; }
   .ranked-overview { grid-template-columns: minmax(0, 1fr); }
   .battle-columns, .battle-row { column-gap: 14px; padding-inline: 18px; grid-template-columns: 1fr 1.5fr 1fr 1fr .75fr; }
@@ -381,21 +386,22 @@ h1 > span { color: var(--gold); }
   .roster-filter :is(input, select) { font-size: 16px; }
   .roster-apply { padding-inline: 13px; }
   .roster-filters.ranked-filters { grid-template-columns: minmax(0, 1fr); }
+  .trophy-map-filters .roster-filter select { padding-inline: 7px; }
   .ranked-filter-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-self: stretch; }
   .ranked-counts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ranked-counts > div { padding: 10px 12px; }
   .roster-table { font-size: 12px; }
   .roster-table :is(th, td) { padding: 10px 7px; }
   .roster-table thead { font-size: 10px; }
-  .ranked-comparison-table, .ranked-comparison-table tbody { display: block; }
-  .ranked-comparison-table thead {
+  :is(.ranked-comparison-table, .trophy-map-table), :is(.ranked-comparison-table, .trophy-map-table) tbody { display: block; }
+  :is(.ranked-comparison-table, .trophy-map-table) thead {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .ranked-comparison-table tbody tr {
+  :is(.ranked-comparison-table, .trophy-map-table) tbody tr {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 8px 4px;
@@ -403,10 +409,15 @@ h1 > span { color: var(--gold); }
     padding: 12px;
     text-align: left;
   }
-  .ranked-comparison-table tbody :is(th, td) { padding: 0; }
+  :is(.ranked-comparison-table, .trophy-map-table) tbody :is(th, td) { padding: 0; }
   .ranked-comparison-table tbody th:first-child { grid-column: span 3; width: auto; }
   .ranked-comparison-table .comparison-rate { grid-column: span 2; text-align: right; }
-  .ranked-comparison-table .mobile-label { margin-bottom: 2px; font-size: 10px; letter-spacing: 0; text-transform: none; }
+  :is(.ranked-comparison-table, .trophy-map-table) .mobile-label { margin-bottom: 2px; font-size: 10px; letter-spacing: 0; text-transform: none; }
+  .trophy-map-table tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .trophy-map-table tbody th:first-child { grid-column: 1 / -1; width: auto; }
+  .trophy-brawler-table tbody tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .trophy-brawler-table tbody :is(th:first-child, .trophy-brawler-stat) { grid-column: span 2; }
+  .trophy-brawler-volume tbody th:first-child { grid-column: 1 / -1; }
   .brawler-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .brawler-stats > div { padding: 12px 15px; }
   .goal-panel { padding: 14px; }

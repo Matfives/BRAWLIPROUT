@@ -1,21 +1,9 @@
 {% extends 'base.html' %}
+{% from 'battle_filters.html' import filter_select %}
 {% from 'battle_list.html' import battle_table with context %}
 
 {% block title %}Parties classées — BRAWLIPROUT{% endblock %}
 {% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
-
-{% macro filter_select(name, label, options, selected, all_label=none) -%}
-  <label class="roster-filter">
-    <span>{{ label }}</span>
-    <select name="{{ name }}">
-      {% if all_label is not none %}<option value="">{{ all_label }}</option>{% endif %}
-      {% if selected and selected not in options %}<option value="{{ selected }}" selected>{{ selected }}</option>{% endif %}
-      {% for key, option in options.items() %}
-      <option value="{{ key }}"{% if key == selected %} selected{% endif %}>{{ option }}</option>
-      {% endfor %}
-    </select>
-  </label>
-{%- endmacro %}
 
 {% block content %}
   <section class="intro" aria-labelledby="page-title">
