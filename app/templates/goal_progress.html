@@ -1,0 +1,11 @@
+{% macro goal_progress_bar(progress, target, brawler_name) %}
+  <div class="goal-progress">
+    {% if progress is none %}
+    <p>Progression indisponible</p>
+    {% else %}
+    <p><strong>{{ progress.percent }} %</strong> · {{ progress.trophies_remaining | format_number }} {{ 'trophée restant' if progress.trophies_remaining <= 1 else 'trophées restants' }}</p>
+    <progress max="100" value="{{ progress.percent }}" aria-label="Progression vers le prestige {{ target | format_number }} de {{ brawler_name }}">{{ progress.percent }} %</progress>
+    {% if progress.awaiting_confirmation %}<p>Seuil atteint · prestige à confirmer</p>{% endif %}
+    {% endif %}
+  </div>
+{% endmacro %}

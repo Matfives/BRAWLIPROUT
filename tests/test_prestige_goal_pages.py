@@ -1,7 +1,7 @@
 import pytest
 
 from app.prestige_goals import read_prestige_goals, save_prestige_goal
-from app.trophy_history import read_brawler_history
+from app.trophy_history import read_brawler_history, save_trophy_points
 
 PLAYER = "#2ABC123"
 OTHER_PLAYER = "#OTHER"
@@ -156,3 +156,86 @@ def test_goal_actions_use_the_configured_tag_and_reject_cross_site_posts(client_
     assert read_prestige_goals(archive_path, OTHER_PLAYER) == []
     assert read_prestige_goals(archive_path, PLAYER)[0].target_prestige == 2
     assert requests == []
+
+
+def test_existing_goal_shows_the_same_progress_after_restart_and_target_edit(
+    client_factory, archive_path, profile, monkeypatch
+):
+    # La cible et le relevé existent avant que le serveur ne charge la page.
+    save_prestige_goal(archive_path, PLAYER, SHELLY, "SHELLY", 1)
+    profile["brawlers"][0].update(prestigeLevel=0, trophies=840)
+    save_trophy_points(archive_path, PLAYER, profile)
+    before = archive_path.read_bytes()
+    monkeypatch.delenv("BRAWL_API_TOKEN")
+    client, requests = client_factory()
+    pages = ("/objectifs", f"/brawlers/{SHELLY}")
+
+    for path in pages:
+        response = client.get(path)
+        assert response.status_code == 200
+        assert "<strong>84 %</strong> · 160 trophées restants" in response.text
+        assert '<progress max="100" value="84" aria-label="Progression vers le prestige 1 de SHELLY"' in response.text
+    assert archive_path.read_bytes() == before
+
+    edited = client.post(f"/objectifs/{SHELLY}", data={"target_prestige": "3"}, follow_redirects=False)
+    assert edited.status_code == 303
+    for path in pages:
+        response = client.get(path)
+        assert "<strong>28 %</strong> · 2\u202f160 trophées restants" in response.text
+        assert 'aria-label="Progression vers le prestige 3 de SHELLY"' in response.text
+    assert requests == []
+
+
+def test_threshold_and_confirmed_prestige_have_distinct_status_on_both_pages(client_factory, archive_path, profile):
+    client, requests = client_factory()
+    save_prestige_goal(archive_path, PLAYER, SHELLY, "SHELLY", 1)
+    shelly = profile["brawlers"][0]
+    shelly.update(prestigeLevel=0, trophies=1000)
+    assert client.get("/").status_code == 200
+    pages = ("/objectifs", f"/brawlers/{SHELLY}")
+
+    for path in pages:
+        pending = client.get(path)
+        assert "Seuil atteint · prestige à confirmer" in pending.text
+        assert ">Atteint</span>" not in pending.text
+
+    # Le prestige peut être confirmé sans trophées, puis disparaître du profil.
+    shelly["prestigeLevel"] = 1
+    shelly.pop("trophies")
+    assert client.get("/?refresh=1").status_code == 200
+    shelly.pop("prestigeLevel")
+    assert client.get("/?refresh=1").status_code == 200
+    assert len(requests) == 6
+
+    for path in pages:
+        reached = client.get(path)
+        assert ">Atteint</span>" in reached.text
+        assert "<strong>100 %</strong> · 0 trophée restant" in reached.text
+        assert "Seuil atteint · prestige à confirmer" not in reached.text
+    assert len(requests) == 6
+
+
+def test_progress_does_not_apply_an_old_prestige_to_a_new_trophy_count(
+    client_factory, archive_path, profile, monkeypatch
+):
+    save_prestige_goal(archive_path, PLAYER, SHELLY, "SHELLY", 3)
+    client, requests = client_factory()
+    assert client.get("/").status_code == 200
+
+    shelly = profile["brawlers"][0]
+    shelly.pop("prestigeLevel")
+    shelly["trophies"] = 12
+    assert client.get("/?refresh=1").status_code == 200
+    pages = ("/objectifs", f"/brawlers/{SHELLY}")
+
+    for path in pages:
+        response = client.get(path)
+        assert "Progression indisponible" in response.text
+        assert "<progress " not in response.text
+    assert len(requests) == 4
+
+    monkeypatch.delenv("BRAWL_API_TOKEN")
+    restarted, restart_requests = client_factory()
+    for path in pages:
+        assert "Progression indisponible" in restarted.get(path).text
+    assert restart_requests == []
