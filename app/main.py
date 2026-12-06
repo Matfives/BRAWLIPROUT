@@ -44,16 +44,18 @@ from app.presentation import (
 from app.ranked_stats import COMPARISON_SORTS, RANKED_PERIODS, RankedFilters, read_ranked_report
 from app.trophy_chart import present_trophy_chart
 from app.trophy_history import (
+    AccountTrophyHistory,
     BrawlerHistory,
     BrawlerTrophyObservation,
     BrawlerTrophyObservations,
+    read_account_trophy_history,
     read_brawler_history,
     read_brawler_progress,
     read_brawler_trophy_observations,
     read_brawler_trophy_timelines,
 )
 
-BRAWLER_PERIODS = {
+TROPHY_PERIODS = {
     "7": ("7 jours", 7),
     "30": ("30 jours", 30),
     "all": ("Tout le suivi", None),
@@ -143,6 +145,40 @@ async def dashboard(request: Request, refresh: bool = False):
     return templates.TemplateResponse(
         request=request,
         name="index.html",
+        context=context,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/trophees", response_class=HTMLResponse)
+async def account_trophy_history(request: Request, period: str = "7"):
+    period = period if period in TROPHY_PERIODS else "7"
+    context = {
+        "period": period,
+        "periods": TROPHY_PERIODS,
+        "history": AccountTrophyHistory(),
+        "config_error": None,
+        "archive_error": False,
+    }
+    try:
+        player_tag = load_player_tag()
+    except ConfigurationError as error:
+        context["config_error"] = str(error)
+    else:
+        try:
+            history = await asyncio.to_thread(
+                read_account_trophy_history, request.app.state.collector.archive_path,
+                player_tag, days=TROPHY_PERIODS[period][1],
+            )
+        except sqlite3.Error:
+            context["archive_error"] = True
+        else:
+            context["history"] = history
+            context["chart"] = present_trophy_chart(history.points)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="account_trophies.html",
         context=context,
         headers={"Cache-Control": "no-store"},
     )
@@ -426,7 +462,7 @@ async def brawler_detail(
     if list_params:
         roster_url += "?" + urlencode(list_params)
     context = {"roster_url": roster_url, "list_params": list_params}
-    period = period if period in BRAWLER_PERIODS else "7"
+    period = period if period in TROPHY_PERIODS else "7"
     collector = request.app.state.collector
 
     try:
@@ -469,7 +505,7 @@ async def brawler_detail(
         target_goal = goal.target_prestige
 
     cumulative_view = goal is not None and view == "cumul"
-    days = BRAWLER_PERIODS[period][1]
+    days = TROPHY_PERIODS[period][1]
     history_error, battles_error = False, False
     history: BrawlerHistory | PrestigeGoalHistory
     if cumulative_view:
@@ -498,7 +534,7 @@ async def brawler_detail(
             **context,
             "brawler": brawler,
             "period": period,
-            "periods": BRAWLER_PERIODS,
+            "periods": TROPHY_PERIODS,
             "history": history,
             "chart": chart,
             "cumulative_view": cumulative_view,

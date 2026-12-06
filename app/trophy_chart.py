@@ -1,10 +1,10 @@
-"""Mise en forme de la courbe locale des relevés d'un brawler."""
+"""Mise en forme des courbes de trophées du compte et des brawlers."""
 
 from app.presentation import PARIS, format_number
-from app.trophy_history import BrawlerTrophyPoint
+from app.trophy_history import BrawlerTrophyPoint, TrophyPoint
 
 
-def present_trophy_chart(points: tuple[BrawlerTrophyPoint, ...], *, target_trophies: int | None = None) -> dict | None:
+def present_trophy_chart(points: tuple[TrophyPoint, ...], *, target_trophies: int | None = None) -> dict | None:
     values = [point.trophies for point in points if point.trophies is not None]
     if not values:
         return None
@@ -37,8 +37,9 @@ def present_trophy_chart(points: tuple[BrawlerTrophyPoint, ...], *, target_troph
             segments.append([])
             continue
         plot_y = y(point.trophies)
-        plotted.append({"x": x, "y": plot_y, "point": point})
-        if point.reached_prestige is not None:
+        reset = point.reached_prestige if isinstance(point, BrawlerTrophyPoint) else None
+        plotted.append({"x": x, "y": plot_y, "point": point, "reset": reset})
+        if reset is not None:
             segments.append([])
         segments[-1].append(f"{x},{plot_y}")
 
@@ -65,5 +66,5 @@ def present_trophy_chart(points: tuple[BrawlerTrophyPoint, ...], *, target_troph
             (entry["x"], entry["point"].recorded_at.astimezone(PARIS).strftime(date_format))
             for entry in date_ticks
         ],
-        "has_reset": any(point.reached_prestige is not None for point in points),
+        "has_reset": any(entry["reset"] is not None for entry in plotted),
     }

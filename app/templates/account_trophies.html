@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% from 'trophy_controls.html' import trophy_period_picker, trophy_variation %}
+
+{% block title %}Évolution du compte — BRAWLIPROUT{% endblock %}
+{% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
+
+{% block content %}
+  <header class="intro">
+    <h1>Évolution <span>du compte</span></h1>
+    {{ trophy_period_picker(periods, period) }}
+  </header>
+
+  {% if config_error %}
+  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Tag joueur indisponible</strong><p>{{ config_error }}</p></div></div>
+  {% elif archive_error %}
+  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Historique des trophées indisponible</strong><p>Les relevés locaux n’ont pas pu être lus.</p></div></div>
+  {% elif history.latest %}
+  {% set latest = history.latest %}
+  <dl class="brawler-stats account-trophy-stats" aria-label="Bilan des trophées du compte">
+    <div>
+      <dt>Dernier total enregistré</dt>
+      <dd>{{ latest.trophies | format_number }}</dd>
+      <dd class="account-trophy-date"><time datetime="{{ latest.recorded_at.isoformat() }}">{{ latest.recorded_at | paris_datetime }}</time></dd>
+    </div>
+    <div>
+      <dt>Variation sur la période</dt>
+      <dd>{{ trophy_variation(history.variation) }}</dd>
+    </div>
+  </dl>
+  <section class="history chart-panel" aria-label="Courbe et relevés des trophées">
+    {% set chart_title = 'Courbe des trophées du compte' %}
+    {% include 'trophy_chart.html' %}
+  </section>
+  {% else %}
+  <div class="empty-state">
+    <span class="empty-icon">{{ icon('trophy', 30) }}</span>
+    <h2>Aucun relevé de trophées</h2>
+    <p>Les relevés de ton compte apparaîtront ici après la collecte.</p>
+  </div>
+  {% endif %}
+{% endblock %}

@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% from 'brawler_stats.html' import stat, progress_cell %}
-{% from 'goal_progress.html' import goal_progress_bar, goal_variation %}
+{% from 'goal_progress.html' import goal_progress_bar %}
+{% from 'trophy_controls.html' import trophy_period_picker, trophy_variation %}
 
 {% block title %}{{ brawler.name }} — Mes brawlers — BRAWLIPROUT{% endblock %}
 {% block navigation %}<a href="{{ roster_url }}">Retour aux brawlers</a>{% endblock %}
@@ -51,13 +52,8 @@
   <section class="history" id="historique-trophees" aria-labelledby="trophy-history-title">
     <header class="section-heading">
       <div class="heading-with-count"><h2 id="trophy-history-title">Historique des trophées</h2></div>
-      <nav class="period-picker" aria-label="Période de l’historique">
-        {% for key, (label, _) in periods.items() %}
-        {% set period_params = dict(list_params, period=key) %}
-        {% if cumulative_view %}{% set period_params = dict(period_params, view='cumul') %}{% endif %}
-        <a href="?{{ period_params | urlencode }}#historique-trophees"{% if key == period %} aria-current="page"{% endif %}>{{ label }}</a>
-        {% endfor %}
-      </nav>
+      {% set period_params = dict(list_params, view='cumul') if cumulative_view else list_params %}
+      {{ trophy_period_picker(periods, period, period_params, '#historique-trophees') }}
     </header>
     {% if goal %}
     {% set chart_params = dict(list_params, period=period) %}
@@ -71,10 +67,12 @@
     {% elif history.points %}
     <div class="chart-panel">
       {% if cumulative_view %}
-      <p class="chart-progress"><span>Variation sur la période</span> {{ goal_variation(history.variation) }}</p>
+      <p class="chart-progress"><span>Variation sur la période</span> {{ trophy_variation(history.variation) }}</p>
       {% else %}
       <p class="chart-progress"><span>Progression sur la période</span> {{ progress_cell(history.progress, with_unit=true) }}</p>
       {% endif %}
+      {% set chart_title = 'Courbe des trophées' ~ (' cumulés' if cumulative_view else '') ~ ' de ' ~ brawler.name %}
+      {% set show_prestige_column = not cumulative_view %}
       {% include 'trophy_chart.html' %}
     </div>
     {% else %}

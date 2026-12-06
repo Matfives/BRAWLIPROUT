@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
-{% from 'goal_progress.html' import goal_progress_bar, goal_variation %}
+{% from 'goal_progress.html' import goal_progress_bar %}
+{% from 'trophy_controls.html' import trophy_variation %}
 
 {% block title %}Mes objectifs — BRAWLIPROUT{% endblock %}
 {% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
@@ -41,7 +42,7 @@
       <div class="goal-activity">
         <p class="goal-variation">
           {% if item.variation.delta is not none %}<span class="goal-variation-label">{{ 'Variation' if item.variation.since else 'Variation sur 7 jours' }}</span>{% endif %}
-          {{ goal_variation(item.variation) }}
+          {{ trophy_variation(item.variation) }}
         </p>
         <a class="brawler-link goal-history-link" aria-label="Voir l’évolution de {{ item.name }}" href="{{ url_for('brawler_detail', brawler_id=item.goal.brawler_id).path }}?view=cumul#historique-trophees">Voir l’évolution</a>
       </div>

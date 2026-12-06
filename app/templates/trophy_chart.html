@@ -2,7 +2,7 @@
 <figure class="trophy-figure">
   <div class="chart-scroll" role="region" aria-label="Graphique des relevés" tabindex="0">
     <svg class="trophy-chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-labelledby="trophy-chart-title" aria-describedby="trophy-chart-desc">
-      <title id="trophy-chart-title">Courbe des trophées{{ ' cumulés' if cumulative_view else '' }} de {{ brawler.name }}</title>
+      <title id="trophy-chart-title">{{ chart_title }}</title>
       <desc id="trophy-chart-desc">{{ chart.points | length }} {{ 'relevé' if chart.points | length == 1 else 'relevés' }}. Les dates et valeurs sont disponibles sous le graphique.{% if chart.gaps %} La courbe s’interrompt aux relevés non interprétables.{% endif %}</desc>
       {% for y, value in chart.y_ticks %}
       <line class="chart-grid" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ y }}" y2="{{ y }}" />
@@ -17,14 +17,14 @@
       {% for entry in chart.gaps %}
       <line class="chart-gap" x1="{{ entry.x }}" x2="{{ entry.x }}" y1="{{ chart.top }}" y2="{{ chart.bottom }}"><title>{{ entry.point.recorded_at | paris_datetime }} · Relevé non interprétable</title></line>
       {% endfor %}
-      {% for entry in chart.points if entry.point.reached_prestige is not none %}
+      {% for entry in chart.points if entry.reset is not none %}
       <line class="chart-reset" x1="{{ entry.x }}" x2="{{ entry.x }}" y1="{{ chart.top }}" y2="{{ chart.bottom }}" />
       {% endfor %}
       {% for segment in chart.segments %}
       <polyline class="chart-line" points="{{ segment }}" />
       {% endfor %}
       {% for entry in chart.points %}
-      {% set reset = entry.point.reached_prestige %}
+      {% set reset = entry.reset %}
       <circle class="chart-point{% if reset is not none %} chart-point-reset{% endif %}" cx="{{ entry.x }}" cy="{{ entry.y }}" r="{{ 5 if reset is not none or chart.points | length == 1 else 3 }}">
         <title>{{ entry.point.recorded_at | paris_datetime }} · {{ entry.point.trophies | format_number }} trophées{% if reset is not none %} · Passage au prestige {{ reset }}{% endif %}</title>
       </circle>
@@ -46,13 +46,13 @@
 <details class="trophy-reports">
   <summary>Voir les relevés ({{ history.points | length }})</summary>
   <table class="trophy-reports-table">
-    <thead><tr><th scope="col">Date et heure</th><th scope="col">Trophées{{ ' cumulés' if cumulative_view else '' }}</th>{% if not cumulative_view %}<th scope="col">Passage de prestige</th>{% endif %}</tr></thead>
+    <thead><tr><th scope="col">Date et heure</th><th scope="col">Trophées{{ ' cumulés' if cumulative_view else '' }}</th>{% if show_prestige_column %}<th scope="col">Passage de prestige</th>{% endif %}</tr></thead>
     <tbody>
       {% for point in history.points | reverse %}
       <tr>
         <td><time datetime="{{ point.recorded_at.isoformat() }}">{{ point.recorded_at | paris_datetime }}</time></td>
         <td>{{ point.trophies | format_number if point.trophies is not none else 'Indisponible' }}</td>
-        {% if not cumulative_view %}<td>{% if point.reached_prestige is not none %}Prestige {{ point.reached_prestige }}{% else %}—{% endif %}</td>{% endif %}
+        {% if show_prestige_column %}<td>{% if point.reached_prestige is not none %}Prestige {{ point.reached_prestige }}{% else %}—{% endif %}</td>{% endif %}
       </tr>
       {% endfor %}
     </tbody>

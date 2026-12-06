@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from app.presentation import PARIS
 from app.trophy_history import (
     AccountTrophyHistory,
     TrophyPoint,
@@ -90,3 +91,71 @@ def test_missing_file_or_table_returns_an_empty_history_without_writing(archive_
     before = archive_path.read_bytes()
     assert read_account_trophy_history(archive_path, PLAYER, now=NOW) == AccountTrophyHistory()
     assert archive_path.read_bytes() == before
+
+
+def test_account_page_renders_real_points_and_periods_without_the_api_token(archive_path, client_factory, monkeypatch):
+    now = datetime.now(timezone.utc)
+    first, peak, last = (now - timedelta(days=age) for age in (42, 18, 2))
+    _seed(archive_path, [(PLAYER, first, 40000), (PLAYER, peak, 40080), (PLAYER, last, 40050)])
+    monkeypatch.delenv("BRAWL_API_TOKEN")
+    client, requests = client_factory()
+
+    recent = client.get("/trophees")
+    assert recent.status_code == 200
+    assert recent.headers["cache-control"] == "no-store"
+    assert "Évolution du compte — BRAWLIPROUT" in recent.text
+    assert 'href="?period=7" aria-current="page">7 jours</a>' in recent.text
+    assert '<strong class="negative">−30 trophées</strong>' in recent.text
+    assert recent.text.count('<circle class="chart-point"') == 2
+    assert '<dd>40\u202f050</dd>' in recent.text
+    assert f'<time datetime="{last.isoformat()}">{last.astimezone(PARIS):%d/%m/%Y à %H:%M:%S}</time>' in recent.text
+    assert peak.isoformat() in recent.text
+    assert first.isoformat() not in recent.text
+
+    for period, label in (("30", "30 jours"), ("all", "Tout le suivi")):
+        response = client.get(f"/trophees?period={period}")
+        assert f'href="?period={period}" aria-current="page">{label}</a>' in response.text
+        assert '<strong class="positive">+50 trophées</strong>' in response.text
+        assert "Courbe des trophées du compte" in response.text
+        assert response.text.count('<circle class="chart-point"') == 3
+        assert "Voir les relevés (3)" in response.text
+        for date, total in ((first, "40\u202f000"), (peak, "40\u202f080"), (last, "40\u202f050")):
+            assert f"{date.astimezone(PARIS):%d/%m/%Y à %H:%M:%S} · {total} trophées" in response.text
+            assert f"<td>{total}</td>" in response.text
+        assert "Passage de prestige" not in response.text
+    assert f"depuis le {first.astimezone(PARIS):%d/%m/%Y}" in response.text
+    assert requests == []
+
+
+def test_account_page_handles_an_empty_archive_then_a_first_reading(archive_path, client_factory):
+    client, requests = client_factory()
+    empty = client.get("/trophees")
+    assert empty.status_code == 200
+    assert "Aucun relevé de trophées" in empty.text
+    assert 'class="trophy-chart"' not in empty.text
+    assert not archive_path.exists()
+
+    _seed(archive_path, [(PLAYER, datetime.now(timezone.utc), 40000)])
+    first = client.get("/trophees?period=inconnue")
+    assert '<dd>40\u202f000</dd>' in first.text
+    assert "Premier relevé" in first.text
+    assert 'href="?period=7" aria-current="page">7 jours</a>' in first.text
+    assert first.text.count('<circle class="chart-point"') == 1
+    assert "Voir les relevés (1)" in first.text
+    assert "<polyline" not in first.text
+    assert requests == []
+
+
+def test_dashboard_links_the_trophy_total_to_the_local_history(client_factory):
+    client, requests = client_factory()
+    home = client.get("/")
+    assert home.status_code == 200
+    link = home.text.split('<a class="trophy-history-link" href="/trophees">', 1)[1].split("</a>", 1)[0]
+    assert '<strong>42\u202f137</strong>' in link
+    assert "Évolution du compte" in link
+    assert len(requests) == 2
+
+    history = client.get("/trophees")
+    assert '<dd>42\u202f137</dd>' in history.text
+    assert 'href="/">Retour à l’accueil</a>' in history.text
+    assert len(requests) == 2

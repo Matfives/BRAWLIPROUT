@@ -1,0 +1,18 @@
+{% macro trophy_period_picker(periods, period, params=none, anchor='') %}
+  <nav class="period-picker" aria-label="Période de l’historique">
+    {% for key, (label, _) in periods.items() %}
+    <a href="?{{ dict(params or {}, period=key) | urlencode }}{{ anchor }}"{% if key == period %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+{% endmacro %}
+
+{% macro trophy_variation(variation) %}
+  {% if variation.first_reading %}
+  <span class="trophy-variation-status">Premier relevé</span>
+  {% elif variation.delta is none %}
+  <span class="trophy-variation-status">Variation indisponible</span>
+  {% else %}
+  <strong class="{{ 'positive' if variation.delta > 0 else 'negative' if variation.delta < 0 else '' }}">{{ '+' if variation.delta > 0 else '−' if variation.delta < 0 else '' }}{{ variation.delta | abs | format_number }} {{ 'trophée' if variation.delta | abs <= 1 else 'trophées' }}</strong>
+  {% if variation.since %}<span class="trophy-variation-date">depuis le {{ variation.since | paris_date }}</span>{% endif %}
+  {% endif %}
+{% endmacro %}
