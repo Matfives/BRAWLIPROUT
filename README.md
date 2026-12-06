@@ -157,6 +157,18 @@ Les ressources HTML/CSS sont locales, sans dépendance à un CDN.
 Garde ton jeton et ta base sur ton PC. L’archive se remplit à partir du journal de parties récent
 fourni par l’API à chaque collecte.
 
+## Portraits et noms des brawlers
+
+Les 111 IDs du [catalogue](app/data/brawler_catalog.json) ont un portrait, vérifié le 6 décembre 2026.
+Les liens d’origine sont conservés par ID dans le catalogue. Le kit fournit des images redimensionnées à 240 px de large, enregistrées en WebP sans perte dans `app/static/brawler-portraits/`.
+[Fan Kit Supercell](https://fankit.supercell.com/d/YvtsWV4pUQVm/game-assets?asset-type18=Brawler+Portraits)
+
+Les noms français proviennent du catalogue français Brawlify et des notes officielles de Supercell. Les IDs sont recoupés avec BrawlAPI.
+[Catalogue français Brawlify](https://brawlify.com/fr/brawlers) · [Notes de patch Supercell](https://supercell.com/brawlstars/fr/blog/release-notes/notes-de-patch-aout-2026/)
+
+Les portraits appartiennent à leurs ayants droit. BRAWLIPROUT est un projet de fans indépendant de Supercell.
+[Règlement de Supercell sur les contenus créés par les fans](https://supercell.com/en/fan-content-policy/fr/)
+
 ## Tests sans clé réelle
 
 Depuis la racine du dépôt :

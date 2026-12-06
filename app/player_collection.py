@@ -1,14 +1,11 @@
 """Compte les brawlers et les capacités possédées d’après le profil du joueur."""
 
-import json
 from collections import Counter
 from dataclasses import dataclass
-from functools import lru_cache
-from pathlib import Path
 
+from app.brawler_catalog import brawler_catalog
 from app.presentation import as_dict, integer_or_none, text_or
 
-CATALOG_PATH = Path(__file__).with_name("data") / "brawler_catalog.json"
 UNKNOWN = "Non renseigné"
 RARITY_NAMES = {
     "common": "Premier brawler",
@@ -45,15 +42,6 @@ class PlayerCollection:
     hypercharges: CollectionCount = CollectionCount()
     by_rarity: tuple[tuple[str, int], ...] = ()
     by_class: tuple[tuple[str, int], ...] = ()
-
-
-@lru_cache(maxsize=1)
-def _brawler_catalog() -> dict:
-    try:
-        data = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return as_dict(as_dict(data).get("brawlers"))
 
 
 def _equipment_count(brawlers: dict[int, list[dict]], field: str, roster_complete: bool) -> CollectionCount:
@@ -93,7 +81,7 @@ def _category_name(value: object, names: dict[str, str]) -> str | None:
 
 
 def _breakdown(brawlers: dict[int, list[dict]], field: str, names: dict[str, str]) -> tuple[tuple[str, int], ...]:
-    catalog = _brawler_catalog()
+    catalog = brawler_catalog()
     counts = Counter()
     for brawler_id, entries in brawlers.items():
         category = next((name for entry in entries if (name := _category_name(entry.get(field), names))), None)
