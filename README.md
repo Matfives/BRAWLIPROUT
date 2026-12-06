@@ -134,7 +134,10 @@ Le journal peut utiliser `battle.type = "ranked"` pour une partie à trophées. 
 Une variation entière non nulle est un indice fort pour le type `ranked`. Un zéro ou une variation manquante ou illisible demande les autres indices de la table. Un ID d’événement nul ou négatif et les modes explicitement hors trophées, comme la Partie libre ou le Créateur de cartes, écartent l’entrée même si une variation figure dans le journal. Ce sont des règles d’interprétation du journal archivé.
 [Exemple de journal avec `ranked` et variation non nulle](https://github.com/pascalaigner/brawl-stars-club-league) · [Notes de Supercell sur la Partie libre](https://supercell.com/brawlstars/en/blog/release-notes/release-notes-february-2026/)
 
-Le taux de victoire divise les victoires par les victoires plus les défaites. Les places de Survivant restent dans l’archive. Solo, Duo et Trio partagent la même ligne par nom de carte et affichent leur volume et leurs trophées. En Duels, `battle.trophyChange` compte une fois pour la carte. Chaque sélection participe à la comparaison des résultats du match.
+Le taux de victoire divise les victoires par les victoires plus les défaites. Solo, Duo et Trio partagent la même ligne par nom de carte et affichent leur volume et leurs trophées. En Duels, `battle.trophyChange` compte une fois pour la carte. Chaque sélection participe à la comparaison des résultats du match.
+
+Les distributions Survivant utilisent `battle.rank` pour le joueur en Solo et pour son équipe en Duo ou Trio. Les places valides vont de 1 à 10 en Solo, de 1 à 5 en Duo et de 1 à 4 en Trio standard. Une place manquante ou invalide compte dans le volume, et seuls les classements exploitables entrent dans les fractions et les pourcentages. Le Trio standard applique ta règle des places 1 à 3 comme victoires et de la 4e place comme défaite.
+[Modes Survivant de Supercell](https://support.supercell.com/brawl-stars/fr/articles/game-modes-13.html) · [Exemple d’une partie Trio à quatre équipes](https://brawlify.com/player/R0G2YLUL8/battles)
 
 ## Historique des trophées
 
