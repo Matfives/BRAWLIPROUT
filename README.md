@@ -134,7 +134,15 @@ Le journal peut utiliser `battle.type = "ranked"` pour une partie à trophées. 
 Une variation entière non nulle est un indice fort pour le type `ranked`. Un zéro ou une variation manquante ou illisible demande les autres indices de la table. Un ID d’événement nul ou négatif et les modes explicitement hors trophées, comme la Partie libre ou le Créateur de cartes, écartent l’entrée même si une variation figure dans le journal. Ce sont des règles d’interprétation du journal archivé.
 [Exemple de journal avec `ranked` et variation non nulle](https://github.com/pascalaigner/brawl-stars-club-league) · [Notes de Supercell sur la Partie libre](https://supercell.com/brawlstars/en/blog/release-notes/release-notes-february-2026/)
 
-Le taux de victoire divise les victoires par les victoires plus les défaites. Les places de Survivant restent dans l’archive. Solo, Duo et Trio partagent la même ligne par nom de carte et affichent leur volume et leurs trophées. En Duels, `battle.trophyChange` compte une fois pour la carte. Chaque sélection participe à la comparaison des résultats du match.
+Le taux de victoire divise les victoires par les victoires plus les défaites. Solo, Duo et Trio partagent la même ligne par nom de carte et affichent leur volume et leurs trophées. En Duels, `battle.trophyChange` compte une fois pour la carte. Chaque sélection participe à la comparaison des résultats du match.
+
+Les distributions Survivant utilisent `battle.rank` pour le joueur en Solo et pour son équipe en Duo ou Trio. Les places valides vont de 1 à 10 en Solo, de 1 à 5 en Duo et de 1 à 4 en Trio standard. Une place manquante ou invalide compte dans le volume, et seuls les classements exploitables entrent dans les fractions et les pourcentages. Le Trio standard applique ta règle des places 1 à 3 comme victoires et de la 4e place comme défaite.
+[Modes Survivant de Supercell](https://support.supercell.com/brawl-stars/fr/articles/game-modes-13.html) · [Exemple d’une partie Trio à quatre équipes](https://brawlify.com/player/R0G2YLUL8/battles)
+
+« Mes classements en Survivant » utilise les filtres de la page et la carte ouverte. En l’absence de carte ouverte, le bilan des places couvre toutes les cartes qui correspondent aux filtres. Un format non renseigné est signalé séparément.
+
+Clique sur une carte pour voir son aperçu. Le catalogue local couvre **1 399 IDs** du CDN Brawlify vérifiés le 6 décembre 2026. `event.id` correspond à un aperçu WebP dans `app/data/map_previews.zip`. Un ancien match sans ID peut utiliser le nom de la carte s’il correspond à une seule image. Un aperçu indisponible laisse la comparaison et les classements utilisables. Le site sert ces images depuis le serveur local.
+[Catalogue des aperçus](app/data/map_previews.json) · [Source des images Brawlify](https://github.com/Brawlify/CDN/tree/b97ef0c5e578bf10750f2f39255703143b869af0/maps/regular) · [Règlement Supercell sur les contenus de fans](https://supercell.com/en/fan-content-policy/fr/)
 
 ## Historique des trophées
 

@@ -197,7 +197,7 @@ def test_maps_page_groups_survivor_formats_and_preserves_filters_in_links(client
     assert 'src="/static/brawler-portraits/16000012.webp"' in comparison.text
     assert ">Corbac</a>" in comparison.text and ">Spike</a>" in comparison.text
     assert '<input type="hidden" name="map" value="Skull Creek">' in comparison.text
-    assert "100 %" not in comparison.text
+    assert "100 %" not in comparison.text.split('id="classements-survivant"', 1)[0]
 
     duo = client.get("/cartes", params={**filters, "format": "duo", "map": name, "brawler": "16000012"})
     assert '<span class="mobile-label" aria-hidden="true">Entrées</span>1' in duo.text

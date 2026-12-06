@@ -12,6 +12,7 @@ from app.battle_types import SHOWDOWN_FORMATS, trophy_battle_mode
 from app.brawler_catalog import brawler_name_key
 from app.config import normalize_tag
 from app.presentation import as_dict, integer_or_none, present_mode, text_or
+from app.showdown_placements import ShowdownPlacements, showdown_rank, summarize_showdown_placements
 
 TROPHY_MAP_PERIODS = {"7": ("7 jours", 7), "30": ("30 jours", 30), "all": ("Tout le suivi", None)}
 SURVIVOR_FORMATS = {"": "Tous", "solo": "Solo", "duo": "Duo", "trio": "Trio"}
@@ -30,12 +31,14 @@ class TrophyMapFilters:
 @dataclass(frozen=True)
 class _MapBattle:
     name: str
+    map_id: int | None
     mode: str
     showdown_format: str
     date: datetime | None
     change: int | None
     outcome: str
     picks: list[tuple[str, str]]
+    rank: int | None
 
 
 @dataclass
@@ -83,8 +86,11 @@ class TrophyMapReport:
     brawlers: dict[str, str]
     selected_brawler: str
     selected_map: str
+    selected_map_ids: tuple[int, ...]
     comparison: list[TrophyBrawlerRow]
     comparison_has_duels: bool
+    showdown_placements: list[ShowdownPlacements]
+    showdown_unknown_format: int
 
 
 def _map_battles(path: Path, player_tag: str) -> list[_MapBattle]:
@@ -98,12 +104,14 @@ def _map_battles(path: Path, player_tag: str) -> list[_MapBattle]:
         showdown_format = SHOWDOWN_FORMATS.get(mode, "")
         entries.append(_MapBattle(
             name,
+            integer_or_none(event.get("id")),
             "showdown" if showdown_format else mode,
             showdown_format,
             parse_battle_time(item.get("battleTime")),
             integer_or_none(battle.get("trophyChange")),
             battle_outcome(battle),
             brawler_picks(battle, player_tag),
+            showdown_rank(battle, showdown_format),
         ))
     return entries
 
@@ -131,7 +139,9 @@ def read_trophy_map_report(
     cutoff = now_utc - timedelta(days=days) if days is not None else None
     by_map: dict[str, TrophyMapTotals] = defaultdict(TrophyMapTotals)
     by_brawler: dict[str, TrophyMapTotals] = defaultdict(TrophyMapTotals)
+    showdown_ranks: dict[str, list[int | None]] = defaultdict(list)
     comparison_has_duels = False
+    selected_map_ids: dict[int, None] = {}
     for entry in entries:
         if filters.mode and entry.mode != filters.mode:
             continue
@@ -148,8 +158,13 @@ def read_trophy_map_report(
             comparison_has_duels |= is_duel
             for key in keys:
                 by_brawler[key].add(entry, attribute_trophies=not is_duel and len(keys) == 1)
-        if not selected_brawler or selected_brawler in keys:
-            by_map[map_key].add(entry)
+        if selected_brawler and selected_brawler not in keys:
+            continue
+        by_map[map_key].add(entry)
+        if selected_map_key == map_key and entry.map_id is not None and entry.map_id > 0:
+            selected_map_ids[entry.map_id] = None
+        if entry.mode == "showdown" and (not selected_map_key or selected_map_key == map_key):
+            showdown_ranks[entry.showdown_format].append(entry.rank)
 
     maps = [TrophyMapRow(map_names[key], totals) for key, totals in by_map.items()]
     comparison = [TrophyBrawlerRow(key, brawlers[key], totals) for key, totals in by_brawler.items()]
@@ -160,6 +175,9 @@ def read_trophy_map_report(
         brawlers=_sorted_options(brawlers),
         selected_brawler=selected_brawler,
         selected_map=map_names.get(selected_map_key, filters.map_name),
+        selected_map_ids=tuple(selected_map_ids),
         comparison=sorted(comparison, key=lambda row: (-row.totals.entries, brawler_name_key(row.name), row.key)),
         comparison_has_duels=comparison_has_duels,
+        showdown_placements=summarize_showdown_placements(showdown_ranks),
+        showdown_unknown_format=len(showdown_ranks.get("", ())),
     )

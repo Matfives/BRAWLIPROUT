@@ -47,7 +47,10 @@
 
   {% if report.maps %}
   <section class="map-history" aria-labelledby="trophy-maps-title">
-    <div class="section-heading heading-with-count"><h2 id="trophy-maps-title">Bilan par carte</h2></div>
+    <div class="section-heading">
+      <div class="heading-with-count"><h2 id="trophy-maps-title">Bilan par carte</h2></div>
+      {% if report.showdown_placements %}<a class="brawler-link placements-link" href="#classements-survivant">Mes classements en Survivant</a>{% endif %}
+    </div>
     <div class="roster-panel">
       <table class="roster-table trophy-map-table" role="table" aria-labelledby="trophy-maps-title">
         <thead role="rowgroup"><tr role="row">
@@ -92,6 +95,13 @@
       </div>
       <a class="brawler-link" href="{{ maps_url }}?{{ params | urlencode }}#trophy-maps-title">Fermer la comparaison</a>
     </div>
+    {% if map_preview %}
+    <figure class="map-preview">
+      <img src="{{ url_for('trophy_map_image', image_id=map_preview.image).path }}" width="{{ map_preview.width }}" height="{{ map_preview.height }}" alt="Plan de la carte {{ report.selected_map }}" decoding="async">
+    </figure>
+    {% else %}
+    <p class="map-preview-empty">Aperçu de la carte indisponible.</p>
+    {% endif %}
     {% if report.comparison %}
     {% set show_results = report.comparison | map(attribute='totals.results.total') | sum > 0 %}
     <div class="roster-panel">
@@ -137,5 +147,7 @@
     {% endif %}
   </section>
   {% endif %}
+
+  {% include 'showdown_placements.html' %}
   {% endif %}
 {% endblock %}

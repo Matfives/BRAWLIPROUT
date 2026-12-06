@@ -7,8 +7,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
-from fastapi import FastAPI, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -22,6 +22,7 @@ from app.battle_archive import (
 from app.brawler_catalog import brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag
+from app.map_previews import find_map_preview, read_map_preview
 from app.player_collection import PlayerCollection, summarize_player_collection
 from app.prestige_goals import (
     SQLITE_MAX_INTEGER,
@@ -281,15 +282,26 @@ async def trophy_maps(
         context["config_error"] = str(error)
     else:
         try:
-            context["report"] = await asyncio.to_thread(
+            report = await asyncio.to_thread(
                 read_trophy_map_report, request.app.state.collector.archive_path, player_tag, filters
             )
         except sqlite3.Error:
             context["archive_error"] = True
+        else:
+            context["report"] = report
+            context["map_preview"] = find_map_preview(report.selected_map, report.selected_map_ids)
 
     return templates.TemplateResponse(
         request=request, name="trophy_maps.html", context=context, headers={"Cache-Control": "no-store"}
     )
+
+
+@app.get("/cartes/apercu/{image_id}.webp")
+def trophy_map_image(image_id: int):
+    image = read_map_preview(image_id)
+    if image is None:
+        raise HTTPException(status_code=404, detail="Aperçu de carte indisponible.")
+    return Response(image, media_type="image/webp", headers={"Cache-Control": "public, max-age=3600"})
 
 
 def _roster_params(query: str, sort: str) -> dict[str, str]:
