@@ -58,9 +58,30 @@ class BrawlerProgress:
 
 
 @dataclass(frozen=True)
-class BrawlerTrophyPoint:
+class TrophyPoint:
     recorded_at: datetime
     trophies: int | None
+
+
+@dataclass(frozen=True)
+class TrophyVariation:
+    delta: int | None = None
+    since: datetime | None = None
+    first_reading: bool = False
+
+
+@dataclass(frozen=True)
+class AccountTrophyHistory:
+    points: tuple[TrophyPoint, ...] = ()
+    variation: TrophyVariation = TrophyVariation()
+
+    @property
+    def latest(self) -> TrophyPoint | None:
+        return self.points[-1] if self.points else None
+
+
+@dataclass(frozen=True)
+class BrawlerTrophyPoint(TrophyPoint):
     reached_prestige: int | None = None
 
 
@@ -90,18 +111,19 @@ class BrawlerTrophyObservations:
     timeline: tuple[DatedBrawlerTrophyObservation, ...] = ()
 
 
+def _reference_index(points: list[sqlite3.Row], cutoff: str | None) -> int | None:
+    if cutoff is None:
+        return None
+    return next((i for i in range(len(points) - 1, -1, -1) if points[i]["recorded_at"] <= cutoff), None)
+
+
 def _brawler_period(
     points: list[sqlite3.Row], cutoff: str | None
 ) -> tuple[BrawlerProgress, int, dict[int, int]]:
     if len(points) == 1:
         return BrawlerProgress(), 0, {}
 
-    baseline_index = None
-    if cutoff is not None:
-        baseline_index = next(
-            (i for i in range(len(points) - 1, -1, -1) if points[i]["recorded_at"] <= cutoff),
-            None,
-        )
+    baseline_index = _reference_index(points, cutoff)
     since = None
     if baseline_index is None:
         baseline_index = 0
@@ -174,6 +196,43 @@ def _read_brawler_rows(
 def _cutoff(days: int, now: datetime | None) -> str:
     now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     return (now_utc - timedelta(days=days)).isoformat(timespec="microseconds")
+
+
+def read_account_trophy_history(
+    path: Path, player_tag: str, *, days: int | None = 7, now: datetime | None = None
+) -> AccountTrophyHistory:
+    """Lit les relevés du compte et conserve le relevé de référence à sa date réelle."""
+    if not path.is_file():
+        return AccountTrophyHistory()
+    uri = path.resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as connection:
+        connection.row_factory = sqlite3.Row
+        try:
+            rows = connection.execute(
+                """
+                SELECT recorded_at, trophies FROM account_trophy_points
+                WHERE player_tag = ? ORDER BY recorded_at, id
+                """,
+                (normalize_tag(player_tag),),
+            ).fetchall()
+        except sqlite3.OperationalError as error:
+            if str(error) == "no such table: account_trophy_points":
+                return AccountTrophyHistory()
+            raise
+
+    if not rows:
+        return AccountTrophyHistory()
+    reference = _reference_index(rows, _cutoff(days, now) if days is not None else None)
+    selected = rows[reference if reference is not None else 0:]
+    points = tuple(TrophyPoint(datetime.fromisoformat(row["recorded_at"]), row["trophies"]) for row in selected)
+
+    variation = TrophyVariation(first_reading=len(rows) == 1)
+    if len(selected) > 1:
+        variation = TrophyVariation(
+            delta=selected[-1]["trophies"] - selected[0]["trophies"],
+            since=points[0].recorded_at if reference is None else None,
+        )
+    return AccountTrophyHistory(points, variation)
 
 
 def read_brawler_progress(
