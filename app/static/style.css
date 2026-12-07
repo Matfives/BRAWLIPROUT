@@ -210,6 +210,27 @@ h1 > span { color: var(--gold); }
 .detail-identity h1 { margin-top: 0; }
 .roster-period { display: block; color: var(--muted); font-size: 10px; font-weight: 400; }
 .roster-prestige { color: var(--gold); font-weight: 650; }
+.roster-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.roster-card { position: relative; display: flex; flex-direction: column; min-width: 0; gap: 12px; padding: 14px 14px 0; }
+.roster-card-heading { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; overflow-wrap: anywhere; }
+.roster-card-heading .brawler-portrait { width: 96px; height: 96px; border-radius: 12px; background: radial-gradient(ellipse at 50% 35%, #443921, #22252d 75%); }
+.roster-card-heading h2 { font-size: 21px; line-height: 1.2; }
+.roster-card-trophies { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; margin-top: 5px; color: var(--muted); font-size: 12px; }
+.roster-card-trophies :is(svg, strong) { color: var(--gold); }
+.roster-card-trophies strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.roster-card-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 6px; margin: 0; overflow-wrap: anywhere; }
+.roster-card-stats > div:not(.roster-card-progress) { padding: 6px 8px; border-radius: 8px; background: #22252d; }
+.roster-card-stats dt { color: var(--muted); font-size: 11px; font-weight: 600; }
+.roster-card-stats dd { margin: 2px 0 0; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.roster-card-progress { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 10px; padding-top: 7px; border-top: 1px solid var(--border); }
+.roster-card-progress dd { font-size: 12px; }
+.roster-card-link { display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin-top: auto; border-top: 1px solid var(--border); color: var(--gold); font-size: 13px; font-weight: 650; }
+.roster-card-link span { font-size: 17px; }
+.roster-card-link::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
+.roster-card-link:hover { color: #ffe294; text-decoration: underline; text-underline-offset: .2em; }
+.roster-card-link:hover::after { box-shadow: inset 0 0 0 1px var(--gold); }
+.roster-card-link:focus-visible { outline: none; }
+.roster-card-link:focus-visible::after { outline: 3px solid var(--gold); outline-offset: 3px; }
 .brawler-link { color: var(--gold); text-decoration: underline; text-underline-offset: .2em; }
 .brawler-link:hover { color: #ffe294; }
 .brawler-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--border); }
@@ -312,8 +333,9 @@ h1 > span { color: var(--gold); }
 .mode-breadcrumb li > span { color: var(--muted); }
 .mode-breadcrumb a { display: inline-flex; align-items: center; min-height: 44px; }
 .mode-scoped-intro { padding-top: 0; }
-.mode-index, .mode-map-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; }
-.mode-index-link, .mode-map-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.roster-grid, .mode-index, .mode-map-list { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.mode-index, .mode-map-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
+.roster-card, .mode-index-link, .mode-map-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .mode-index-link { display: grid; gap: 5px; padding: 16px 18px; }
 .mode-index-link:hover { border-color: var(--gold); }
 .mode-index-link strong { font-size: 18px; overflow-wrap: anywhere; }
@@ -429,6 +451,7 @@ h1 > span { color: var(--gold); }
 .skip-link:focus { top: 15px; }
 @media (max-width: 900px) {
   .shell { padding-inline: 24px; }
+  .roster-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .roster-filters:is(.ranked-filters, .trophy-map-filters) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .roster-filters.mode-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .roster-filters.skin-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -443,6 +466,8 @@ h1 > span { color: var(--gold); }
 }
 @media (max-width: 680px) {
   .shell { padding-inline: 18px; }
+  .roster-grid { grid-template-columns: minmax(0, 1fr); }
+  .roster-card-heading .brawler-portrait { width: 80px; height: 80px; }
   .site-header { min-height: 91px; }
   .brand { font-size: 18px; gap: 9px; }
   .brand small { font-size: 7px; }

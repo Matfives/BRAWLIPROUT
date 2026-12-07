@@ -74,42 +74,32 @@
     {% endif %}
   </div>
   {% else %}
-  <div class="roster-panel" role="region" aria-labelledby="page-title" tabindex="0">
-    <table class="roster-table" aria-labelledby="page-title">
-      <thead>
-        <tr>
-          <th scope="col">Brawler</th>
-          <th scope="col"{% if sort == 'trophies' %} aria-sort="descending"{% endif %}>Trophées actuels</th>
-          <th scope="col"{% if sort == 'prestige' %} aria-sort="descending"{% endif %}>Prestige</th>
-          <th scope="col"{% if sort == 'current_streak' %} aria-sort="descending"{% endif %}>Série de victoires actuelle</th>
-          <th scope="col"{% if sort == 'record_streak' %} aria-sort="descending"{% endif %}>Record de série</th>
-          <th scope="col"{% if sort == 'progression' %} aria-sort="descending"{% endif %}>Progression <small class="roster-period">7 jours</small></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for brawler in brawlers %}
-        <tr>
-          <th scope="row">
-            <div class="brawler-identity">
-              {{ portrait(brawler.id) }}
-              {% set name = brawler_display_name(brawler.id, brawler.name) %}
-              {% if brawler.id is not none and brawler.id > 0 %}
-              <a class="brawler-link" href="{{ url_for('brawler_detail', brawler_id=brawler.id).path }}{% if list_params %}?{{ list_params | urlencode }}{% endif %}">{{ name }}</a>
-              {% else %}
-              <span>{{ name }}</span>
-              {% endif %}
-            </div>
-          </th>
-          <td>{{ stat(brawler.trophies) }}</td>
-          <td>{{ stat(brawler.prestige) }}</td>
-          <td>{{ stat(brawler.current_streak) }}</td>
-          <td>{{ stat(brawler.record_streak) }}</td>
-          <td>{{ progress_cell(brawler.progression) }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  <ul class="roster-grid" role="list" aria-labelledby="page-title">
+    {% for brawler in brawlers %}
+    {% set name = brawler_display_name(brawler.id, brawler.name) %}
+    <li class="roster-card">
+      <div class="roster-card-heading">
+        {{ portrait(brawler.id, large=true, lazy=true) }}
+        <div>
+          <h2>{{ name }}</h2>
+          <p class="roster-card-trophies">{{ icon('trophy', 18) }} <strong>{{ stat(brawler.trophies) }}</strong> trophées</p>
+        </div>
+      </div>
+      <dl class="roster-card-stats">
+        <div><dt>Prestige</dt><dd>{{ stat(brawler.prestige) }}</dd></div>
+        <div><dt>Série actuelle</dt><dd>{{ stat(brawler.current_streak) }}</dd></div>
+        <div><dt>Record de série</dt><dd>{{ stat(brawler.record_streak) }}</dd></div>
+        <div class="roster-card-progress">
+          <dt>Progression · 7 jours</dt>
+          <dd>{{ progress_cell(brawler.progression, with_unit=true) }}</dd>
+        </div>
+      </dl>
+      {% if brawler.id is not none and brawler.id > 0 %}
+      <a class="roster-card-link" aria-label="Voir la fiche de {{ name }}" href="{{ url_for('brawler_detail', brawler_id=brawler.id).path }}{% if list_params %}?{{ list_params | urlencode }}{% endif %}">Voir la fiche <span aria-hidden="true">→</span></a>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
   {% endif %}
   {% endif %}
 {% endblock %}
