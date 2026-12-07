@@ -12,7 +12,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from app.account_pages import ACCOUNT_UNAVAILABLE, account_router, current_session, read_account_form, require_csrf
 from app.account_prestige_trophies import AccountPrestigeTrophyHistory, read_account_prestige_trophy_history
+from app.accounts import save_primary_profile
 from app.battle_archive import (
     ARCHIVE_DB,
     BRAWLER_HISTORY_LIMIT,
@@ -118,10 +120,15 @@ local_pages = APIRouter(dependencies=[Depends(_require_local_dashboard)])
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
+    session = current_session(request)
     return templates.TemplateResponse(
         request=request,
         name="home.html",
-        context={"local_dashboard_enabled": local_dashboard_enabled()},
+        context={
+            "local_dashboard_enabled": local_dashboard_enabled(),
+            "account": session.account if session else None,
+            "csrf_token": session.csrf_token if session else None,
+        },
         headers={"Cache-Control": "no-store"},
     )
 
@@ -274,13 +281,49 @@ async def searched_player_profile(request: Request, tag: str):
     if isinstance(lookup, Response):
         return lookup
     player_tag, result = lookup
-    context = await _profile_context(request.app.state.collector, player_tag, result)
+    context, session = await asyncio.gather(
+        _profile_context(request.app.state.collector, player_tag, result),
+        asyncio.to_thread(current_session, request),
+    )
     return templates.TemplateResponse(
         request=request,
         name="player_lookup.html",
-        context={**context, "searched_tag": player_tag},
+        context={
+            **context,
+            "searched_tag": player_tag,
+            "account": session.account if session else None,
+            "csrf_token": session.csrf_token if session else None,
+        },
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.post("/joueurs/{tag}/profil-principal")
+async def set_primary_profile(request: Request, tag: str):
+    player_tag = _searched_tag(request, tag)
+    if isinstance(player_tag, Response):
+        return player_tag
+    login_path = request.url_for("account_login").path + "?joueur=" + player_tag[1:]
+    headers = {"Cache-Control": "no-store"}
+    session = await asyncio.to_thread(current_session, request)
+    if session is None:
+        return RedirectResponse(login_path, status_code=303, headers=headers)
+    require_csrf(await read_account_form(request), session.csrf_token)
+
+    collector = request.app.state.collector
+    result = collector.latest(player_tag)
+    if result is None or result.profile is None:
+        lookup = await _lookup_player(request, player_tag[1:])
+        if isinstance(lookup, Response):
+            return lookup
+        _, result = lookup
+    name = present_profile(result.profile)["name"]
+    try:
+        saved = await asyncio.to_thread(save_primary_profile, collector.archive_path, session.token, player_tag, name)
+    except sqlite3.Error:
+        raise HTTPException(503, ACCOUNT_UNAVAILABLE, headers=headers) from None
+    profile_path = request.url_for("searched_player_profile", tag=player_tag[1:]).path
+    return RedirectResponse(profile_path if saved else login_path, status_code=303, headers=headers)
 
 
 @local_pages.get("/trophees", response_class=HTMLResponse)
@@ -973,3 +1016,4 @@ async def _brawler_detail_response(
 
 
 app.include_router(local_pages)
+app.include_router(account_router(templates))

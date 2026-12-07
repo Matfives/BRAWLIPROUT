@@ -39,6 +39,7 @@ BRAWL_API_TOKEN=
 BRAWL_PLAYER_TAG="#2ABC123"
 BRAWL_COLLECT_INTERVAL_SECONDS=600
 BRAWL_LOCAL_DASHBOARD_ENABLED=1
+BRAWL_SECURE_COOKIES=0
 ```
 
 - Crée un compte puis un jeton sur le [portail officiel Brawl Stars](https://developer.brawlstars.com/).
@@ -64,7 +65,17 @@ Si le port est déjà utilisé, arrête l’autre serveur avant de relancer cett
 
 Sur l’accueil, saisis un **Tag Brawl Stars** avec ou sans `#`, puis clique sur **Rechercher**. Le lien du profil prend la forme `/joueurs/TAG`, avec le tag en majuscules. Ouvre **Ses brawlers** pour accéder à sa grille et à ses fiches. **Retour aux brawlers** conserve la recherche et le tri du joueur consulté. Le lien **Rechercher un joueur** te ramène au formulaire.
 
-Le formulaire s’affiche sans configuration, même si l’API est indisponible. `BRAWL_API_TOKEN` suffit pour rechercher un joueur. Une consultation enregistre les parties et les relevés sous le tag consulté et réutilise pendant une minute le résultat de la collecte. Les pages du joueur consulté sont en lecture seule.
+Le formulaire s’affiche sans configuration, même si l’API est indisponible. `BRAWL_API_TOKEN` suffit pour rechercher un joueur. Une consultation enregistre les parties et les relevés sous le tag consulté et réutilise pendant une minute le résultat de la collecte. Les statistiques du joueur consulté restent en lecture seule.
+
+## Comptes Brawliprout et profil principal
+
+Depuis l’accueil, crée un compte avec un pseudo et un mot de passe d’au moins 12 caractères. Sur un profil recherché, clique sur **Définir comme profil principal**. Si tu es déconnecté, connecte-toi ou inscris-toi, puis confirme ton choix sur le profil. Le raccourci **Mon profil** apparaît sur l’accueil et retrouve le choix après reconnexion dans un autre navigateur. Pour le changer, confirme simplement un autre profil.
+
+Le compte conserve le tag et le nom du profil choisi dans `battles.sqlite3`. Le raccourci mène à la fiche publique, dont les statistiques restent archivées par tag. Plusieurs comptes peuvent choisir le même joueur. Les objectifs, les déclarations de skins et le tableau de bord continuent d’utiliser les règles d’accès de l’espace local.
+
+Les mots de passe sont hachés avec Argon2id. Les sessions durent sept jours et la déconnexion révoque la session du navigateur. Les formulaires de compte utilisent des jetons CSRF. Sur quinze minutes, la connexion accepte cinq tentatives par pseudo et vingt par adresse IP. [Bibliothèque argon2-cffi](https://argon2-cffi.readthedocs.io/en/stable/).
+
+En production HTTPS, règle `BRAWL_SECURE_COOKIES=1`, y compris si un proxy termine TLS. Sur `http://127.0.0.1:8000/`, conserve la valeur `0`.
 
 ## Tableau de bord local
 

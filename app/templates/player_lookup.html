@@ -15,7 +15,19 @@
   {% else %}
   <div class="searched-player">
     {% include 'profile_card.html' %}
-    <a class="ranked-reset searched-brawlers-link" href="{{ url_for('searched_brawler_roster', tag=searched_tag[1:]).path }}">Ses brawlers</a>
+    <div class="account-actions">
+      <a class="ranked-reset searched-brawlers-link" href="{{ url_for('searched_brawler_roster', tag=searched_tag[1:]).path }}">Ses brawlers</a>
+      {% if account and account.primary_tag == searched_tag %}
+      <span>Profil principal</span>
+      {% elif account %}
+      <form method="post" action="{{ url_for('set_primary_profile', tag=searched_tag[1:]).path }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="ranked-reset">Définir comme profil principal</button>
+      </form>
+      {% else %}
+      <a class="ranked-reset" href="{{ url_for('account_login').path }}?joueur={{ searched_tag[1:] }}">Définir comme profil principal</a>
+      {% endif %}
+    </div>
   </div>
   {% include 'weekly_brawler_gains.html' %}
   {% include 'recent_battles.html' %}

@@ -62,6 +62,16 @@ def local_dashboard_enabled() -> bool:
     return raw is None or raw.strip().casefold() in {"1", "true", "yes", "on"}
 
 
+def force_secure_cookies() -> bool:
+    raw = os.environ.get("BRAWL_SECURE_COOKIES")
+    if raw is None:
+        try:
+            raw = _read_local_env().get("BRAWL_SECURE_COOKIES")
+        except ConfigurationError:
+            return True
+    return (raw or "").strip().casefold() in {"1", "true", "yes", "on"}
+
+
 def normalize_tag(value: str) -> str:
     tag = value.strip().upper()
     if not tag.startswith("#"):
