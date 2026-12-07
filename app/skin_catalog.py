@@ -1,6 +1,7 @@
 """Catalogue local des skins, relié aux brawlers par ID Supercell."""
 
 import json
+from collections.abc import Collection
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -73,13 +74,21 @@ def skin_brawler_options() -> dict[str, str]:
     return dict(sorted(names.items(), key=lambda item: brawler_name_key(item[1])))
 
 
-def search_skins(query: str, brawler: str, rarity: str, *, page: int = 1) -> SkinPage:
+@lru_cache(maxsize=1)
+def skin_catalog_by_id() -> dict[int, Skin]:
+    return {skin.id: skin for skin in skin_catalog()}
+
+
+def search_skins(
+    query: str, brawler: str, rarity: str, *, page: int = 1, included_ids: Collection[int] | None = None
+) -> SkinPage:
     name_key = brawler_name_key(query)
     matches = [
         skin for skin in skin_catalog()
         if (not name_key or name_key in brawler_name_key(skin.name))
         and (not brawler or brawler == str(skin.brawler_id))
         and (not rarity or rarity == (skin.rarity or "unknown"))
+        and (included_ids is None or skin.id in included_ids)
     ]
     page_count = max(1, (len(matches) + SKINS_PER_PAGE - 1) // SKINS_PER_PAGE)
     page = min(max(1, page), page_count)

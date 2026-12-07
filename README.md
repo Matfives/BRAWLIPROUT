@@ -237,6 +237,10 @@ Les apparences par défaut sont écartées à partir de `characters.DefaultSkin`
 Les catégories de rareté viennent de BSInfo. Le libellé **Collector** reprend sa catégorie du même nom. Les **42** skins sans catégorie renseignée affichent **Rareté inconnue**. [Raretés BSInfo](https://api.bsinfox.com/skin_rarity?lang=fr)
 
 Les **1 172 illustrations** sont liées aux IDs de skins du dépôt BSInfo CDN. Les vignettes WebP de 320 px maximum et la notice MIT du dépôt sont conservées dans `app/data/skin_images.zip`. Les illustrations appartiennent à leurs ayants droit. [Source des images BSInfo CDN](https://github.com/lot-xq/BSInfo-CDN/tree/4fa92834958b90b8b5a52c3576708fccbf93bc60/brawlers/skins) · [Règlement Supercell sur les contenus de fans](https://supercell.com/en/fan-content-policy/fr/)
+
+### Données personnelles de skins
+
+La copie archivée du Swagger de l’API officielle décrit `brawlers[*].skin` dans le profil `GET /v1/players/{tag}`. L’objet contient `id` (entier) et `name`. Il renseigne le skin équipé du brawler. La collecte enregistre le statut **Vu sur mon compte** quand le tag du profil correspond et que l’ID du skin appartient à ce brawler dans le catalogue local. Le modèle public du journal `GET /v1/players/{tag}/battlelog` laisse `BattleResult` sans champ de skin documenté. Le suivi se fonde sur les skins équipés et les déclarations manuelles pour compléter l’inventaire. [Portail Supercell](https://developer.brawlstars.com/#/documentation) · [Schéma Swagger archivé](https://gist.github.com/Darkiee12/96b25934b775a2393328891384a57bb1) · [Lecture du champ équipé par BrawlPeek](https://www.brawl-peek.com/en/help/about_the_technology)
 [Règlement de Supercell sur les contenus créés par les fans](https://supercell.com/en/fan-content-policy/fr/)
 
 ## Tests sans clé réelle
