@@ -15,9 +15,10 @@ from fastapi.templating import Jinja2Templates
 from app.account_prestige_trophies import AccountPrestigeTrophyHistory, read_account_prestige_trophy_history
 from app.battle_archive import (
     ARCHIVE_DB,
+    BRAWLER_HISTORY_LIMIT,
     RANKED_HISTORY_LIMIT,
     read_archive,
-    read_brawler_battles,
+    read_brawler_battle_summary,
 )
 from app.brawler_catalog import brawler_catalog, brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
@@ -762,12 +763,12 @@ async def brawler_detail(
         except sqlite3.Error:
             history_error = True
         chart = present_trophy_chart(history.points)
-    items = []
+    trophy_battle_count, items = None, []
     try:
-        items = await asyncio.to_thread(
-            read_brawler_battles, collector.archive_path, player_tag, selected_id, brawler["name"]
+        trophy_battle_count, items = await asyncio.to_thread(
+            read_brawler_battle_summary, collector.archive_path, player_tag, selected_id, brawler["name"]
         )
-    except sqlite3.Error:
+    except (sqlite3.Error, OSError, ValueError):
         battles_error = True
 
     return templates.TemplateResponse(
@@ -783,7 +784,9 @@ async def brawler_detail(
             "chart": chart,
             "cumulative_view": cumulative_view,
             "history_error": history_error,
-            "battles": present_battles(items, player_tag, limit=10),
+            "trophy_battle_count": trophy_battle_count,
+            "battles": present_battles(items, player_tag, limit=BRAWLER_HISTORY_LIMIT),
+            "battle_history_limit": BRAWLER_HISTORY_LIMIT,
             "battles_error": battles_error,
             "goal": goal,
             "goal_error": goal_error,
