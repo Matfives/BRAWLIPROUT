@@ -50,6 +50,7 @@ class AccountError(ValueError):
 
 @dataclass(frozen=True)
 class Account:
+    id: int
     username: str
     primary_tag: str | None
     primary_name: str | None
@@ -182,7 +183,7 @@ def read_account(path: Path, token: str) -> Account | None:
         with _read_accounts(path) as connection:
             row = connection.execute(
                 """
-                SELECT username, primary_tag, primary_name
+                SELECT brawliprout_accounts.id, username, primary_tag, primary_name
                 FROM brawliprout_sessions JOIN brawliprout_accounts ON account_id = id
                 WHERE token_hash = ? AND expires_at > ?
                 """,
