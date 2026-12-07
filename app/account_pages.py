@@ -64,6 +64,12 @@ def _archive_path(request: Request) -> Path:
 
 
 def current_session(request: Request) -> AccountSession | None:
+    if not hasattr(request.state, "account_session"):
+        request.state.account_session = _read_session(request)
+    return request.state.account_session
+
+
+def _read_session(request: Request) -> AccountSession | None:
     token = _read_cookie(request, SESSION_COOKIE)
     if not token:
         return None
@@ -106,8 +112,11 @@ def _return_tag(value: str) -> str | None:
         return None
 
 
-def _after_auth(request: Request, tag: str | None = None) -> RedirectResponse:
-    path = request.url_for("searched_player_profile", tag=tag[1:]).path if tag else request.url_for("home").path
+def _after_auth(request: Request, tag: str | None = None, *, dashboard: bool = False) -> RedirectResponse:
+    if tag:
+        path = request.url_for("searched_player_profile", tag=tag[1:]).path
+    else:
+        path = request.url_for("dashboard" if dashboard else "home").path
     return RedirectResponse(path, status_code=303, headers=NO_STORE)
 
 
@@ -116,8 +125,9 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
 
     def account_form(request: Request, fields: dict[str, str], *, register: bool) -> Response:
         return_tag = _return_tag(fields.get("joueur", request.query_params.get("joueur", "")))
+        return_dashboard = fields.get("retour", request.query_params.get("retour")) == "profil"
         if current_session(request) is not None:
-            return _after_auth(request, return_tag)
+            return _after_auth(request, return_tag, dashboard=return_dashboard)
 
         csrf_cookie = _read_cookie(request, FORM_COOKIE)
         csrf_token = csrf_cookie or accounts.new_token()
@@ -138,7 +148,7 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
                         action = accounts.create_account if register else accounts.authenticate
                         token = action(path, username, password)
                         if token:
-                            response = _after_auth(request, return_tag)
+                            response = _after_auth(request, return_tag, dashboard=return_dashboard)
                             _set_cookie(request, response, SESSION_COOKIE, token, accounts.SESSION_SECONDS)
                             _set_cookie(request, response, FORM_COOKIE, "", 0)
                             return response
@@ -155,7 +165,8 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
             request=request,
             name="account_form.html",
             context={
-                "register": register, "return_tag": return_tag, "csrf_token": csrf_token, "username": username[:32],
+                "register": register, "return_tag": return_tag, "return_dashboard": return_dashboard,
+                "csrf_token": csrf_token, "username": username[:32],
                 "password_min": accounts.PASSWORD_MIN, "password_max": accounts.PASSWORD_MAX, "error": error,
             },
             status_code=status,

@@ -1,0 +1,72 @@
+"""Résolution du joueur pour les pages du compte et pour l’espace local historique."""
+
+import asyncio
+from dataclasses import dataclass
+
+from fastapi import Depends, HTTPException, Request
+from jinja2 import pass_context
+
+from app.account_pages import NO_STORE, current_session, require_csrf
+from app.config import ConfigurationError, load_player_tag, local_dashboard_enabled
+
+
+@dataclass(frozen=True)
+class PlayerScope:
+    tag: str | None
+    account_id: int | None = None
+    config_error: str | None = None
+
+
+def account_player(request: Request) -> PlayerScope | None:
+    session = current_session(request)
+    if session is None:
+        return None
+    return PlayerScope(session.account.primary_tag, session.account.id)
+
+
+async def require_account_scope(request: Request) -> None:
+    scope = await asyncio.to_thread(account_player, request)
+    if scope is None:
+        login = request.url_for("account_login").path + "?retour=profil"
+        raise HTTPException(303, headers={**NO_STORE, "Location": login})
+    request.state.player_scope = scope
+
+
+async def require_primary_scope(request: Request, _: None = Depends(require_account_scope)) -> None:
+    if request.state.player_scope.tag is None:
+        raise HTTPException(303, headers={**NO_STORE, "Location": request.url_for("dashboard").path})
+
+
+def require_local_scope(request: Request) -> None:
+    if not local_dashboard_enabled():
+        raise HTTPException(404, "Page introuvable.", headers=NO_STORE)
+    try:
+        request.state.player_scope = PlayerScope(load_player_tag())
+    except ConfigurationError as error:
+        request.state.player_scope = PlayerScope(None, config_error=str(error))
+
+
+def player_path(request: Request, endpoint: str, **params) -> str:
+    scope = getattr(request.state, "player_scope", None)
+    name = f"local_{endpoint}" if scope is not None and scope.account_id is None else endpoint
+    return request.url_for(name, **params).path
+
+
+@pass_context
+def player_url(context, endpoint: str, **params) -> str:
+    return player_path(context["request"], endpoint, **params)
+
+
+def player_page_context(request: Request) -> dict:
+    session = current_session(request)
+    return {
+        "signed_in_account": session.account if session else None,
+        "session_csrf_token": session.csrf_token if session else None,
+        "player_scope": getattr(request.state, "player_scope", None),
+    }
+
+
+def require_current_player_form(request: Request, fields: dict[str, str]) -> None:
+    require_csrf(fields, current_session(request).csrf_token)
+    if fields.get("player_tag") != request.state.player_scope.tag:
+        raise HTTPException(409, "Ton profil principal a changé. Recharge la page et réessaie.", headers=NO_STORE)

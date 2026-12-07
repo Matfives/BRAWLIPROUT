@@ -13,13 +13,13 @@
       <h1 id="page-title">{{ message }}</h1>
       {% if profile_unavailable %}
       <p class="intro-text">{{ profile_error or 'Le profil du joueur n’a pas encore été chargé.' }}</p>
-      <p class="intro-text">Depuis le <a class="brawler-link" href="{{ url_for('dashboard').path }}">tableau de bord</a>, clique sur « Actualiser » pour récupérer ton profil.</p>
+      <p class="intro-text">Depuis le <a class="brawler-link" href="{{ player_url('dashboard') }}">tableau de bord</a>, clique sur « Actualiser » pour récupérer ton profil.</p>
       {% else %}
       <p class="intro-text">{{ 'Ce brawler ne figure pas parmi ses brawlers débloqués.' if searched_tag else 'Ce brawler ne figure pas dans ta liste de brawlers débloqués.' }}</p>
       {% endif %}
     </div>
     {% if catalog_brawler_id and not searched_tag %}
-    <a class="ranked-reset" href="{{ url_for('skin_catalog_page').path }}?brawler={{ catalog_brawler_id }}">Voir les skins</a>
+    <a class="ranked-reset" href="{{ player_url('skin_catalog_page') }}?brawler={{ catalog_brawler_id }}">Voir les skins</a>
     {% endif %}
   </section>
 {% endblock %}

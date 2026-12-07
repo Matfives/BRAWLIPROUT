@@ -7,13 +7,13 @@
   {% set legacy_maps = false %}
   {% set is_showdown = filters.mode == 'showdown' %}
   {% if mode_label %}
-    {% set mode_url = url_for('trophy_mode', mode=filters.mode).path %}
+    {% set mode_url = player_url('trophy_mode', mode=filters.mode) %}
     {% set params = dict(period=filters.period, brawler=report.selected_brawler) %}
     {% if is_showdown %}{% set params = dict(params, format=filters.showdown_format) %}{% endif %}
   {% endif %}
   <nav class="mode-breadcrumb" aria-label="Fil d’Ariane">
     <ol role="list">
-      <li><a class="brawler-link" href="{{ url_for('trophy_modes').path }}">Modes</a></li>
+      <li><a class="brawler-link" href="{{ player_url('trophy_modes') }}">Modes</a></li>
       {% if map_detail and mode_label %}
       <li><span aria-hidden="true">›</span><a class="brawler-link" href="{{ mode_url }}?{{ params | urlencode }}">{{ mode_label }}</a></li>
       {% endif %}
@@ -28,7 +28,7 @@
   {% if not_found %}
   <div class="empty-state"><p>{{ not_found }}</p></div>
   {% elif report is not none %}
-    {% set detail_url = url_for('trophy_mode_map', mode=filters.mode).path %}
+    {% set detail_url = player_url('trophy_mode_map', mode=filters.mode) %}
     {% set filter_url = detail_url if map_detail else mode_url %}
     {% set reset_url = detail_url ~ '?' ~ (dict(map=report.selected_map) | urlencode) if map_detail else mode_url %}
     {% include 'trophy_map_filters.html' %}

@@ -126,12 +126,12 @@ def test_home_renders_weekly_gains_from_sqlite_with_only_a_tag(client_factory, w
     monkeypatch.delenv("BRAWL_API_TOKEN")
     monkeypatch.setattr(main, "read_weekly_brawler_gains", partial(read_weekly_brawler_gains, now=NOW))
     client, requests = client_factory()
-    page = client.get("/tableau-de-bord")
+    page = client.get("/local/tableau-de-bord")
     section = page.text.split('aria-labelledby="weekly-brawler-gains-title">', 1)[1].split("</section>", 1)[0]
     assert page.status_code == 200 and section.count('class="weekly-gain-row"') == 5
     assert "Tes meilleurs gains sur 7 jours" in section
     assert 'src="/static/brawler-portraits/16000001.webp"' in section
-    assert 'href="/brawlers/16000001">Colt</a>' in section
+    assert 'href="/local/brawlers/16000001">Colt</a>' in section
     assert "+20 trophées" in section and "5 parties · 75 % de victoires" in section
     assert "depuis le 03/12/2026" in section
     assert "1 partie · —" in section
@@ -140,9 +140,9 @@ def test_home_renders_weekly_gains_from_sqlite_with_only_a_tag(client_factory, w
 
 def test_home_distinguishes_first_readings_from_comparable_gains_of_zero(client_factory, archive_path):
     client, requests = client_factory()
-    assert "Pas encore de gain mesurable" in client.get("/tableau-de-bord").text
+    assert "Pas encore de gain mesurable" in client.get("/local/tableau-de-bord").text
     _save_history(
         archive_path, PLAYER, {SHELLY: ("SHELLY", [(2, 800, 1)])}, now=datetime.now(timezone.utc),
     )
-    assert "Aucun brawler n’a gagné de trophées" in client.get("/tableau-de-bord").text
+    assert "Aucun brawler n’a gagné de trophées" in client.get("/local/tableau-de-bord").text
     assert len(requests) == 2

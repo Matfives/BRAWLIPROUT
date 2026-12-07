@@ -1,0 +1,17 @@
+{% if signed_in_account %}
+<details class="account-menu">
+  <summary aria-label="Menu du compte {{ signed_in_account.username }}">
+    <span aria-hidden="true">{{ signed_in_account.username[0] | upper }}</span>
+  </summary>
+  <div class="account-menu-panel">
+    <p class="account-menu-name">{{ signed_in_account.username }}</p>
+    <a href="{{ url_for('dashboard').path }}">Mon profil</a>
+    <form method="post" action="{{ url_for('account_logout').path }}">
+      <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+      <button type="submit">Se déconnecter</button>
+    </form>
+  </div>
+</details>
+{% else %}
+<a class="account-sign-in" href="{{ url_for('account_login').path }}">Se connecter</a>
+{% endif %}

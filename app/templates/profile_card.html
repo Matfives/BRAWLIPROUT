@@ -10,11 +10,11 @@
   <div class="trophy-stat">
     <span class="trophy-icon">{{ icon('trophy', 29) }}</span>
     <div>
-      <p>TROPHÉES ACTUELS</p>
+      <p>{{ 'DERNIER TOTAL RELEVÉ' if archived_profile else 'TROPHÉES ACTUELS' }}</p>
       {% if searched_tag %}
       <strong>{{ profile.trophies }}</strong>
       {% else %}
-      <a class="trophy-history-link" href="{{ url_for('account_trophy_history').path }}">
+      <a class="trophy-history-link" href="{{ player_url('account_trophy_history') }}">
         <strong>{{ profile.trophies if profile else '—' }}</strong>
         <span>Évolution du compte</span>
       </a>

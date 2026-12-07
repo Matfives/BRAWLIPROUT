@@ -1,5 +1,6 @@
 import re
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -8,21 +9,38 @@ from fastapi.testclient import TestClient
 from app import accounts, main
 from app.account_pages import FORM_COOKIE, SESSION_COOKIE
 from app.battle_archive import read_archive
+from app.prestige_goals import read_prestige_goals, save_prestige_goal
+from app.skin_collection import SkinStatus, read_skin_collection, set_manual_skin
+from app.trophy_history import save_trophy_points
 
 MATHIS, FRIEND = "/joueurs/MATHIS", "/joueurs/8JADE"
 PASSWORD = "phrase-secrète-pour-tests"
+COLT, ROCKSTAR_COLT = 16000001, 29000002
+PLAYERS = {"#MATHIS": ("Mathis", 600, 10400), "#8JADE": ("Jade", 780, 12000)}
+BATTLE_TIME = datetime.now(timezone.utc).replace(second=0, microsecond=0)
 
 
 def _reply(request):
     tag = request.url.path.split("/")[3]
-    name = {"#MATHIS": "Mathis", "#8JADE": "Jade"}[tag]
+    name, trophies, total = PLAYERS[tag]
     if request.url.path.endswith("/battlelog"):
-        return httpx.Response(200, json={"items": [{
-            "battleTime": "20261204T150000.000Z",
-            "event": {"mode": "brawlBall", "map": f"Arène de {name}"},
-            "battle": {"type": "ranked", "trophyChange": 0},
-        }]})
-    return httpx.Response(200, json={"tag": tag, "name": name, "trophies": 10400, "brawlers": []})
+        items = []
+        for index, (kind, title) in enumerate((("ranked", "Arène"), ("soloRanked", "Classé"))):
+            battle = {
+                "type": kind, "mode": "brawlBall", "result": "victory",
+                "teams": [[{"tag": tag, "brawler": {"id": COLT, "name": "COLT"}}]],
+            }
+            if kind == "ranked":
+                battle["trophyChange"] = 8
+            items.append({
+                "battleTime": (BATTLE_TIME - timedelta(minutes=index)).isoformat(),
+                "event": {"mode": "brawlBall", "map": f"{title} de {name}"}, "battle": battle,
+            })
+        return httpx.Response(200, json={"items": items})
+    return httpx.Response(200, json={
+        "tag": tag, "name": name, "trophies": total,
+        "brawlers": [{"id": COLT, "name": "COLT", "trophies": trophies, "prestigeLevel": 0}],
+    })
 
 
 def _csrf(response):
@@ -50,13 +68,17 @@ def _set_primary(client, path):
 
 def test_two_accounts_choose_the_same_profile_and_change_it_independently(client_factory, archive_path, monkeypatch):
     monkeypatch.setenv("BRAWL_LOCAL_DASHBOARD_ENABLED", "0")
+    monkeypatch.delenv("BRAWL_PLAYER_TAG")
     mathis, requests = client_factory(_reply)
     camille = TestClient(main.app)
 
     anonymous = mathis.get("/")
     assert "Tag Brawl Stars" in anonymous.text and 'action="/joueurs"' in anonymous.text
-    assert "Créer un compte" in anonymous.text and "Mon profil ·" not in anonymous.text
+    assert 'href="/connexion">Se connecter</a>' in anonymous.text and 'class="account-menu"' not in anonymous.text
     assert requests == [] and not archive_path.exists()
+    save_trophy_points(archive_path, "#MATHIS", {
+        "trophies": 10360, "brawlers": [{"id": COLT, "name": "COLT", "trophies": 560, "prestigeLevel": 0}],
+    })
     public = mathis.get("/joueurs", params={"tag": " #mathis "})
     assert public.url.path == MATHIS and "<h1>Mathis</h1>" in public.text
     assert 'href="/connexion?joueur=MATHIS">Définir comme profil principal</a>' in public.text
@@ -65,37 +87,135 @@ def test_two_accounts_choose_the_same_profile_and_change_it_independently(client
 
     sign_up = _enter(mathis, "Mathis", tag=" #mathis ")
     assert sign_up.status_code == 303 and sign_up.headers["location"] == MATHIS
-    assert "Mon profil ·" not in mathis.get("/").text  # Le choix attend la confirmation.
+    assert "Choisis ton profil principal" in mathis.get("/tableau-de-bord").text
     _set_primary(mathis, MATHIS)
     assert len(requests) == 2  # La confirmation réutilise le profil déjà reçu.
     assert ">Profil principal</span>" in mathis.get(MATHIS).text
-    assert "<h1>Jade</h1>" in mathis.get(FRIEND).text
+    friend_page = mathis.get(FRIEND)
+    assert "<h1>Jade</h1>" in friend_page.text and 'href="/tableau-de-bord">Mon profil</a>' in friend_page.text
     mathis_home = mathis.get("/")
-    assert 'href="/joueurs/MATHIS">Mon profil · Mathis</a>' in mathis_home.text
+    assert 'href="/tableau-de-bord">Mon profil</a>' in mathis_home.text
+    assert 'aria-label="Menu du compte Mathis"' in mathis_home.text
     assert "Tag Brawl Stars" in mathis_home.text
-    assert 'href="/tableau-de-bord"' not in mathis_home.text
+    assert 'href="/local/tableau-de-bord"' not in mathis_home.text
+
+    dashboard = mathis.get("/tableau-de-bord")
+    assert "<h2>Mathis</h2>" in dashboard.text and "Arène de Mathis" in dashboard.text and "Arène de Jade" not in dashboard.text
+    assert 'href="/trophees"' in dashboard.text and 'href="/brawlers/16000001">Colt</a>' in dashboard.text
+    assert "+40 trophées" in dashboard.text
 
     assert _enter(camille, "Camille").status_code == 303
     _set_primary(camille, MATHIS)
-    assert 'href="/joueurs/MATHIS">Mon profil · Mathis</a>' in camille.get("/").text
+    assert camille.get("/tableau-de-bord").context["battles"] == dashboard.context["battles"]
     _set_primary(camille, FRIEND)
-    assert 'href="/joueurs/8JADE">Mon profil · Jade</a>' in camille.get("/").text
-    assert 'href="/joueurs/MATHIS">Mon profil · Mathis</a>' in mathis.get("/").text
-    assert mathis.get("/tableau-de-bord").status_code == 404
-    assert mathis.get("/objectifs").status_code == 404
-    assert (mathis.post("/skins/29000002/collection", data={"action": "add"})).status_code == 404
-    assert "Je possède ce skin" not in mathis.get("/skins?q=rockeur").text
+    assert "<h2>Jade</h2>" in camille.get("/tableau-de-bord").text
+    assert "<h2>Mathis</h2>" in mathis.get("/tableau-de-bord").text
+    assert mathis.get("/local/tableau-de-bord").status_code == 404
+    assert mathis.get("/objectifs").status_code == 200
+    assert "Je possède ce skin" in mathis.get("/skins?q=rockeur").text
+
+    for client, tag in ((mathis, "#MATHIS"), (camille, "#8JADE")):
+        name, trophies, total = PLAYERS[tag]
+        history = client.get("/trophees?period=30")
+        assert history.context["history"].latest.trophies == total
+        assert 'href="/tableau-de-bord">Mon profil</a>' in history.text
+        roster = client.get("/brawlers?q=col&sort=prestige")
+        assert f"{trophies}</strong> trophées" in roster.text
+        detail = client.get("/brawlers/16000001?q=col&sort=prestige&period=30")
+        assert f"<dd>{trophies}</dd>" in detail.text and f"Arène de {name}" in detail.text
+        assert 'href="/brawlers?q=col&amp;sort=prestige">Retour aux brawlers</a>' in detail.text
+        mode = client.get("/modes/brawlBall", params={"period": "7", "brawler": COLT})
+        assert [row.name for row in mode.context["report"].maps] == [f"Arène de {name}"]
+        ranked = client.get("/ranked", params={"map": f"Classé de {name}"})
+        assert ranked.context["report"].totals.total == 1 and f"Classé de {name}" in ranked.text
+
     assert Counter(request.url.path.split("/")[3] for request in requests) == {"#MATHIS": 2, "#8JADE": 2}
+    assert camille.get("/tableau-de-bord", params={"refresh": 1, "player_tag": "#8JADE"}).status_code == 200
+    assert Counter(request.url.path.split("/")[3] for request in requests) == {"#MATHIS": 2, "#8JADE": 4}
     for tag in ("mathis", "#8jade"):
-        assert read_archive(archive_path, tag)[0] == 1
+        assert read_archive(archive_path, tag)[0] == 2
 
     assert mathis.post("/deconnexion", data={"csrf_token": _csrf(mathis_home)}).status_code == 200
-    assert "Mon profil ·" not in mathis.get("/").text
+    assert 'class="account-menu"' not in mathis.get("/").text
+    assert mathis.get("/tableau-de-bord").url.path == "/connexion"
     fresh_browser = TestClient(main.app)
     log_in = _enter(fresh_browser, "mAtHiS", path="/connexion", tag="8jade")
     assert log_in.status_code == 303 and log_in.headers["location"] == FRIEND
-    assert 'href="/joueurs/MATHIS">Mon profil · Mathis</a>' in fresh_browser.get("/").text
-    assert 'href="/joueurs/8JADE">Mon profil · Jade</a>' in camille.get("/").text
+    assert "<h2>Mathis</h2>" in fresh_browser.get("/tableau-de-bord").text
+    assert "<h2>Jade</h2>" in camille.get("/tableau-de-bord").text
+
+
+def test_dashboard_prompts_login_and_profile_selection_even_with_a_configured_tag(client_factory, monkeypatch):
+    monkeypatch.setenv("BRAWL_PLAYER_TAG", "#MATHIS")
+    client, requests = client_factory(_reply)
+    login = client.get("/tableau-de-bord?refresh=1")
+    assert login.url.path == "/connexion" and "Tu retrouveras ensuite ton tableau de bord." in login.text
+    assert 'href="/inscription?retour=profil"' in login.text
+    assert "#MATHIS" not in login.text and requests == []
+    register = client.get("/inscription?retour=profil")
+    chosen = client.post("/inscription", data={
+        "username": "Camille", "password": PASSWORD,
+        "csrf_token": _csrf(register), "retour": "profil",
+    })
+    assert chosen.url.path == "/tableau-de-bord"
+    assert "Choisis ton profil principal" in chosen.text
+    assert "#MATHIS" not in chosen.text and requests == []
+    assert client.get("/brawlers").url.path == "/tableau-de-bord"
+
+
+def test_goals_and_skin_forms_are_bound_to_the_session_and_selected_tag(client_factory, archive_path, monkeypatch):
+    monkeypatch.setenv("BRAWL_LOCAL_DASHBOARD_ENABLED", "0")
+    save_prestige_goal(archive_path, "#MATHIS", COLT, "COLT", 8)
+    set_manual_skin(archive_path, "#MATHIS", ROCKSTAR_COLT, owned=True)
+    first, _ = client_factory(_reply)
+    second = TestClient(main.app)
+    goal_url = f"/objectifs/{COLT}"
+    skin_url = f"/skins/{ROCKSTAR_COLT}/collection?q=rockeur"
+    catalogue = "/skins?q=rockeur"
+    for client, username in ((first, "Mathis"), (second, "Camille")):
+        assert _enter(client, username).status_code == 303
+        _set_primary(client, MATHIS)
+        assert client.get("/objectifs").context["goals"] == []
+        assert "Déclaré manuellement" not in client.get(catalogue).text
+    first_fields = {"csrf_token": _csrf(first.get(f"/brawlers/{COLT}")), "player_tag": "#MATHIS"}
+    second_fields = {"csrf_token": _csrf(second.get(catalogue)), "player_tag": "#MATHIS"}
+
+    assert second.post(goal_url, data={**first_fields, "target_prestige": "2"}).status_code == 403
+    assert first.post(goal_url, data={**first_fields, "target_prestige": "2"}).status_code == 200
+    assert second.post(goal_url, data={**second_fields, "target_prestige": "3"}).status_code == 200
+    target = "<dt>Prestige cible</dt><dd>{}</dd>"
+    assert target.format(2) in first.get("/objectifs").text and target.format(3) in second.get("/objectifs").text
+    assert "Déclaré manuellement" in first.post(skin_url, data={**first_fields, "action": "add"}).text
+    assert "Déclaré manuellement" not in second.get(catalogue).text
+    assert "Déclaré manuellement" in second.post(skin_url, data={**second_fields, "action": "add"}).text
+    assert "Déclaré manuellement" not in first.post(skin_url, data={**first_fields, "action": "remove"}).text
+    assert "Déclaré manuellement" in second.get(catalogue).text
+
+    _set_primary(first, FRIEND)
+    assert first.post(goal_url, data={**first_fields, "action": "remove"}).status_code == 409
+    assert first.post(skin_url, data={**first_fields, "action": "add"}).status_code == 409
+    assert first.get("/tableau-de-bord", params={"refresh": 1, "player_tag": "#MATHIS"}).status_code == 409
+    assert first.get("/objectifs").context["goals"] == []
+    _set_primary(first, MATHIS)
+    assert target.format(2) in first.get("/objectifs").text
+    assert target.format(3) in second.get("/objectifs").text
+    assert read_prestige_goals(archive_path, "#MATHIS")[0].target_prestige == 8
+    assert read_skin_collection(archive_path, "#MATHIS") == {ROCKSTAR_COLT: SkinStatus(True, False)}
+
+
+def test_account_dashboard_reads_archived_stats_after_restart_during_an_api_outage(client_factory, monkeypatch):
+    monkeypatch.delenv("BRAWL_PLAYER_TAG")
+    client, _ = client_factory(_reply)
+    assert _enter(client, "Mathis").status_code == 303
+    _set_primary(client, MATHIS)
+
+    restarted, requests = client_factory(lambda _: httpx.Response(503))
+    restarted.cookies.set(SESSION_COOKIE, client.cookies[SESSION_COOKIE])
+    page = restarted.get("/tableau-de-bord")
+    assert page.status_code == 200 and "DERNIER TOTAL RELEVÉ" in page.text
+    assert "<h2>Mathis</h2>" in page.text and "Arène de Mathis" in page.text
+    assert page.context["profile"]["trophies"] == "10\u202f400"
+    assert len(requests) == 2
 
 
 def test_new_post_actions_require_csrf_and_logout_revokes_the_cookie(client_factory):
@@ -107,7 +227,7 @@ def test_new_post_actions_require_csrf_and_logout_revokes_the_cookie(client_fact
     old_cookie = client.cookies[SESSION_COOKIE]
     page = client.get(MATHIS)
     assert client.post(MATHIS + "/profil-principal", data={"csrf_token": "incorrect"}).status_code == 403
-    assert "Mon profil ·" not in client.get("/").text
+    assert "Choisis ton profil principal" in client.get("/tableau-de-bord").text
     assert client.post("/deconnexion", data={"csrf_token": "incorrect"}).status_code == 403
     assert client.cookies[SESSION_COOKIE] == old_cookie
     assert PASSWORD not in page.text and old_cookie not in page.text

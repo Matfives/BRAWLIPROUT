@@ -7,6 +7,7 @@
   <title>{% block title %}BRAWLIPROUT — Mon tracker Brawl Stars{% endblock %}</title>
   <link rel="icon" href="{{ url_for('static', path='favicon.svg').path }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', path='style.css').path }}">
+  {% if signed_in_account %}<script src="{{ url_for('static', path='account-menu.js').path }}" defer></script>{% endif %}
 </head>
 <body>
   {% macro icon(name, size=20) -%}
@@ -36,17 +37,16 @@
     <div class="header-actions">
       <nav class="site-nav" aria-label="Navigation principale">
         {% block navigation %}
-        {% if request.url.path == url_for('dashboard').path %}
         <a href="{{ url_for('home').path }}">Rechercher un joueur</a>
-        {% else %}
-        <a href="{{ url_for('dashboard').path }}">Tableau de bord</a>
+        {% if player_scope and player_scope.tag %}
+        <a href="{{ player_url('brawler_roster') }}">Mes brawlers</a>
+        <a href="{{ player_url('trophy_modes') }}">Modes</a>
+        <a href="{{ player_url('ranked_history') }}">Classé</a>
+        <a href="{{ player_url('prestige_goals') }}">Mes objectifs</a>
         {% endif %}
-        <a href="{{ url_for('brawler_roster').path }}">Mes brawlers</a>
-        <a href="{{ url_for('trophy_modes').path }}">Modes</a>
-        <a href="{{ url_for('ranked_history').path }}">Classé</a>
-        <a href="{{ url_for('prestige_goals').path }}">Mes objectifs</a>
         {% endblock %}
       </nav>
+      {% include 'account_menu.html' %}
     </div>
   </header>
 

@@ -54,11 +54,11 @@ def test_ranked_page_uses_only_the_archive_and_displays_the_players_brawler(
         },
     ])
 
-    response = client.get("/ranked")
+    response = client.get("/local/ranked")
 
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    assert 'href="/tableau-de-bord">Retour au tableau de bord</a>' in response.text
+    assert 'href="/local/tableau-de-bord">Retour au tableau de bord</a>' in response.text
     assert "Brawlball" in response.text
     assert "Hors-jeu" in response.text
     assert "05/12/2026<span>15:20" in response.text
@@ -73,9 +73,9 @@ def test_ranked_page_uses_only_the_archive_and_displays_the_players_brawler(
 
 def test_ranked_history_is_linked_from_home_and_has_a_clear_empty_state(client_factory):
     client, requests = client_factory()
-    assert '<a href="/ranked">Classé</a>' in client.get("/tableau-de-bord").text
+    assert '<a href="/local/ranked">Classé</a>' in client.get("/local/tableau-de-bord").text
 
-    response = client.get("/ranked")
+    response = client.get("/local/ranked")
     assert response.status_code == 200
     assert "Aucune entrée classée reconnue dans l’archive" in response.text
     assert len(requests) == 2
@@ -84,11 +84,11 @@ def test_ranked_history_is_linked_from_home_and_has_a_clear_empty_state(client_f
 def test_ranked_history_reports_configuration_or_read_errors(client_factory, archive_path, monkeypatch):
     client, requests = client_factory()
     monkeypatch.delenv("BRAWL_PLAYER_TAG")
-    assert "Renseigne BRAWL_PLAYER_TAG" in client.get("/ranked").text
+    assert "Renseigne BRAWL_PLAYER_TAG" in client.get("/local/ranked").text
 
     monkeypatch.setenv("BRAWL_PLAYER_TAG", PLAYER)
     archive_path.write_bytes(b"fichier de test invalide")
-    assert "Archive locale indisponible" in client.get("/ranked").text
+    assert "Archive locale indisponible" in client.get("/local/ranked").text
     assert requests == []
 
 
@@ -106,7 +106,7 @@ def test_ranked_page_matches_the_same_four_filters_for_totals_and_rows(client_fa
     ])
     save_battles(archive_path, PLAYER, items)
 
-    response = client.get("/ranked", params={"period": "7", "brawler": "16000001", "mode": "brawlBall", "map": "Backyard Bowl"})
+    response = client.get("/local/ranked", params={"period": "7", "brawler": "16000001", "mode": "brawlBall", "map": "Backyard Bowl"})
     assert response.status_code == 200
     assert '<option value="7" selected>7 jours</option>' in response.text
     assert '<option value="16000001" selected>Colt</option>' in response.text
@@ -120,9 +120,9 @@ def test_ranked_page_matches_the_same_four_filters_for_totals_and_rows(client_fa
     assert response.text.count('class="result result-victory"') == 6
     assert response.text.count('class="result result-defeat"') == 4
     assert response.text.count('class="result result-draw"') == 2
-    assert 'href="/ranked">Réinitialiser</a>' in response.text
+    assert 'href="/local/ranked">Réinitialiser</a>' in response.text
 
-    reset = client.get("/ranked")
+    reset = client.get("/local/ranked")
     assert '<option value="all" selected>Tout l’historique</option>' in reset.text
     assert "<dt>Entrées classées</dt><dd>24</dd>" in reset.text
     assert '<span class="count">20 / 24</span>' in reset.text
@@ -140,14 +140,14 @@ def test_ranked_page_distinguishes_empty_filters_and_an_unknown_winrate(client_f
         unknown,
     ])
 
-    report = client.get("/ranked")
+    report = client.get("/local/ranked")
     assert "<dt>Égalités</dt><dd>1</dd>" in report.text
     assert "<dt>Résultats inconnus</dt><dd>1</dd>" in report.text
     assert "<strong>—</strong>" in report.text
     assert "Résultat non renseigné" in report.text
     assert "entrées décisives" not in report.text
 
-    filtered = client.get("/ranked", params={"map": "Carte hors filtre"})
+    filtered = client.get("/local/ranked", params={"map": "Carte hors filtre"})
     assert '<option value="Carte hors filtre" selected>Carte hors filtre</option>' in filtered.text
     assert "<dt>Entrées classées</dt><dd>0</dd>" in filtered.text
     assert "Aucune entrée classée ne correspond aux filtres" in filtered.text
@@ -169,7 +169,7 @@ def test_comparison_links_change_sort_or_brawler_and_keep_the_map_mode_and_perio
     save_battles(archive_path, PLAYER, items)
     filters = {"period": "7", "mode": "brawlBall", "map": "Backyard Bowl"}
 
-    volume = client.get("/ranked", params=filters)
+    volume = client.get("/local/ranked", params=filters)
     assert volume.status_code == 200
     assert "Mes brawlers sur cette carte" in volume.text
     assert "<strong>60 % · 6/10</strong>" in volume.text
@@ -209,17 +209,17 @@ def test_comparison_prompts_for_a_map_and_handles_unknown_or_empty_results(clien
         _classed_entry(now - timedelta(minutes=1), "draw", brawler=SPIKE),
     ])
 
-    without_map = client.get("/ranked")
+    without_map = client.get("/local/ranked")
     assert "Sélectionne une carte pour comparer tes brawlers." in without_map.text
     assert 'id="ranked-comparison-title"' not in without_map.text
 
-    with_map = client.get("/ranked", params={"map": "Backyard Bowl"})
+    with_map = client.get("/local/ranked", params={"map": "Backyard Bowl"})
     assert "Mes brawlers sur cette carte" in with_map.text
     assert re.search(r'class="comparison-rate" role="cell">\s*<span class="muted">—</span>', with_map.text)
     assert '<span class="mobile-label" aria-hidden="true">Égalités</span>1' in with_map.text
     assert '<span class="mobile-label" aria-hidden="true">Inconnus</span>1' in with_map.text
 
-    no_rows = client.get("/ranked", params={"map": "Safe Zone"})
+    no_rows = client.get("/local/ranked", params={"map": "Safe Zone"})
     assert "Aucun brawler identifié sur cette carte" in no_rows.text
     assert 'class="roster-table ranked-comparison-table"' not in no_rows.text
     assert requests == []

@@ -1,4 +1,4 @@
-"""Tableau de bord local, fiches des brawlers, objectifs et historique classé."""
+"""Recherche publique, tableau de bord du compte et historique de jeu."""
 
 import asyncio
 import sqlite3
@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.account_pages import ACCOUNT_UNAVAILABLE, account_router, current_session, read_account_form, require_csrf
+from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
 from app.account_prestige_trophies import AccountPrestigeTrophyHistory, read_account_prestige_trophy_history
 from app.accounts import save_primary_profile
 from app.battle_archive import (
@@ -25,12 +25,15 @@ from app.battle_archive import (
 from app.brawler_catalog import brawler_catalog, brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import (
-    ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag,
-    local_dashboard_enabled, normalize_tag,
+    ROOT_DIR, ConfigurationError, Settings, load_collect_interval, normalize_tag,
 )
 from app.equipment_catalog import read_equipment_totals
 from app.map_previews import find_map_preview, read_map_preview
 from app.player_collection import PlayerCollection, summarize_player_collection
+from app.player_pages import (
+    account_player, player_page_context, player_path, player_url, require_account_scope,
+    require_current_player_form, require_local_scope, require_primary_scope,
+)
 from app.prestige_goals import (
     SQLITE_MAX_INTEGER,
     PrestigeGoal,
@@ -102,33 +105,25 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="BRAWLIPROUT", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.state.collector = Collector(ARCHIVE_DB)
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="static")
-templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates")
-templates.env.globals.update(brawler_display_name=brawler_display_name, brawler_portrait_path=brawler_portrait_path)
+templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context])
+templates.env.globals.update(
+    brawler_display_name=brawler_display_name, brawler_portrait_path=brawler_portrait_path, player_url=player_url,
+)
 templates.env.filters["format_number"] = format_number
 templates.env.filters["format_percent"] = format_percent
 templates.env.filters["paris_date"] = lambda date: date.astimezone(PARIS).strftime("%d/%m/%Y")
 templates.env.filters["paris_datetime"] = lambda date: date.astimezone(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
 
 
-def _require_local_dashboard() -> None:
-    if not local_dashboard_enabled():
-        raise HTTPException(status_code=404, detail="Page introuvable.", headers={"Cache-Control": "no-store"})
-
-
-local_pages = APIRouter(dependencies=[Depends(_require_local_dashboard)])
+local_pages = APIRouter(prefix="/local", dependencies=[Depends(require_local_scope)])
+player_pages = APIRouter(dependencies=[Depends(require_primary_scope)])
 
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    session = current_session(request)
     return templates.TemplateResponse(
         request=request,
         name="home.html",
-        context={
-            "local_dashboard_enabled": local_dashboard_enabled(),
-            "account": session.account if session else None,
-            "csrf_token": session.csrf_token if session else None,
-        },
         headers={"Cache-Control": "no-store"},
     )
 
@@ -159,7 +154,7 @@ async def _profile_context(collector: Collector, player_tag: str | None, result:
         return context
 
     items = snapshot.items
-    if result is not None and items is None:
+    if items is None:
         try:
             context["archive_count"], items = await asyncio.to_thread(
                 read_archive, collector.archive_path, player_tag,
@@ -176,25 +171,31 @@ async def _profile_context(collector: Collector, player_tag: str | None, result:
     return context
 
 
-@local_pages.get("/tableau-de-bord", response_class=HTMLResponse)
-async def dashboard(request: Request, refresh: bool = False):
+@local_pages.get("/tableau-de-bord", response_class=HTMLResponse, name="local_dashboard")
+@app.get("/tableau-de-bord", response_class=HTMLResponse, dependencies=[Depends(require_account_scope)])
+async def dashboard(request: Request, refresh: bool = False, player_tag: str | None = None):
     collector = request.app.state.collector
-    player_tag = config_error = result = None
+    scope = request.state.player_scope
+    if scope.account_id is not None:
+        if scope.tag is None:
+            return templates.TemplateResponse(
+                request=request, name="dashboard.html", context={"needs_player": True},
+                headers={"Cache-Control": "no-store"},
+            )
+        if refresh and player_tag is not None and player_tag != scope.tag:
+            raise HTTPException(409, "Ton profil principal a changé. Recharge le tableau de bord.", headers=NO_STORE)
+    player_tag = scope.tag
+    result = collector.latest(player_tag) if player_tag is not None else None
+    config_error = None
     collection_in_progress = False
     try:
-        settings = Settings.load()
+        settings = Settings.load(player_tag=player_tag)
     except ConfigurationError as error:
         config_error = str(error)
-        try:
-            player_tag = load_player_tag()
-        except ConfigurationError:
-            pass
     else:
-        player_tag = settings.player_tag
-        collecting = collector.is_collecting(player_tag)
-        result = collector.latest(player_tag)
+        collecting = collector.is_collecting(settings.player_tag)
         if refresh or (result is None and not collecting):
-            result = await collector.collect(settings, "manuelle")
+            result = await collector.collect(settings, "manuelle", update_legacy=scope.account_id is None)
         else:
             collection_in_progress = collecting
             if result is None:
@@ -208,6 +209,19 @@ async def dashboard(request: Request, refresh: bool = False):
         player_collection=summarize_player_collection(raw_profile) if raw_profile is not None else PlayerCollection(),
         equipment_totals=read_equipment_totals(),
     )
+    if scope.account_id is not None and raw_profile is None:
+        account = current_session(request).account
+        try:
+            history = await asyncio.to_thread(read_account_trophy_history, collector.archive_path, player_tag, days=7)
+            latest = history.latest
+        except sqlite3.Error:
+            latest = None
+        context["profile"] = {
+            "name": account.primary_name or player_tag,
+            "tag": player_tag,
+            "trophies": format_number(latest.trophies) if latest is not None else "—",
+        }
+        context["archived_profile"] = True
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
@@ -281,19 +295,11 @@ async def searched_player_profile(request: Request, tag: str):
     if isinstance(lookup, Response):
         return lookup
     player_tag, result = lookup
-    context, session = await asyncio.gather(
-        _profile_context(request.app.state.collector, player_tag, result),
-        asyncio.to_thread(current_session, request),
-    )
+    context = await _profile_context(request.app.state.collector, player_tag, result)
     return templates.TemplateResponse(
         request=request,
         name="player_lookup.html",
-        context={
-            **context,
-            "searched_tag": player_tag,
-            "account": session.account if session else None,
-            "csrf_token": session.csrf_token if session else None,
-        },
+        context={**context, "searched_tag": player_tag},
         headers={"Cache-Control": "no-store"},
     )
 
@@ -326,7 +332,8 @@ async def set_primary_profile(request: Request, tag: str):
     return RedirectResponse(profile_path if saved else login_path, status_code=303, headers=headers)
 
 
-@local_pages.get("/trophees", response_class=HTMLResponse)
+@local_pages.get("/trophees", response_class=HTMLResponse, name="local_account_trophy_history")
+@player_pages.get("/trophees", response_class=HTMLResponse)
 async def account_trophy_history(request: Request, period: str = "7", series: str = "account"):
     period = period if period in TROPHY_PERIODS else "7"
     prestige_view = series == "prestige"
@@ -338,10 +345,10 @@ async def account_trophy_history(request: Request, period: str = "7", series: st
         "config_error": None,
         "archive_error": False,
     }
-    try:
-        player_tag = load_player_tag()
-    except ConfigurationError as error:
-        context["config_error"] = str(error)
+    scope = request.state.player_scope
+    player_tag = scope.tag
+    if player_tag is None:
+        context["config_error"] = scope.config_error
     else:
         read_history = read_account_prestige_trophy_history if prestige_view else read_account_trophy_history
         try:
@@ -363,7 +370,8 @@ async def account_trophy_history(request: Request, period: str = "7", series: st
     )
 
 
-@local_pages.get("/ranked", response_class=HTMLResponse)
+@local_pages.get("/ranked", response_class=HTMLResponse, name="local_ranked_history")
+@player_pages.get("/ranked", response_class=HTMLResponse)
 async def ranked_history(
     request: Request,
     period: str = "all",
@@ -393,10 +401,10 @@ async def ranked_history(
         "comparison_sort": comparison_sort,
         "comparison_sorts": COMPARISON_SORTS,
     }
-    try:
-        player_tag = load_player_tag()
-    except ConfigurationError as error:
-        context["config_error"] = str(error)
+    scope = request.state.player_scope
+    player_tag = scope.tag
+    if player_tag is None:
+        context["config_error"] = scope.config_error
     else:
         try:
             report = await asyncio.to_thread(
@@ -445,10 +453,10 @@ async def _trophy_map_context(request: Request, filters: TrophyMapFilters) -> di
         "period_options": {key: label for key, (label, _) in TROPHY_MAP_PERIODS.items()},
         "format_options": SURVIVOR_FORMATS,
     }
-    try:
-        player_tag = load_player_tag()
-    except ConfigurationError as error:
-        context["config_error"] = str(error)
+    scope = request.state.player_scope
+    player_tag = scope.tag
+    if player_tag is None:
+        context["config_error"] = scope.config_error
     else:
         try:
             report = await asyncio.to_thread(
@@ -462,7 +470,8 @@ async def _trophy_map_context(request: Request, filters: TrophyMapFilters) -> di
     return context
 
 
-@local_pages.get("/cartes", response_class=HTMLResponse)
+@local_pages.get("/cartes", response_class=HTMLResponse, name="local_trophy_maps")
+@player_pages.get("/cartes", response_class=HTMLResponse)
 async def trophy_maps(
     request: Request,
     period: str = "all",
@@ -479,7 +488,8 @@ async def trophy_maps(
     )
 
 
-@local_pages.get("/modes", response_class=HTMLResponse)
+@local_pages.get("/modes", response_class=HTMLResponse, name="local_trophy_modes")
+@player_pages.get("/modes", response_class=HTMLResponse)
 async def trophy_modes(request: Request):
     context = await _trophy_map_context(request, TrophyMapFilters())
     return templates.TemplateResponse(
@@ -510,7 +520,8 @@ async def _trophy_mode_response(request: Request, filters: TrophyMapFilters, *, 
     )
 
 
-@local_pages.get("/modes/{mode}", response_class=HTMLResponse)
+@local_pages.get("/modes/{mode}", response_class=HTMLResponse, name="local_trophy_mode")
+@player_pages.get("/modes/{mode}", response_class=HTMLResponse)
 async def trophy_mode(
     request: Request,
     mode: str,
@@ -522,7 +533,8 @@ async def trophy_mode(
     return await _trophy_mode_response(request, filters)
 
 
-@local_pages.get("/modes/{mode}/carte", response_class=HTMLResponse)
+@local_pages.get("/modes/{mode}/carte", response_class=HTMLResponse, name="local_trophy_mode_map")
+@player_pages.get("/modes/{mode}/carte", response_class=HTMLResponse)
 async def trophy_mode_map(
     request: Request,
     mode: str,
@@ -550,19 +562,26 @@ def _skin_filters(q: str = "", brawler: str = "", rarity: str = "", collection: 
     return filters
 
 
+@local_pages.get("/skins", response_class=HTMLResponse, name="local_skin_catalog_page")
 @app.get("/skins", response_class=HTMLResponse)
 def skin_catalog_page(request: Request, page: int = 1, filters: dict[str, str] = Depends(_skin_filters)):
     statuses = {}
     collection_error = None
-    show_collection = local_dashboard_enabled()
+    scope = getattr(request.state, "player_scope", None)
+    if scope is None:
+        account_scope = account_player(request)
+        if account_scope is not None and account_scope.tag is not None:
+            scope = request.state.player_scope = account_scope
+    show_collection = scope is not None
     if show_collection:
-        try:
-            player_tag = load_player_tag()
-            statuses = read_skin_collection(request.app.state.collector.archive_path, player_tag)
-        except ConfigurationError as error:
-            collection_error = str(error)
-        except sqlite3.Error:
-            collection_error = "La collection locale de skins est indisponible."
+        collection_error = scope.config_error
+        if scope.tag is not None:
+            try:
+                statuses = read_skin_collection(
+                    request.app.state.collector.archive_path, scope.tag, account_id=scope.account_id,
+                )
+            except sqlite3.Error:
+                collection_error = "La collection de skins est indisponible."
     else:
         filters.pop("collection", None)
 
@@ -595,33 +614,40 @@ def _same_origin_post(request: Request) -> bool:
     )
 
 
-@local_pages.post("/skins/{skin_id}/collection")
+async def _scoped_form(request: Request) -> dict[str, str]:
+    if request.state.player_scope.account_id is not None:
+        fields = await read_account_form(request)
+        require_current_player_form(request, fields)
+        return fields
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
+    if content_type == "application/x-www-form-urlencoded":
+        try:
+            return {key: values[0] for key, values in parse_qs((await request.body()).decode(), max_num_fields=4).items()}
+        except ValueError:
+            pass
+    return {}
+
+
+@local_pages.post("/skins/{skin_id}/collection", name="local_update_skin_collection")
+@player_pages.post("/skins/{skin_id}/collection")
 async def update_skin_collection(
     request: Request, skin_id: int, page: int = 1, filters: dict[str, str] = Depends(_skin_filters),
 ):
-    if not _same_origin_post(request):
+    scope = request.state.player_scope
+    if scope.account_id is None and not _same_origin_post(request):
         raise HTTPException(status_code=403, detail="Action refusée depuis une autre origine.")
     if skin_id not in skin_catalog_by_id():
         raise HTTPException(status_code=404, detail="Skin introuvable dans le catalogue.")
-    try:
-        player_tag = load_player_tag()
-    except ConfigurationError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
-
-    content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
-    form = {}
-    if content_type == "application/x-www-form-urlencoded":
-        try:
-            form = parse_qs((await request.body()).decode(), max_num_fields=1)
-        except ValueError:
-            pass
-    action = form.get("action", [""])[0]
+    if scope.tag is None:
+        raise HTTPException(status_code=422, detail=scope.config_error)
+    action = (await _scoped_form(request)).get("action")
     if action not in ("add", "remove"):
         raise HTTPException(status_code=422, detail="Action de collection inconnue.")
 
     try:
         await asyncio.to_thread(
-            set_manual_skin, request.app.state.collector.archive_path, player_tag, skin_id, owned=action == "add",
+            set_manual_skin, request.app.state.collector.archive_path, scope.tag, skin_id,
+            owned=action == "add", account_id=scope.account_id,
         )
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="La collection locale de skins est indisponible.") from None
@@ -629,7 +655,7 @@ async def update_skin_collection(
     query = urlencode({**filters, "page": page})
     anchor = "skin-results" if action == "remove" and "collection" in filters else f"skin-{skin_id}"
     return RedirectResponse(
-        f"{request.url_for('skin_catalog_page').path}?{query}#{anchor}",
+        f"{player_path(request, 'skin_catalog_page')}?{query}#{anchor}",
         status_code=303,
         headers={"Cache-Control": "no-store"},
     )
@@ -653,13 +679,25 @@ def _roster_params(query: str, sort: str) -> dict[str, str]:
 
 
 async def _cached_profile(
-    collector: Collector, *, require_token: bool = True
+    request: Request, *, require_token: bool = True
 ) -> tuple[str | None, dict | None, str | None]:
-    try:
-        player_tag = Settings.load().player_tag if require_token else load_player_tag()
-    except ConfigurationError as error:
-        return None, None, str(error)
+    scope = request.state.player_scope
+    player_tag = scope.tag
+    if player_tag is None:
+        return None, None, scope.config_error
+    collector = request.app.state.collector
+    if scope.account_id is None and require_token:
+        try:
+            Settings.load(player_tag=player_tag)
+        except ConfigurationError as error:
+            return None, None, str(error)
     result = await collector.profile_result(player_tag)
+    if result is None and scope.account_id is not None:
+        try:
+            settings = Settings.load(player_tag=player_tag)
+        except ConfigurationError as error:
+            return player_tag, None, str(error)
+        result = await collector.collect_recent(settings)
     if result is None:
         return player_tag, None, None
     return player_tag, result.profile, result.profile_error
@@ -679,9 +717,9 @@ def _known_prestige(brawler: dict | None, archived: BrawlerTrophyObservations | 
 
 
 def _read_goal_state(
-    path: Path, player_tag: str, brawler_id: int, *, with_timeline: bool = False
+    path: Path, player_tag: str, brawler_id: int, *, with_timeline: bool = False, account_id: int | None = None,
 ) -> tuple[PrestigeGoal | None, BrawlerTrophyObservations | None]:
-    goals = read_prestige_goals(path, player_tag, brawler_id=brawler_id)
+    goals = read_prestige_goals(path, player_tag, brawler_id=brawler_id, account_id=account_id)
     if goals and with_timeline:
         observations = read_brawler_trophy_timelines(path, player_tag, (brawler_id,))
     else:
@@ -704,17 +742,20 @@ def _goal_progress(
     return calculate_goal_progress(goal, observation, current_prestige=current_prestige, previous=previous)
 
 
-@local_pages.get("/objectifs", response_class=HTMLResponse)
+@local_pages.get("/objectifs", response_class=HTMLResponse, name="local_prestige_goals")
+@player_pages.get("/objectifs", response_class=HTMLResponse)
 async def prestige_goals(request: Request):
     context = {"goals": [], "config_error": None, "archive_error": False}
-    try:
-        player_tag = load_player_tag()
-    except ConfigurationError as error:
-        context["config_error"] = str(error)
+    scope = request.state.player_scope
+    player_tag = scope.tag
+    if player_tag is None:
+        context["config_error"] = scope.config_error
     else:
         collector = request.app.state.collector
         try:
-            goals = await asyncio.to_thread(read_prestige_goals, collector.archive_path, player_tag)
+            goals = await asyncio.to_thread(
+                read_prestige_goals, collector.archive_path, player_tag, account_id=scope.account_id,
+            )
             if goals:
                 archived_by_id = await asyncio.to_thread(
                     read_brawler_trophy_timelines, collector.archive_path, player_tag,
@@ -747,9 +788,9 @@ async def prestige_goals(request: Request):
 
 
 def _goal_error(request: Request, brawler_id: int, message: str, status_code: int) -> HTMLResponse:
-    back_url = request.url_for("brawler_roster").path
+    back_url = player_path(request, "brawler_roster")
     if status_code != 404:
-        back_url = request.url_for("brawler_detail", brawler_id=brawler_id).path + "#objectif-prestige"
+        back_url = player_path(request, "brawler_detail", brawler_id=brawler_id) + "#objectif-prestige"
     return templates.TemplateResponse(
         request=request,
         name="goals.html",
@@ -759,45 +800,41 @@ def _goal_error(request: Request, brawler_id: int, message: str, status_code: in
     )
 
 
-@local_pages.post("/objectifs/{brawler_id}", response_class=HTMLResponse)
+@local_pages.post("/objectifs/{brawler_id}", response_class=HTMLResponse, name="local_update_prestige_goal")
+@player_pages.post("/objectifs/{brawler_id}", response_class=HTMLResponse)
 async def update_prestige_goal(request: Request, brawler_id: int):
-    if not _same_origin_post(request):
+    scope = request.state.player_scope
+    if scope.account_id is None and not _same_origin_post(request):
         return _goal_error(request, brawler_id, "Action refusée depuis une autre origine.", 403)
     if not 1 <= brawler_id <= SQLITE_MAX_INTEGER:
         return _goal_error(request, brawler_id, "Brawler introuvable.", 404)
-    try:
-        player_tag = load_player_tag()
-    except ConfigurationError as error:
-        return _goal_error(request, brawler_id, str(error), 422)
-
-    content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
-    form = {}
-    if content_type == "application/x-www-form-urlencoded":
-        try:
-            form = parse_qs((await request.body()).decode(), max_num_fields=4)
-        except ValueError:
-            pass
+    player_tag = scope.tag
+    if player_tag is None:
+        return _goal_error(request, brawler_id, scope.config_error, 422)
+    form = await _scoped_form(request)
 
     collector = request.app.state.collector
     path = collector.archive_path
-    action = form.get("action", ["save"])[0]
+    action = form.get("action", "save")
     saved = RedirectResponse(
-        request.url_for("prestige_goals").path, status_code=303, headers={"Cache-Control": "no-store"}
+        player_path(request, "prestige_goals"), status_code=303, headers={"Cache-Control": "no-store"}
     )
 
     try:
         if action == "remove":
-            await asyncio.to_thread(remove_prestige_goal, path, player_tag, brawler_id)
+            await asyncio.to_thread(remove_prestige_goal, path, player_tag, brawler_id, account_id=scope.account_id)
             return saved
         if action != "save":
             return _goal_error(request, brawler_id, "Action inconnue.", 422)
 
-        raw_target = form.get("target_prestige", [""])[0].strip()
+        raw_target = form.get("target_prestige", "").strip()
         target = int(raw_target) if raw_target.isascii() and raw_target.isdecimal() and len(raw_target) <= 19 else 0
         if not 1 <= target <= SQLITE_MAX_INTEGER:
             return _goal_error(request, brawler_id, "Saisis un prestige cible entier positif.", 422)
 
-        goal, archived = await asyncio.to_thread(_read_goal_state, path, player_tag, brawler_id)
+        goal, archived = await asyncio.to_thread(
+            _read_goal_state, path, player_tag, brawler_id, account_id=scope.account_id,
+        )
         result = collector.latest(player_tag)
         brawler = _brawler_from_profile(result.profile if result is not None else None, brawler_id)
         if brawler is None and goal is None:
@@ -809,7 +846,7 @@ async def update_prestige_goal(request: Request, brawler_id: int):
             return _goal_error(request, brawler_id, f"Choisis le prestige {current + 1} ou un palier supérieur.", 422)
 
         name = brawler["name"] if brawler and brawler["name"] != "—" else (goal.brawler_name if goal else "")
-        await asyncio.to_thread(save_prestige_goal, path, player_tag, brawler_id, name, target)
+        await asyncio.to_thread(save_prestige_goal, path, player_tag, brawler_id, name, target, account_id=scope.account_id)
     except sqlite3.Error:
         return _goal_error(request, brawler_id, "L’archive des objectifs n’est pas accessible.", 503)
     return saved
@@ -818,7 +855,7 @@ async def update_prestige_goal(request: Request, brawler_id: int):
 def _brawler_roster_path(request: Request, searched_tag: str | None) -> str:
     if searched_tag is not None:
         return request.url_for("searched_brawler_roster", tag=searched_tag[1:]).path
-    return request.url_for("brawler_roster").path
+    return player_path(request, "brawler_roster")
 
 
 async def _brawler_roster_response(
@@ -830,7 +867,7 @@ async def _brawler_roster_response(
     collector = request.app.state.collector
     searched_tag = None
     if lookup is None:
-        player_tag, profile, profile_error = await _cached_profile(collector)
+        player_tag, profile, profile_error = await _cached_profile(request)
     else:
         searched_tag, result = lookup
         player_tag, profile, profile_error = searched_tag, result.profile, result.profile_error
@@ -866,7 +903,8 @@ async def _brawler_roster_response(
     )
 
 
-@local_pages.get("/brawlers", response_class=HTMLResponse)
+@local_pages.get("/brawlers", response_class=HTMLResponse, name="local_brawler_roster")
+@player_pages.get("/brawlers", response_class=HTMLResponse)
 async def brawler_roster(request: Request, q: str = "", sort: str = "trophies"):
     return await _brawler_roster_response(request, q, sort)
 
@@ -879,7 +917,8 @@ async def searched_brawler_roster(request: Request, tag: str, q: str = "", sort:
     return await _brawler_roster_response(request, q, sort, lookup=lookup)
 
 
-@local_pages.get("/brawlers/{brawler_id}", response_class=HTMLResponse)
+@local_pages.get("/brawlers/{brawler_id}", response_class=HTMLResponse, name="local_brawler_detail")
+@player_pages.get("/brawlers/{brawler_id}", response_class=HTMLResponse)
 async def brawler_detail(
     request: Request, brawler_id: str, q: str = "", sort: str = "trophies", period: str = "7", view: str = ""
 ):
@@ -919,11 +958,12 @@ async def _brawler_detail_response(
     valid_id = 1 <= selected_id <= SQLITE_MAX_INTEGER
     if valid_id:
         if lookup is None:
-            player_tag, profile, profile_error = await _cached_profile(collector, require_token=False)
+            player_tag, profile, profile_error = await _cached_profile(request, require_token=False)
             if player_tag is not None:
                 try:
                     goal, archived = await asyncio.to_thread(
-                        _read_goal_state, collector.archive_path, player_tag, selected_id, with_timeline=view == "cumul"
+                        _read_goal_state, collector.archive_path, player_tag, selected_id,
+                        with_timeline=view == "cumul", account_id=request.state.player_scope.account_id,
                     )
                 except sqlite3.Error:
                     goal_error = True
@@ -1016,4 +1056,5 @@ async def _brawler_detail_response(
 
 
 app.include_router(local_pages)
+app.include_router(player_pages)
 app.include_router(account_router(templates))

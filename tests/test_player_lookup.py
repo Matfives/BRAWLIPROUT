@@ -150,14 +150,14 @@ def test_parallel_profiles_and_navigation_keep_their_own_tag(collector_factory, 
             assert locked.status_code == 404 and "Brawler introuvable" in locked.text
             assert 'href="/skins' not in locked.text
             assert (await client.post(f"{urls[1]}/brawlers/{COLT}")).status_code == 405
-            owner_detail = await client.get(f"/brawlers/{COLT}")
-            assert 'method="post" action="/objectifs/16000001"' in owner_detail.text
-            assert 'href="/skins?brawler=16000001">Voir les skins</a>' in owner_detail.text
+            owner_detail = await client.get(f"/local/brawlers/{COLT}")
+            assert 'method="post" action="/local/objectifs/16000001"' in owner_detail.text
+            assert 'href="/local/skins?brawler=16000001">Voir les skins</a>' in owner_detail.text
             assert len(requests) == 4
 
     asyncio.run(scenario())
     assert not read_prestige_goals(archive_path, OWNER)[0].reached
-    assert read_skin_collection(archive_path, OWNER) == {ROCKSTAR_COLT: SkinStatus(True, False)}
+    assert read_skin_collection(archive_path, OWNER) == {ROCKSTAR_COLT: SkinStatus(True, True)}
 
 
 def test_direct_links_are_normalized_and_reuse_the_cache_until_it_expires(client_factory, lookup_profiles, monkeypatch):
@@ -225,7 +225,7 @@ def test_automatic_tracking_stays_on_the_configured_tag(collector_factory, looku
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://testserver") as client:
                     assert (await client.get("/joueurs/8FRIEND")).status_code == 200
                     assert await automatic.get() == OWNER
-                    assert "Jade" in (await client.get("/tableau-de-bord")).text
+                    assert "Jade" in (await client.get("/local/tableau-de-bord")).text
                 assert collector.latest(OWNER).profile["name"] == "Jade"
                 assert collector.latest(FRIEND).profile["name"] == "Sacha"
         called_tags = Counter(request.url.path.split("/")[3] for request in requests)

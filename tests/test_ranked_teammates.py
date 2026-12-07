@@ -94,7 +94,7 @@ def test_teammate_links_preserve_filters_and_open_only_the_selected_tags_entries
         "period": "7", "brawler": str(COLT["id"]), "mode": "brawlBall",
         "map": "Backyard Bowl", "comparison_sort": "winrate",
     }
-    response = client.get("/ranked", params=filters)
+    response = client.get("/local/ranked", params=filters)
     assert response.status_code == 200 and "Mes coéquipiers" in response.text
     assert "66,7 % · 2/3" in response.text and "100 % · 1/1" in response.text
     links = {
@@ -106,7 +106,7 @@ def test_teammate_links_preserve_filters_and_open_only_the_selected_tags_entries
     assert set(links) == {"#TEAM1", "#TEAM2"}
     for tag, link in links.items():
         url = urlsplit(link)
-        assert url.path == "/ranked" and url.fragment == "ranked-recent"
+        assert url.path == "/local/ranked" and url.fragment == "ranked-recent"
         assert parse_qs(url.query) == {key: [value] for key, value in (filters | {"teammate": tag}).items()}
 
     selected = client.get(links["#TEAM1"])
@@ -134,10 +134,10 @@ def test_old_shared_entries_count_and_can_be_reached_on_the_next_page(client_fac
     save_battles(archive_path, PLAYER, opposing + shared)
     client, requests = client_factory()
 
-    overall = client.get("/ranked")
+    overall = client.get("/local/ranked")
     assert overall.context["report"].recent == opposing[:20]
     assert "<strong>100 % · 22/22</strong>" in overall.text
-    first = client.get("/ranked", params={"teammate": "#TEAM1"})
+    first = client.get("/local/ranked", params={"teammate": "#TEAM1"})
     assert first.context["report"].recent == shared[:20]
     assert "Page 1 sur 2" in first.text
     link = re.search(r'href="([^"]+)">Suivante</a>', first.text)

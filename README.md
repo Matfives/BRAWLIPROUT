@@ -1,11 +1,11 @@
 # BRAWLIPROUT
 
 Tracker personnel Brawl Stars en **Python / FastAPI**, avec une page HTML/CSS en français.
-À l’adresse **http://127.0.0.1:8000/**, recherche un joueur par tag pour consulter son profil et ses brawlers. Ton espace personnel se trouve sur **http://127.0.0.1:8000/tableau-de-bord**, avec tes trophées, ton historique et tes cinq dernières parties.
+À l’adresse **http://127.0.0.1:8000/**, recherche un joueur par tag pour consulter son profil et ses brawlers. Connecte-toi puis choisis ton profil principal pour retrouver ses trophées, son historique et ses cinq dernières parties dans **Mon profil**.
 
 Chaque partie présente sa date et son heure, son mode, sa carte, ton brawler, le résultat
 ou le classement en Showdown, et la variation de trophées si l’API la fournit.
-Le serveur récupère le profil et l’historique auprès de l’API officielle, au démarrage puis à intervalle régulier.
+Le serveur récupère le profil et l’historique auprès de l’API officielle. Si un tag de suivi automatique est configuré, la collecte démarre avec le serveur et se répète à intervalle régulier.
 Le bouton **Actualiser** permet de demander une collecte à tout moment.
 Les heures sont converties en **Europe/Paris**, avec le changement d’heure été/hiver.
 
@@ -32,7 +32,7 @@ Ouvre ensuite `.env` dans VS Code, ou avec cette commande :
 notepad .env
 ```
 
-Renseigne ton jeton dans `.env`. Pour activer ton suivi personnel, remplace le tag fictif par le tien.
+Renseigne ton jeton dans `.env`. Pour activer la collecte automatique sur ton PC, remplace le tag fictif par le tien.
 
 ```dotenv
 BRAWL_API_TOKEN=
@@ -69,23 +69,40 @@ Le formulaire s’affiche sans configuration, même si l’API est indisponible.
 
 ## Comptes Brawliprout et profil principal
 
-Depuis l’accueil, crée un compte avec un pseudo et un mot de passe d’au moins 12 caractères. Sur un profil recherché, clique sur **Définir comme profil principal**. Si tu es déconnecté, connecte-toi ou inscris-toi, puis confirme ton choix sur le profil. Le raccourci **Mon profil** apparaît sur l’accueil et retrouve le choix après reconnexion dans un autre navigateur. Pour le changer, confirme simplement un autre profil.
+Depuis **Se connecter** en haut à droite, crée un compte avec un pseudo et un mot de passe d’au moins 12 caractères. Sur un profil recherché, clique sur **Définir comme profil principal**. Si tu es déconnecté, connecte-toi ou inscris-toi, puis confirme ton choix sur le profil. Pour le changer, confirme un autre profil.
 
-Le compte conserve le tag et le nom du profil choisi dans `battles.sqlite3`. Le raccourci mène à la fiche publique, dont les statistiques restent archivées par tag. Plusieurs comptes peuvent choisir le même joueur. Les objectifs, les déclarations de skins et le tableau de bord continuent d’utiliser les règles d’accès de l’espace local.
+Ouvre le menu de compte avec l’initiale de ton pseudo, puis choisis **Mon profil** (`/tableau-de-bord`). Ce tableau de bord charge le tag principal du compte connecté et retrouve ce choix après reconnexion. Si tu viens de créer ton compte, il te guide vers la recherche. Les liens **Mes brawlers**, **Modes**, **Classé** et **Évolution du compte** utilisent le même joueur.
+
+Les matchs, les relevés et les skins observés dans le jeu sont partagés par tag dans `battles.sqlite3`. Chaque compte conserve ses propres objectifs et déclarations de skins pour chaque tag choisi. Les formulaires refusent une modification si le profil principal a changé depuis leur ouverture.
 
 Les mots de passe sont hachés avec Argon2id. Les sessions durent sept jours et la déconnexion révoque la session du navigateur. Les formulaires de compte utilisent des jetons CSRF. Sur quinze minutes, la connexion accepte cinq tentatives par pseudo et vingt par adresse IP. [Bibliothèque argon2-cffi](https://argon2-cffi.readthedocs.io/en/stable/).
 
 En production HTTPS, règle `BRAWL_SECURE_COOKIES=1`, y compris si un proxy termine TLS. Sur `http://127.0.0.1:8000/`, conserve la valeur `0`.
 
-## Tableau de bord local
+## Vérifier sur le port 8001
 
-Ouvre **Mon tableau de bord** depuis l’accueil ou rends-toi sur `/tableau-de-bord`. Renseigne `BRAWL_PLAYER_TAG` pour ton suivi personnel. **Actualiser**, tes objectifs et les déclarations de skins sont accessibles depuis cet espace.
+Depuis la racine du dépôt, lance une instance avec l’espace local historique désactivé.
 
-Avant un déploiement public, règle `BRAWL_LOCAL_DASHBOARD_ENABLED=0` dans `.env` pour masquer le lien et fermer les pages et actions personnelles. Le catalogue des skins reste consultable. La recherche et les profils par tag restent accessibles. Le collecteur de fond continue à suivre `BRAWL_PLAYER_TAG` lorsqu’il est configuré. La valeur par défaut est `1`.
+```powershell
+$env:BRAWL_LOCAL_DASHBOARD_ENABLED = "0"
+$env:BRAWL_PLAYER_TAG = " "
+$env:BRAWL_SECURE_COOKIES = "0"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
+```
+
+L’espace dans `BRAWL_PLAYER_TAG` laisse le tag de suivi vide pour ce lancement, y compris si `.env` contient déjà un tag.
+
+Ouvre [l’accueil sur le port 8001](http://127.0.0.1:8001/). Utilise deux navigateurs ou une fenêtre privée pour tester deux comptes. Choisis des tags différents, puis visite le profil public de l’autre joueur et ouvre **Mon profil** depuis le menu. Vérifie que le tableau de bord retrouve ton tag principal. Avec un compte neuf, ouvre **Mon profil** pour vérifier l’invitation à choisir un joueur.
+
+## Espace local historique
+
+Avec `BRAWL_LOCAL_DASHBOARD_ENABLED=1`, l’adresse `/local/tableau-de-bord` ouvre l’espace historique du tag `BRAWL_PLAYER_TAG`. Tes anciens objectifs et déclarations de skins y restent accessibles et conservent leur rattachement au tag historique.
+
+Avant un déploiement public, règle `BRAWL_LOCAL_DASHBOARD_ENABLED=0` dans `.env` pour fermer les routes `/local`. Le tableau de bord des comptes reste accessible. Si `BRAWL_PLAYER_TAG` est renseigné, le collecteur de fond peut toujours le suivre.
 
 ## Collecte automatique
 
-La première collecte démarre en arrière-plan avec le serveur. Les suivantes continuent même
+La première collecte du tag `BRAWL_PLAYER_TAG` démarre en arrière-plan avec le serveur quand ce tag est configuré. Les suivantes continuent même
 si le navigateur est fermé. Le serveur attend **10 minutes** par défaut après chaque collecte.
 Dans `.env`, `BRAWL_COLLECT_INTERVAL_SECONDS` règle cette attente en secondes. Utilise un nombre
 strictement positif, puis redémarre le serveur pour appliquer la modification. Une valeur absente
@@ -252,7 +269,7 @@ Le relevé écarte Buzz l’Éclair, temporaire lors de l’événement Toy Stor
 
 ## Catalogue des skins
 
-Depuis **Ma collection** sur le tableau de bord, ouvre **Catalogue des skins** (`/skins`). Le lien **Voir les skins** d’une fiche locale ouvre la même page avec le brawler sélectionné. La recherche par nom et les filtres de brawler et de rareté se combinent dans l’URL. Les résultats s’affichent par pages de 24. Le catalogue et ses illustrations fonctionnent hors ligne dès le premier lancement, sans fichier `.env` ni base `battles.sqlite3`.
+Depuis **Ma collection** sur le tableau de bord, ouvre **Catalogue des skins** (`/skins`). Le lien **Voir les skins** d’une fiche de ton tableau de bord ouvre la même page avec le brawler sélectionné. La recherche par nom et les filtres de brawler et de rareté se combinent dans l’URL. Les résultats s’affichent par pages de 24. Le catalogue et ses illustrations fonctionnent hors ligne dès le premier lancement, sans fichier `.env` ni base `battles.sqlite3`.
 
 L’instantané local vérifié le **7 décembre 2026** contient **1 172 skins pour 108 des 111 brawlers** du projet. Les noms de skins et leurs IDs viennent de `GET /skins?lang=fr` de BSInfo, dont la réponse est datée du 28 novembre 2026. Le rattachement se fait par ID Supercell. Les noms français des brawlers sont lus dans `app/data/brawler_catalog.json`. [Documentation BSInfo API](https://api.bsinfox.com/dev) · [Données de l’instantané](app/data/skin_catalog.json)
 
@@ -266,7 +283,7 @@ Les **1 172 illustrations** sont liées aux IDs de skins du dépôt BSInfo CDN. 
 
 Dans `/skins`, clique sur **Je possède ce skin** pour le retrouver avec le filtre **Ma collection**. La carte porte alors la mention **Déclaré manuellement**. Le bouton **Retirer ma déclaration** annule cette sélection. Pour essayer depuis Colt, ouvre `/brawlers/16000001`, clique sur **Voir les skins** et recherche « rockeur ». Le filtre **Rare** peut être combiné avec la recherche et le filtre personnel.
 
-Le suivi manuel fonctionne hors ligne dès que `BRAWL_PLAYER_TAG` est renseigné dans `.env`. Les déclarations et les observations sont conservées dans `battles.sqlite3` par tag joueur et par ID de skin. Si un skin déclaré a aussi été vu équipé, retirer sa déclaration garde l’observation.
+Le suivi manuel fonctionne hors ligne après avoir choisi un profil principal. Les déclarations sont conservées dans `battles.sqlite3` par compte, tag et ID de skin. Si un skin déclaré a aussi été vu équipé, retirer la déclaration garde l’observation partagée par tag.
 
 La copie archivée du Swagger de l’API officielle décrit `brawlers[*].skin` dans le profil `GET /v1/players/{tag}`. L’objet contient `id` (entier) et `name`. Il renseigne le skin équipé du brawler. La collecte enregistre le statut **Vu sur mon compte** quand le tag du profil correspond et que l’ID du skin appartient à ce brawler dans le catalogue local. Le modèle public du journal `GET /v1/players/{tag}/battlelog` laisse `BattleResult` sans champ de skin documenté. Le suivi se fonde sur les skins équipés et les déclarations manuelles pour compléter l’inventaire. [Portail Supercell](https://developer.brawlstars.com/#/documentation) · [Schéma Swagger archivé](https://gist.github.com/Darkiee12/96b25934b775a2393328891384a57bb1) · [Lecture du champ équipé par BrawlPeek](https://www.brawl-peek.com/en/help/about_the_technology)
 [Règlement de Supercell sur les contenus créés par les fans](https://supercell.com/en/fan-content-policy/fr/)
@@ -303,7 +320,7 @@ Le résultat attendu est `200`, même sans configuration. L’accueil affiche le
 
 ### À valider avec ton compte
 
-La connexion à un vrai compte nécessite ton jeton personnel et une IP autorisée. Après configuration, ouvre `/tableau-de-bord`.
+La récupération d’un vrai profil Brawl Stars nécessite ton jeton et une IP autorisée. Après configuration et choix du profil principal, ouvre **Mon profil**.
 
 1. Vérifie que le pseudo, le tag et le total de trophées correspondent au jeu.
 2. Compare les cinq dernières parties, leurs brawlers, cartes et résultats avec ton journal en jeu.
