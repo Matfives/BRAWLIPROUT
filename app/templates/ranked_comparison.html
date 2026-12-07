@@ -3,14 +3,12 @@
 <p class="comparison-hint">Sélectionne une carte pour comparer tes brawlers.</p>
 {% else %}
 <section class="history" id="comparaison-brawlers" aria-labelledby="ranked-comparison-title">
-  {% set ranked_url = url_for('ranked_history').path %}
-  {% set scope = dict(period=filters.period, mode=filters.mode, map=filters.map_name) %}
   <div class="section-heading">
     <div class="heading-with-count"><h2 id="ranked-comparison-title">Mes brawlers sur cette carte</h2></div>
     {% if report.comparison %}
     <nav class="period-picker comparison-order" aria-label="Tri de la comparaison">
       {% for key, label in comparison_sorts.items() %}
-      <a href="{{ ranked_url }}?{{ dict(scope, brawler=report.selected_brawler, comparison_sort=key) | urlencode }}#comparaison-brawlers"{% if key == comparison_sort %} aria-current="true"{% endif %}>{{ label }}</a>
+      <a href="{{ ranked_url }}?{{ dict(ranked_query, comparison_sort=key) | urlencode }}#comparaison-brawlers"{% if key == comparison_sort %} aria-current="true"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
     {% endif %}
@@ -38,7 +36,7 @@
           <th scope="row" role="rowheader">
             <div class="brawler-identity">
               {{ portrait(brawler.key | int(default=none)) }}
-              <a class="brawler-link" href="{{ ranked_url }}?{{ dict(scope, brawler=brawler.key, comparison_sort=comparison_sort) | urlencode }}#ranked-summary-title"{% if selected %} aria-current="true"{% endif %}>{{ brawler.name }}</a>
+              <a class="brawler-link" href="{{ ranked_url }}?{{ dict(ranked_query, brawler=brawler.key) | urlencode }}#ranked-summary-title"{% if selected %} aria-current="true"{% endif %}>{{ brawler.name }}</a>
             </div>
             {% if selected %}<span class="comparison-current">Filtré</span>{% endif %}
           </th>

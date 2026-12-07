@@ -116,6 +116,14 @@ Le compteur **N parties archivées** est lu dans SQLite pour le tag configuré. 
 conserve les parties après un redémarrage. Si le journal ne répond plus, la page affiche
 jusqu’à cinq parties issues de l’archive avec une indication de leur provenance.
 
+## Mes coéquipiers en Classé
+
+Dans **Classé** (`/ranked`), la section **Mes coéquipiers** compte les entrées partagées avec chaque tag dans l’équipe du joueur suivi. Elle applique les filtres de période, de brawler, de mode et de carte à toute l’archive SQLite. Deux personnes portant le même pseudo ont chacune leur ligne.
+
+Le taux de victoire divise les victoires par les victoires plus les défaites. Après deux victoires et une défaite aux côtés d’un même allié, puis une partie contre lui, sa ligne affiche **3 entrées** et **66,7 % · 2/3**.
+
+Clique sur son pseudo pour filtrer le bilan et parcourir les entrées jouées ensemble, par pages de 20. **Retirer le filtre coéquipier** restaure le journal avec les autres sélections.
+
 ## Parties à trophées par mode et par carte
 
 Depuis l’accueil, ouvre **Modes** (`/modes`). La liste présente les modes joués, du plus au moins fréquent, avec le nombre de parties et de cartes distinctes. Les formats Solo, Duo et Trio partagent l’entrée **Survivant**. [Noms des modes dans l’assistance Supercell](https://support.supercell.com/brawl-stars/fr/articles/game-modes-13.html)

@@ -290,6 +290,10 @@ h1 > span { color: var(--gold); }
 .comparison-order a { display: inline-flex; align-items: center; min-height: 44px; }
 .ranked-comparison-table { min-width: 0; table-layout: auto; }
 .ranked-comparison-table th:last-child { width: auto; }
+.ranked-teammate-table th a { display: inline-flex; flex-direction: column; justify-content: center; min-height: 44px; }
+.ranked-teammate-clear { font-size: 13px; }
+.ranked-journal-pages { width: fit-content; margin-top: 12px; align-items: center; }
+.ranked-journal-pages span { padding-inline: 8px; color: var(--muted); font-size: 12px; }
 :is(.ranked-comparison-table, .trophy-map-table) tbody .comparison-selected { background: #f5cb5c0d; box-shadow: inset 3px 0 var(--gold); }
 .map-history { margin-top: 26px; }
 .trophy-map-table { min-width: 0; table-layout: auto; }

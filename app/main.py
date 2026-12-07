@@ -203,12 +203,15 @@ async def ranked_history(
     mode: str = "",
     map_name: str = Query("", alias="map"),
     comparison_sort: str = "volume",
+    teammate: str = "",
+    page: int = 1,
 ):
     filters = RankedFilters(
         period=period if period in RANKED_PERIODS else "all",
         brawler=brawler.strip(),
         mode=mode.strip(),
         map_name=map_name.strip(),
+        teammate=teammate,
     )
     if comparison_sort not in COMPARISON_SORTS:
         comparison_sort = "volume"
@@ -234,6 +237,7 @@ async def ranked_history(
                 player_tag,
                 filters,
                 comparison_sort=comparison_sort,
+                page=page,
             )
         except sqlite3.Error:
             context["archive_error"] = True

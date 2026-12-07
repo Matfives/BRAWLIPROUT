@@ -17,21 +17,30 @@
   {% elif archive_error %}
   <div class="notice" role="status">{{ icon('alert') }}<div><strong>Archive locale indisponible</strong><p>Vérifie que le fichier battles.sqlite3 est accessible.</p></div></div>
   {% elif report is not none %}
-  <form class="roster-filters ranked-filters" method="get" action="{{ url_for('ranked_history').path }}" aria-label="Filtres des entrées classées">
+  {% set ranked_url = url_for('ranked_history').path %}
+  {% set base_query = dict(period=filters.period, brawler=report.selected_brawler, mode=filters.mode, map=filters.map_name, comparison_sort=comparison_sort) %}
+  {% set ranked_query = dict(base_query, teammate=report.selected_teammate) if report.selected_teammate else base_query %}
+  <form class="roster-filters ranked-filters" method="get" action="{{ ranked_url }}" aria-label="Filtres des entrées classées">
     {{ filter_select('period', 'Période', period_options, filters.period) }}
     {{ filter_select('brawler', 'Brawler joué', report.brawlers, report.selected_brawler, 'Tous les brawlers') }}
     {{ filter_select('mode', 'Mode', report.modes, filters.mode, 'Tous les modes') }}
     {{ filter_select('map', 'Carte', map_options, filters.map_name, 'Toutes les cartes') }}
     {% if comparison_sort != 'volume' %}<input type="hidden" name="comparison_sort" value="{{ comparison_sort }}">{% endif %}
+    {% if report.selected_teammate %}<input type="hidden" name="teammate" value="{{ report.selected_teammate }}">{% endif %}
     <div class="ranked-filter-actions">
       <button class="refresh-button roster-apply" type="submit">Appliquer</button>
-      <a class="ranked-reset" href="{{ url_for('ranked_history').path }}">Réinitialiser</a>
+      <a class="ranked-reset" href="{{ ranked_url }}">Réinitialiser</a>
     </div>
   </form>
 
   {% set totals = report.totals %}
   <section class="ranked-summary" aria-labelledby="ranked-summary-title">
-    <div class="section-heading heading-with-count"><h2 id="ranked-summary-title">Bilan</h2></div>
+    <div class="section-heading">
+      <div class="heading-with-count"><h2 id="ranked-summary-title">Bilan</h2></div>
+      {% if report.selected_teammate %}
+      <span class="archive-count">Avec {{ report.selected_teammate_name or report.selected_teammate }}{% if report.selected_teammate_name %} · {{ report.selected_teammate }}{% endif %}</span>
+      {% endif %}
+    </div>
     <div class="ranked-overview">
       <dl class="ranked-counts">
         <div><dt>Entrées classées</dt><dd>{{ totals.total | format_number }}</dd></div>
@@ -53,19 +62,35 @@
     </div>
   </section>
 
+  {% include 'ranked_teammates.html' %}
   {% include 'ranked_comparison.html' %}
 
-  {% if battles %}
-  <section class="history" aria-labelledby="ranked-recent-title">
+  {% if battles or report.selected_teammate %}
+  <section class="history" id="ranked-recent" aria-labelledby="ranked-recent-title">
     <div class="section-heading">
       <div class="heading-with-count">
-        <h2 id="ranked-recent-title">Entrées récentes</h2>
+        <h2 id="ranked-recent-title">{% if report.selected_teammate %}Entrées avec {{ report.selected_teammate_name or report.selected_teammate }}{% else %}Entrées récentes{% endif %}</h2>
         <span class="count">{{ battles | length }} / {{ totals.total | format_number }}</span>
       </div>
+      {% if report.selected_teammate %}
+      <a class="brawler-link ranked-teammate-clear" href="{{ ranked_url }}?{{ base_query | urlencode }}#coequipiers">Retirer le filtre coéquipier</a>
+      {% else %}
       <span class="sort-label">{{ icon('clock', 15) }} De la plus récente à la plus ancienne</span>
+      {% endif %}
     </div>
+    {% if battles %}
     {{ battle_table(battles, show_trophies=false) }}
+    {% if report.page_count > 1 %}
+    <nav class="period-picker ranked-journal-pages" aria-label="Pages des entrées jouées ensemble">
+      {% if report.page > 1 %}<a href="{{ ranked_url }}?{{ dict(ranked_query, page=report.page - 1) | urlencode }}#ranked-recent">Précédente</a>{% endif %}
+      <span aria-current="page">Page {{ report.page | format_number }} sur {{ report.page_count | format_number }}</span>
+      {% if report.page < report.page_count %}<a href="{{ ranked_url }}?{{ dict(ranked_query, page=report.page + 1) | urlencode }}#ranked-recent">Suivante</a>{% endif %}
+    </nav>
+    {% endif %}
     <div class="history-meta"><span>Heures affichées en Europe/Paris</span></div>
+    {% else %}
+    <div class="empty-state"><p>Aucune entrée classée avec ce coéquipier pour ces filtres.</p></div>
+    {% endif %}
   </section>
   {% else %}
   <div class="empty-state ranked-empty">
