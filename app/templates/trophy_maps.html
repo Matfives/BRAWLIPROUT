@@ -3,12 +3,19 @@
 
 {% block title %}Cartes à trophées — BRAWLIPROUT{% endblock %}
 {% block navigation %}
+{% if public_stats_tag %}{{ super() }}{% else %}
 <a href="{{ player_url('trophy_modes') }}">Modes</a>
 <a href="{{ player_url('dashboard') }}">Retour au tableau de bord</a>
+{% endif %}
 {% endblock %}
 
 {% block content %}
-  <section class="intro" aria-labelledby="page-title"><h1 id="page-title">Cartes <span>à trophées</span></h1></section>
+  <section class="intro" aria-labelledby="page-title">
+    <div>
+      <h1 id="page-title">Cartes <span>à trophées</span></h1>
+      {% include 'public_stats_player.html' %}
+    </div>
+  </section>
 
   {% include 'trophy_archive_notice.html' %}
   {% if report is not none %}
@@ -22,7 +29,7 @@
   <section class="map-history" aria-labelledby="trophy-maps-title">
     <div class="section-heading">
       <div class="heading-with-count"><h2 id="trophy-maps-title">Bilan par carte</h2></div>
-      {% if report.showdown_placements %}<a class="brawler-link placements-link" href="#classements-survivant">Mes classements en Survivant</a>{% endif %}
+      {% if report.showdown_placements %}<a class="brawler-link placements-link" href="#classements-survivant">{{ 'Ses classements en Survivant' if public_stats_tag else 'Mes classements en Survivant' }}</a>{% endif %}
     </div>
     <div class="roster-panel">
       <table class="roster-table trophy-map-table" role="table" aria-labelledby="trophy-maps-title">
@@ -45,7 +52,7 @@
         </tbody>
       </table>
     </div>
-    {% if not report.selected_map %}<p class="comparison-hint">Sélectionne une carte pour comparer les brawlers que tu y as joués.</p>{% endif %}
+    {% if not report.selected_map %}<p class="comparison-hint">{{ 'Sélectionne une carte pour comparer les brawlers utilisés sur cette carte.' if public_stats_tag else 'Sélectionne une carte pour comparer les brawlers que tu y as joués.' }}</p>{% endif %}
   </section>
   {% else %}
   <div class="empty-state ranked-empty">
@@ -54,7 +61,9 @@
     <p>Choisis une autre période, un autre mode, un autre brawler ou un autre format.</p>
     {% else %}
     <h2>Aucune partie à trophées reconnue avec une carte</h2>
+    {% if not public_stats_tag %}
     <p>Après une partie à trophées, clique sur « Actualiser » depuis ton tableau de bord.</p>
+    {% endif %}
     {% endif %}
   </div>
   {% endif %}

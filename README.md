@@ -67,6 +67,8 @@ Sur l’accueil, saisis un **Tag Brawl Stars** avec ou sans `#`, puis clique sur
 
 Le formulaire s’affiche sans configuration, même si l’API est indisponible. `BRAWL_API_TOKEN` suffit pour rechercher un joueur. Une consultation enregistre les parties et les relevés sous le tag consulté et réutilise pendant une minute le résultat de la collecte. Les statistiques du joueur consulté restent en lecture seule.
 
+Depuis la fiche, **Ses modes** ouvre les cartes à trophées et leurs bilans, et **Son classé** ouvre le bilan, les coéquipiers et le journal paginé. Les liens conservent le tag et les filtres choisis. Tu peux les ouvrir dans une fenêtre privée, y compris pendant une panne de Supercell. Ces pages lisent SQLite et affichent un état vide si aucune entrée correspondante n’est archivée.
+
 ## Comptes Brawliprout et profil principal
 
 Depuis **Se connecter** en haut à droite, crée un compte avec un pseudo et un mot de passe d’au moins 12 caractères. Sur un profil recherché, clique sur **Définir comme profil principal**. Si tu es déconnecté, connecte-toi ou inscris-toi, puis confirme ton choix sur le profil. Pour le changer, confirme un autre profil.

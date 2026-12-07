@@ -4,7 +4,10 @@
 
 {% block content %}
   <section class="intro mode-intro" aria-labelledby="page-title">
-    <h1 id="page-title">Modes <span>à trophées</span></h1>
+    <div>
+      <h1 id="page-title">Modes <span>à trophées</span></h1>
+      {% include 'public_stats_player.html' %}
+    </div>
     <a class="brawler-link mode-global-link" href="{{ player_url('trophy_maps') }}">Bilan global par carte</a>
   </section>
 
@@ -22,7 +25,9 @@
     {% else %}
     <div class="empty-state">
       <h2>Aucun mode à trophées dans l’archive</h2>
+      {% if not public_stats_tag %}
       <p>Après une partie à trophées, clique sur « Actualiser » depuis ton tableau de bord.</p>
+      {% endif %}
     </div>
     {% endif %}
   {% endif %}
