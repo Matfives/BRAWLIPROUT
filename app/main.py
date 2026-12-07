@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -54,7 +54,9 @@ from app.skin_catalog import (
     search_skins,
     skin_brawler_options,
     skin_catalog,
+    skin_catalog_by_id,
 )
+from app.skin_collection import read_skin_collection, set_manual_skin
 from app.trophy_chart import present_trophy_chart
 from app.trophy_map_stats import SURVIVOR_FORMATS, TROPHY_MAP_PERIODS, TrophyMapFilters, read_trophy_map_report
 from app.trophy_history import (
@@ -385,20 +387,90 @@ def trophy_map_image(image_id: int):
     return Response(image, media_type="image/webp", headers={"Cache-Control": "public, max-age=3600"})
 
 
-@app.get("/skins", response_class=HTMLResponse)
-def skin_catalog_page(request: Request, q: str = "", brawler: str = "", rarity: str = "", page: int = 1):
+def _skin_filters(q: str = "", brawler: str = "", rarity: str = "", collection: bool = False) -> dict[str, str]:
     filters = {"q": q.strip(), "brawler": brawler.strip(), "rarity": rarity.strip()}
+    if collection:
+        filters["collection"] = "1"
+    return filters
+
+
+@app.get("/skins", response_class=HTMLResponse)
+def skin_catalog_page(request: Request, page: int = 1, filters: dict[str, str] = Depends(_skin_filters)):
+    statuses = {}
+    collection_error = None
+    try:
+        player_tag = load_player_tag()
+        statuses = read_skin_collection(request.app.state.collector.archive_path, player_tag)
+    except ConfigurationError as error:
+        collection_error = str(error)
+    except sqlite3.Error:
+        collection_error = "La collection locale de skins est indisponible."
+
     return templates.TemplateResponse(
         request=request,
         name="skins.html",
         context={
             "filters": filters,
-            "result": search_skins(filters["q"], filters["brawler"], filters["rarity"], page=page),
+            "result": search_skins(
+                filters["q"], filters["brawler"], filters["rarity"],
+                page=page, included_ids=statuses if "collection" in filters else None,
+            ),
             "brawler_options": skin_brawler_options(),
             "rarity_options": SKIN_RARITIES,
             "catalog_available": bool(skin_catalog()),
             "images_available": SKIN_IMAGES_PATH.is_file(),
+            "skin_statuses": statuses,
+            "collection_error": collection_error,
         },
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+def _same_origin_post(request: Request) -> bool:
+    origin = request.headers.get("origin")
+    fetch_site = request.headers.get("sec-fetch-site")
+    return (origin is None or origin == str(request.base_url).rstrip("/")) and fetch_site in (
+        None, "same-origin", "none",
+    )
+
+
+@app.post("/skins/{skin_id}/collection")
+async def update_skin_collection(
+    request: Request, skin_id: int, page: int = 1, filters: dict[str, str] = Depends(_skin_filters),
+):
+    if not _same_origin_post(request):
+        raise HTTPException(status_code=403, detail="Action refusée depuis une autre origine.")
+    if skin_id not in skin_catalog_by_id():
+        raise HTTPException(status_code=404, detail="Skin introuvable dans le catalogue.")
+    try:
+        player_tag = load_player_tag()
+    except ConfigurationError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
+    form = {}
+    if content_type == "application/x-www-form-urlencoded":
+        try:
+            form = parse_qs((await request.body()).decode(), max_num_fields=1)
+        except ValueError:
+            pass
+    action = form.get("action", [""])[0]
+    if action not in ("add", "remove"):
+        raise HTTPException(status_code=422, detail="Action de collection inconnue.")
+
+    try:
+        await asyncio.to_thread(
+            set_manual_skin, request.app.state.collector.archive_path, player_tag, skin_id, owned=action == "add",
+        )
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="La collection locale de skins est indisponible.") from None
+
+    query = urlencode({**filters, "page": page})
+    anchor = "skin-results" if action == "remove" and "collection" in filters else f"skin-{skin_id}"
+    return RedirectResponse(
+        f"{request.url_for('skin_catalog_page').path}?{query}#{anchor}",
+        status_code=303,
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -528,11 +600,7 @@ def _goal_error(request: Request, brawler_id: int, message: str, status_code: in
 
 @app.post("/objectifs/{brawler_id}", response_class=HTMLResponse)
 async def update_prestige_goal(request: Request, brawler_id: int):
-    origin = request.headers.get("origin")
-    fetch_site = request.headers.get("sec-fetch-site")
-    if (origin is not None and origin != str(request.base_url).rstrip("/")) or fetch_site not in (
-        None, "same-origin", "none",
-    ):
+    if not _same_origin_post(request):
         return _goal_error(request, brawler_id, "Action refusée depuis une autre origine.", 403)
     if not 1 <= brawler_id <= SQLITE_MAX_INTEGER:
         return _goal_error(request, brawler_id, "Brawler introuvable.", 404)

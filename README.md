@@ -240,6 +240,10 @@ Les **1 172 illustrations** sont liées aux IDs de skins du dépôt BSInfo CDN. 
 
 ### Données personnelles de skins
 
+Dans `/skins`, clique sur **Je possède ce skin** pour le retrouver avec le filtre **Ma collection**. La carte porte alors la mention **Déclaré manuellement**. Le bouton **Retirer ma déclaration** annule cette sélection. Pour essayer depuis Colt, ouvre `/brawlers/16000001`, clique sur **Voir les skins** et recherche « rockeur ». Le filtre **Rare** peut être combiné avec la recherche et le filtre personnel.
+
+Le suivi manuel fonctionne hors ligne dès que `BRAWL_PLAYER_TAG` est renseigné dans `.env`. Les déclarations et les observations sont conservées dans `battles.sqlite3` par tag joueur et par ID de skin. Si un skin déclaré a aussi été vu équipé, retirer sa déclaration garde l’observation.
+
 La copie archivée du Swagger de l’API officielle décrit `brawlers[*].skin` dans le profil `GET /v1/players/{tag}`. L’objet contient `id` (entier) et `name`. Il renseigne le skin équipé du brawler. La collecte enregistre le statut **Vu sur mon compte** quand le tag du profil correspond et que l’ID du skin appartient à ce brawler dans le catalogue local. Le modèle public du journal `GET /v1/players/{tag}/battlelog` laisse `BattleResult` sans champ de skin documenté. Le suivi se fonde sur les skins équipés et les déclarations manuelles pour compléter l’inventaire. [Portail Supercell](https://developer.brawlstars.com/#/documentation) · [Schéma Swagger archivé](https://gist.github.com/Darkiee12/96b25934b775a2393328891384a57bb1) · [Lecture du champ équipé par BrawlPeek](https://www.brawl-peek.com/en/help/about_the_technology)
 [Règlement de Supercell sur les contenus créés par les fans](https://supercell.com/en/fan-content-policy/fr/)
 

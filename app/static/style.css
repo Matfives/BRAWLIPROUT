@@ -150,7 +150,7 @@ h1 > span { color: var(--gold); }
 .roster-filters:is(.ranked-filters, .trophy-map-filters) { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
 .roster-filters.mode-filters { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
 .roster-filters.mode-showdown-filters { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
-.roster-filters.skin-filters { grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) auto; }
+.roster-filters.skin-filters { grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) auto auto; }
 .ranked-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ranked-reset, .goal-remove {
   display: inline-flex;
@@ -324,7 +324,12 @@ h1 > span { color: var(--gold); }
 .mode-map-link h3 { margin: 8px 4px 10px; font-size: 16px; overflow-wrap: anywhere; }
 .mode-map-thumb { display: grid; place-items: center; height: 128px; border-radius: 8px; background: var(--background); color: var(--muted); font-size: 13px; }
 .mode-map-thumb img { display: block; width: 100%; height: 128px; object-fit: contain; }
-.skin-result-count { margin: 20px 0 12px; color: var(--muted); font-size: 13px; }
+.skin-collection-filter { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 13px; font-weight: 650; cursor: pointer; }
+.skin-collection-filter input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--gold); }
+.skin-collection-filter:has(input:checked) { border-color: #655634; color: var(--gold); }
+.skin-collection-filter:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 3px; }
+.skin-collection-hint { color: var(--muted); font-size: 13px; }
+.skin-result-count { margin: 14px 0 12px; color: var(--muted); font-size: 13px; }
 .skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; }
 .skin-card { display: flex; flex-direction: column; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .skin-art { position: relative; display: grid; place-items: center; aspect-ratio: 1; padding: 8px; border-radius: 8px; background: var(--background); color: var(--muted); font-size: 12px; text-align: center; }
@@ -333,6 +338,13 @@ h1 > span { color: var(--gold); }
 .skin-brawler { min-width: 0; gap: 7px; margin-top: auto; padding-top: 6px; font-size: 12px; overflow-wrap: anywhere; }
 .skin-brawler .brawler-portrait { width: 30px; height: 30px; }
 .skin-brawler p, .skin-pages span { color: var(--muted); }
+.skin-statuses { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 9px; color: var(--muted); font-size: 11px; }
+.skin-statuses span { padding: 3px 6px; border-radius: 5px; background: #282c36; }
+.skin-statuses .skin-status-declared { background: #20302b; color: var(--green); }
+.skin-declaration { margin-top: 9px; }
+.skin-declaration button { width: 100%; min-height: 44px; padding: 5px; background: var(--background); line-height: 1.25; text-align: center; cursor: pointer; }
+.skin-declaration button[value="add"] { color: var(--gold); }
+.skin-declaration button:hover { border-color: var(--gold); }
 .skin-pages { align-items: center; width: fit-content; margin-top: 16px; }
 .skin-pages span { padding-inline: 8px; font-size: 12px; }
 .map-metrics { display: flex; flex-wrap: wrap; gap: 1px; margin: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--border); overflow: hidden; }
@@ -423,6 +435,8 @@ h1 > span { color: var(--gold); }
   .skin-filters .roster-search { grid-column: 1 / -1; }
   .mode-showdown-filters > .roster-filter:last-of-type { grid-column: 1 / -1; }
   .ranked-filter-actions { grid-column: 1 / -1; justify-self: end; }
+  .skin-collection-filter { justify-self: start; }
+  .skin-filters .ranked-filter-actions { grid-column: 2; }
   .ranked-overview { grid-template-columns: minmax(0, 1fr); }
   .battle-columns, .battle-row { column-gap: 14px; padding-inline: 18px; grid-template-columns: 1fr 1.5fr 1fr 1fr .75fr; }
   .profile-card { padding: 26px; }
@@ -474,6 +488,7 @@ h1 > span { color: var(--gold); }
   .map-detail-summary { grid-template-columns: minmax(0, 1fr); }
   .skin-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); gap: 10px; }
   .ranked-filter-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-self: stretch; }
+  .skin-collection-filter, .skin-filters .ranked-filter-actions { grid-column: 1 / -1; }
   .ranked-counts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ranked-counts > div { padding: 10px 12px; }
   .roster-table { font-size: 12px; }

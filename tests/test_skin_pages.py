@@ -3,7 +3,8 @@ from html import unescape
 from urllib.parse import parse_qs, urlsplit
 
 from app import config, main
-from app.skin_catalog import SKINS_PER_PAGE
+from app.skin_catalog import SKINS_PER_PAGE, skin_catalog
+from app.skin_collection import set_manual_skin
 
 
 def test_catalogue_and_its_links_are_available_without_env_or_database(client_factory, archive_path, monkeypatch):
@@ -20,6 +21,7 @@ def test_catalogue_and_its_links_are_available_without_env_or_database(client_fa
         page = client.get("/skins")
         assert page.status_code == 200 and "Catalogue des skins" in page.text
         assert page.text.count('class="skin-card"') == SKINS_PER_PAGE
+        assert "Renseigne BRAWL_PLAYER_TAG" in page.text and "Je possède ce skin" not in page.text
         assert all(source.startswith("/") for source in re.findall(r' src="([^"]+)"', page.text))
 
         unavailable_profile = client.get("/brawlers/16000001")
@@ -40,8 +42,8 @@ def test_catalogue_combines_the_three_filters_and_renders_the_correct_local_asse
     assert 'name="q" value="rOckEUR"' in page.text
     assert '<option value="16000001" selected>Colt</option>' in page.text
     assert '<option value="rare" selected>Rare</option>' in page.text
-    assert '<p class="skin-result-count">1 résultat</p>' in page.text
-    assert "<h2>COLT LE ROCKEUR</h2>" in page.text
+    assert 'id="skin-results">1 résultat</p>' in page.text
+    assert ">COLT LE ROCKEUR</h2>" in page.text
     assert 'src="/skins/illustration/29000002.webp"' in page.text
     assert 'src="/static/brawler-portraits/16000001.webp"' in page.text
     assert requests == []
@@ -50,12 +52,12 @@ def test_catalogue_combines_the_three_filters_and_renders_the_correct_local_asse
 def test_unknown_rarity_and_no_results_are_visible(client_factory):
     client, _ = client_factory()
     unknown = client.get("/skins", params={"q": "star", "brawler": "16000000", "rarity": "unknown"})
-    assert "<h2>SHELLY STAR</h2>" in unknown.text
+    assert ">SHELLY STAR</h2>" in unknown.text
     assert '<option value="unknown" selected>Rareté inconnue</option>' in unknown.text
     assert "<p>Rareté inconnue</p>" in unknown.text
 
     no_result = client.get("/skins", params={"q": "introuvable999"})
-    assert '<p class="skin-result-count">0 résultat</p>' in no_result.text
+    assert 'id="skin-results">0 résultat</p>' in no_result.text
     assert "Aucun skin ne correspond aux filtres" in no_result.text
     assert 'href="/skins">Réinitialiser</a>' in no_result.text
 
@@ -77,7 +79,7 @@ def test_missing_image_pack_keeps_the_skin_name_and_brawler_visible(client_facto
     monkeypatch.setattr(main, "SKIN_IMAGES_PATH", tmp_path / "images_absentes.zip")
     page = client.get("/skins", params={"q": "rockeur", "brawler": "16000001"})
     assert page.status_code == 200
-    assert "<h2>COLT LE ROCKEUR</h2>" in page.text and "<strong>Colt</strong>" in page.text
+    assert ">COLT LE ROCKEUR</h2>" in page.text and "<strong>Colt</strong>" in page.text
     assert "Illustration indisponible" in page.text and 'src="/skins/illustration/' not in page.text
 
 
@@ -91,3 +93,98 @@ def test_brawler_detail_presets_the_same_id_in_the_skin_catalogue(client_factory
     catalogue = client.get(link[1])
     assert '<option value="16000000" selected>Shelly</option>' in catalogue.text
     assert len(requests) == 2  # La collecte de l’accueil fournit le profil et le journal.
+
+
+def test_manual_collection_works_with_only_a_tag_after_restart(client_factory, monkeypatch):
+    monkeypatch.delenv("BRAWL_API_TOKEN")
+    client, requests = client_factory()
+    with client:
+        detail = client.get("/brawlers/16000001")
+        link = re.search(r'href="([^"]+)">Voir les skins</a>', detail.text)
+        assert link and link[1] == "/skins?brawler=16000001"
+        catalogue = client.get(link[1] + "&q=rockeur")
+        assert '<option value="16000001" selected>Colt</option>' in catalogue.text
+        add = re.search(r'action="(/skins/29000002/collection[^"]+)"', catalogue.text)
+        assert add and "Je possède ce skin" in catalogue.text
+        for _ in range(2):
+            saved = client.post(unescape(add[1]), data={"action": "add"}, follow_redirects=False)
+            assert saved.status_code == 303
+        assert urlsplit(saved.headers["location"]).fragment == "skin-29000002"
+        assert "Déclaré manuellement" in client.get(saved.headers["location"]).text
+    assert requests == []
+
+    client, requests = client_factory()
+    filters = {"collection": "1", "brawler": "16000001", "q": "rockeur", "rarity": "rare", "page": "1"}
+    with client:
+        page = client.get("/skins", params=filters)
+        assert page.headers["cache-control"] == "no-store"
+        assert 'name="collection" value="1" checked' in page.text
+        assert 'id="skin-results">1 résultat</p>' in page.text
+        assert "Déclaré manuellement" in page.text and "Vu sur mon compte" not in page.text
+        assert 'value="remove"' in page.text
+
+        monkeypatch.setenv("BRAWL_PLAYER_TAG", "#8RIVAL")
+        rival = client.get("/skins", params=filters)
+        assert 'id="skin-results">0 résultat</p>' in rival.text
+        monkeypatch.setenv("BRAWL_PLAYER_TAG", "#2ABC123")
+
+        remove = re.search(r'action="(/skins/29000002/collection[^"]+)"', page.text)
+        assert remove
+        result = client.post(unescape(remove[1]), data={"action": "remove"})
+        target = urlsplit(result.history[0].headers["location"])
+        assert parse_qs(target.query) == {key: [value] for key, value in filters.items()}
+        assert target.fragment == "skin-results"
+        assert 'id="skin-results">0 résultat</p>' in result.text
+        assert "Ta collection est vide" in result.text
+        assert "Je possède ce skin" in client.get("/skins?q=rockeur").text
+    assert requests == []
+
+
+def test_collection_filter_paginates_personal_results_only(client_factory, archive_path):
+    colt_skins = [skin for skin in skin_catalog() if skin.brawler_id == 16000001 and "colt" in skin.name.lower()]
+    for skin in colt_skins[: SKINS_PER_PAGE + 1]:
+        set_manual_skin(archive_path, "#2ABC123", skin.id, owned=True)
+    client, requests = client_factory()
+    first = client.get("/skins", params={"q": "colt", "brawler": "16000001", "collection": "1"})
+    assert 'id="skin-results">25 résultats</p>' in first.text
+    link = re.search(r'href="([^"]+)">Suivante</a>', first.text)
+    assert link
+    target = unescape(link[1])
+    assert parse_qs(urlsplit(target).query) == {
+        "q": ["colt"], "brawler": ["16000001"], "collection": ["1"], "page": ["2"],
+    }
+    second = client.get(target)
+    assert 'aria-current="page">Page 2 sur 2</span>' in second.text
+    assert second.text.count('class="skin-card"') == 1
+    assert f'id="skin-{colt_skins[SKINS_PER_PAGE].id}"' in second.text
+    assert requests == []
+
+
+def test_observed_skin_has_its_own_status_and_outlasts_manual_removal(client_factory, profile):
+    profile["brawlers"].append({"id": 16000001, "name": "COLT", "trophies": 760, "skin": {"id": 29000002}})
+    client, requests = client_factory()
+    assert client.get("/").status_code == 200
+    catalogue = "/skins?collection=1&q=rockeur"
+    observation = client.get(catalogue)
+    assert 'id="skin-results">1 résultat</p>' in observation.text
+    assert "Vu sur mon compte" in observation.text and "Déclaré manuellement" not in observation.text
+    assert "Je possède ce skin" in observation.text
+    action = "/skins/29000002/collection?collection=1&q=rockeur"
+    declared = client.post(action, data={"action": "add"})
+    assert "Vu sur mon compte" in declared.text and "Déclaré manuellement" in declared.text
+    removed = client.post(action, data={"action": "remove"})
+    assert 'id="skin-results">1 résultat</p>' in removed.text
+    assert "Vu sur mon compte" in removed.text and "Déclaré manuellement" not in removed.text
+    assert len(requests) == 2
+
+
+def test_collection_mutation_rejects_another_origin_and_unknown_skin(client_factory, archive_path):
+    client, _ = client_factory()
+    refused = client.post(
+        "/skins/29000002/collection", data={"action": "add"}, headers={"Origin": "https://example.com"},
+    )
+    assert refused.status_code == 403
+    missing = client.post("/skins/29999999/collection", data={"action": "add"})
+    assert missing.status_code == 404
+    assert client.post("/skins/29000002/collection", data={"action": "toggle"}).status_code == 422
+    assert not archive_path.exists()

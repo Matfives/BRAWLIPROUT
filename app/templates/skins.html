@@ -18,18 +18,29 @@
     </div>
     {{ filter_select('brawler', 'Brawler', brawler_options, filters.brawler, 'Tous') }}
     {{ filter_select('rarity', 'Rareté', rarity_options, filters.rarity, 'Toutes') }}
+    <label class="skin-collection-filter">
+      <input type="checkbox" name="collection" value="1"{% if filters.collection %} checked{% endif %}>
+      Ma collection
+    </label>
     <div class="ranked-filter-actions">
       <button class="refresh-button roster-apply" type="submit">Appliquer</button>
       <a class="ranked-reset" href="{{ skins_url }}">Réinitialiser</a>
     </div>
   </form>
 
+  {% if collection_error %}
+  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Ma collection indisponible</strong><p>{{ collection_error }}</p></div></div>
+  {% elif filters.collection %}
+  <p class="skin-collection-hint">Ta collection réunit tes déclarations et les skins vus équipés sur ton compte.</p>
+  {% endif %}
+
   {% if catalog_available %}
-  <p class="skin-result-count">{{ result.total | format_number }} {{ 'résultat' if result.total < 2 else 'résultats' }}</p>
+  <p class="skin-result-count" id="skin-results">{{ result.total | format_number }} {{ 'résultat' if result.total < 2 else 'résultats' }}</p>
   {% if result.skins %}
   <ul class="skin-grid" role="list" aria-labelledby="page-title">
     {% for skin in result.skins %}
-    <li class="skin-card">
+    {% set status = skin_statuses.get(skin.id) %}
+    <li class="skin-card" id="skin-{{ skin.id }}">
       <div class="skin-art">
         {% if images_available and skin.image_size %}
         <img src="{{ url_for('skin_image', skin_id=skin.id).path }}" width="{{ skin.image_size[0] }}" height="{{ skin.image_size[1] }}" alt="" loading="lazy" decoding="async">
@@ -37,7 +48,7 @@
         <span>Illustration indisponible</span>
         {% endif %}
       </div>
-      <h2>{{ skin.name }}</h2>
+      <h2 id="skin-name-{{ skin.id }}">{{ skin.name }}</h2>
       <div class="skin-brawler brawler-identity">
         {{ portrait(skin.brawler_id) }}
         <div>
@@ -45,6 +56,21 @@
           <p>{{ skin.rarity_label }}</p>
         </div>
       </div>
+      {% if status %}
+      <p class="skin-statuses">
+        {% if status.declared %}<span class="skin-status-declared">Déclaré manuellement</span>{% endif %}
+        {% if status.seen_on_profile %}<span>Vu sur mon compte</span>{% endif %}
+      </p>
+      {% endif %}
+      {% if not collection_error %}
+      <form class="skin-declaration" method="post" action="{{ url_for('update_skin_collection', skin_id=skin.id).path }}?{{ dict(filters, page=result.page) | urlencode }}">
+        {% if status and status.declared %}
+        <button class="ranked-reset" type="submit" name="action" value="remove" aria-describedby="skin-name-{{ skin.id }}">Retirer ma déclaration</button>
+        {% else %}
+        <button class="ranked-reset" type="submit" name="action" value="add" aria-describedby="skin-name-{{ skin.id }}">Je possède ce skin</button>
+        {% endif %}
+      </form>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -55,7 +81,9 @@
     {% if result.page < result.page_count %}<a href="{{ skins_url }}?{{ dict(filters, page=result.page + 1) | urlencode }}">Suivante</a>{% endif %}
   </nav>
   {% endif %}
-  {% else %}
+  {% elif filters.collection and not collection_error and not skin_statuses %}
+  <div class="empty-state"><h2>Ta collection est vide</h2><p>Décoche « Ma collection », puis indique les skins que tu possèdes.</p></div>
+  {% elif not (filters.collection and collection_error) %}
   <div class="empty-state"><h2>Aucun skin ne correspond aux filtres</h2><p>Essaie un autre nom ou change les filtres.</p></div>
   {% endif %}
   {% else %}
