@@ -101,9 +101,9 @@ class Collector:
             return await asyncio.shield(task)
         return latest
 
-    async def collect(self, settings: Settings, origin: Origin) -> CollectionResult:
+    async def collect(self, settings: Settings, origin: Origin, *, update_legacy: bool = True) -> CollectionResult:
         # Sur la boucle du serveur, aucun await ne sépare la recherche du démarrage.
-        if origin != "recherche":
+        if origin != "recherche" and update_legacy:
             self._personal_requests.add(settings.player_tag)
         task = self._in_flight.get(settings.player_tag)
         if task is None:
@@ -171,6 +171,14 @@ class Collector:
                 result.trophy_progress = save_trophy_points(self.archive_path, player_tag, result.profile)
             except (sqlite3.Error, OverflowError, UnicodeError):
                 result.trophy_error = True
+            try:
+                mark_reached_goals(self.archive_path, player_tag, result.profile, account_goals=True)
+            except sqlite3.Error:
+                LOGGER.warning("Les objectifs des comptes n’ont pas pu être mis à jour.")
+            try:
+                save_profile_skins(self.archive_path, player_tag, result.profile)
+            except sqlite3.Error:
+                LOGGER.warning("Les observations de skins n’ont pas pu être archivées.")
         if result.items is not None:
             try:
                 result.archive_count = save_battles(self.archive_path, player_tag, result.items)
@@ -182,10 +190,6 @@ class Collector:
             mark_reached_goals(self.archive_path, player_tag, profile)
         except sqlite3.Error:
             LOGGER.warning("L’archive des objectifs de prestige n’a pas pu être mise à jour.")
-        try:
-            save_profile_skins(self.archive_path, player_tag, profile)
-        except sqlite3.Error:
-            LOGGER.warning("La collection locale de skins n’a pas pu être mise à jour.")
 
     @staticmethod
     def _log_result(origin: Origin, result: CollectionResult) -> None:

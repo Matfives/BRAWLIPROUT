@@ -180,7 +180,7 @@ def test_maps_page_groups_survivor_formats_and_preserves_filters_in_links(client
     ])
     filters = {"period": "30", "mode": "showdown", "format": ""}
 
-    page = client.get("/cartes", params=filters)
+    page = client.get("/local/cartes", params=filters)
     assert page.status_code == 200 and page.headers["cache-control"] == "no-store"
     assert page.text.count(">Skull Creek</a>") == 1
     assert '<span class="mobile-label" aria-hidden="true">Entrées</span>3' in page.text
@@ -199,7 +199,7 @@ def test_maps_page_groups_survivor_formats_and_preserves_filters_in_links(client
     assert '<input type="hidden" name="map" value="Skull Creek">' in comparison.text
     assert "100 %" not in comparison.text.split('id="classements-survivant"', 1)[0]
 
-    duo = client.get("/cartes", params={**filters, "format": "duo", "map": name, "brawler": "16000012"})
+    duo = client.get("/local/cartes", params={**filters, "format": "duo", "map": name, "brawler": "16000012"})
     assert '<span class="mobile-label" aria-hidden="true">Entrées</span>1' in duo.text
     assert '<strong class="positive">+4</strong>' in duo.text
     assert '<option value="duo" selected>Duo</option>' in duo.text
@@ -217,7 +217,7 @@ def test_maps_page_shows_trophy_coverage_and_compares_other_brawlers_with_filter
         _entry(now - timedelta(minutes=3), map_name="Sans variation", result="draw"),
         _entry(now - timedelta(minutes=4), 500, map_name="Carte classée", type="soloRanked"),
     ])
-    page = client.get("/cartes", params={"map": "Center Stage", "brawler": str(CROW["id"])})
+    page = client.get("/local/cartes", params={"map": "Center Stage", "brawler": str(CROW["id"])})
     assert page.status_code == 200
     assert '<strong>0</strong>' in page.text
     assert "1 / 2 entrées avec variation connue" in page.text
@@ -232,9 +232,9 @@ def test_maps_page_shows_trophy_coverage_and_compares_other_brawlers_with_filter
 def test_maps_page_works_without_token_and_distinguishes_empty_states(client_factory, archive_path, monkeypatch):
     monkeypatch.delenv("BRAWL_API_TOKEN")
     client, requests = client_factory()
-    assert "Aucune partie à trophées reconnue avec une carte" in client.get("/cartes").text
+    assert "Aucune partie à trophées reconnue avec une carte" in client.get("/local/cartes").text
     assert not archive_path.exists()
     save_battles(archive_path, PLAYER, [_entry(NOW, 4)])
-    assert "Aucune partie à trophées ne correspond aux filtres" in client.get("/cartes?format=duo").text
-    assert 'href="/modes">Modes</a>' in client.get("/tableau-de-bord").text
+    assert "Aucune partie à trophées ne correspond aux filtres" in client.get("/local/cartes?format=duo").text
+    assert 'href="/local/modes">Modes</a>' in client.get("/local/tableau-de-bord").text
     assert requests == []

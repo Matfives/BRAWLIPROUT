@@ -100,7 +100,7 @@ def test_account_page_renders_real_points_and_periods_without_the_api_token(arch
     monkeypatch.delenv("BRAWL_API_TOKEN")
     client, requests = client_factory()
 
-    recent = client.get("/trophees")
+    recent = client.get("/local/trophees")
     assert recent.status_code == 200
     assert recent.headers["cache-control"] == "no-store"
     assert "Évolution du compte — BRAWLIPROUT" in recent.text
@@ -113,7 +113,7 @@ def test_account_page_renders_real_points_and_periods_without_the_api_token(arch
     assert first.isoformat() not in recent.text
 
     for period, label in (("30", "30 jours"), ("all", "Tout le suivi")):
-        response = client.get(f"/trophees?period={period}")
+        response = client.get(f"/local/trophees?period={period}")
         assert f'href="?period={period}" aria-current="page">{label}</a>' in response.text
         assert '<strong class="positive">+50 trophées</strong>' in response.text
         assert "Courbe des trophées du compte" in response.text
@@ -129,14 +129,14 @@ def test_account_page_renders_real_points_and_periods_without_the_api_token(arch
 
 def test_account_page_handles_an_empty_archive_then_a_first_reading(archive_path, client_factory):
     client, requests = client_factory()
-    empty = client.get("/trophees")
+    empty = client.get("/local/trophees")
     assert empty.status_code == 200
     assert "Aucun relevé de trophées" in empty.text
     assert 'class="trophy-chart"' not in empty.text
     assert not archive_path.exists()
 
     _seed(archive_path, [(PLAYER, datetime.now(timezone.utc), 40000)])
-    first = client.get("/trophees?period=inconnue")
+    first = client.get("/local/trophees?period=inconnue")
     assert '<dd>40\u202f000</dd>' in first.text
     assert "Premier relevé" in first.text
     assert 'href="?period=7" aria-current="page">7 jours</a>' in first.text
@@ -148,14 +148,14 @@ def test_account_page_handles_an_empty_archive_then_a_first_reading(archive_path
 
 def test_dashboard_links_the_trophy_total_to_the_local_history(client_factory):
     client, requests = client_factory()
-    home = client.get("/tableau-de-bord")
+    home = client.get("/local/tableau-de-bord")
     assert home.status_code == 200
-    link = home.text.split('<a class="trophy-history-link" href="/trophees">', 1)[1].split("</a>", 1)[0]
+    link = home.text.split('<a class="trophy-history-link" href="/local/trophees">', 1)[1].split("</a>", 1)[0]
     assert '<strong>42\u202f137</strong>' in link
     assert "Évolution du compte" in link
     assert len(requests) == 2
 
-    history = client.get("/trophees")
+    history = client.get("/local/trophees")
     assert '<dd>42\u202f137</dd>' in history.text
-    assert 'href="/tableau-de-bord">Retour au tableau de bord</a>' in history.text
+    assert 'href="/local/tableau-de-bord">Retour au tableau de bord</a>' in history.text
     assert len(requests) == 2

@@ -72,10 +72,10 @@ def test_dashboard_opens_while_collecting_and_click_joins(collector_factory, mon
         collector, _ = collector_factory(respond)
         collect = collector.collect
 
-        async def track_manual(settings, origin):
+        async def track_manual(settings, origin, **kwargs):
             if origin == "manuelle":
                 manual_started.set()
-            return await collect(settings, origin)
+            return await collect(settings, origin, **kwargs)
 
         monkeypatch.setattr(collector, "collect", track_manual)
         async with asyncio.timeout(3):
@@ -83,12 +83,12 @@ def test_dashboard_opens_while_collecting_and_click_joins(collector_factory, mon
                 await started.wait()
                 transport = httpx.ASGITransport(app=main.app)
                 async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
-                    opening = await client.get("/tableau-de-bord")
+                    opening = await client.get("/local/tableau-de-bord")
                     assert opening.status_code == 200
                     assert "Collecte en cours" in opening.text
                     assert 'name="refresh" value="1"' in opening.text
 
-                    refresh = asyncio.create_task(client.get("/tableau-de-bord?refresh=1"))
+                    refresh = asyncio.create_task(client.get("/local/tableau-de-bord?refresh=1"))
                     try:
                         await manual_started.wait()
                         assert not refresh.done()
@@ -101,7 +101,7 @@ def test_dashboard_opens_while_collecting_and_click_joins(collector_factory, mon
                     assert "Suivi commencé aujourd’hui" in response.text
                     assert response.text.count('<li class="battle-row">') == 5
 
-                    passive = await client.get("/tableau-de-bord")
+                    passive = await client.get("/local/tableau-de-bord")
                     assert "ProutMan" in passive.text
                     assert "7 parties archivées" in passive.text
                     assert len(routes) == 2

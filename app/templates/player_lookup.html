@@ -17,11 +17,11 @@
     {% include 'profile_card.html' %}
     <div class="account-actions">
       <a class="ranked-reset searched-brawlers-link" href="{{ url_for('searched_brawler_roster', tag=searched_tag[1:]).path }}">Ses brawlers</a>
-      {% if account and account.primary_tag == searched_tag %}
+      {% if signed_in_account and signed_in_account.primary_tag == searched_tag %}
       <span>Profil principal</span>
-      {% elif account %}
+      {% elif signed_in_account %}
       <form method="post" action="{{ url_for('set_primary_profile', tag=searched_tag[1:]).path }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
         <button type="submit" class="ranked-reset">Définir comme profil principal</button>
       </form>
       {% else %}

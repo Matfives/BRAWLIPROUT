@@ -2,7 +2,7 @@
 {% from 'trophy_controls.html' import trophy_period_picker, trophy_variation %}
 
 {% block title %}Évolution du compte — BRAWLIPROUT{% endblock %}
-{% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour au tableau de bord</a>{% endblock %}
+{% block navigation %}<a href="{{ player_url('dashboard') }}">Retour au tableau de bord</a>{% endblock %}
 
 {% block content %}
   <header class="intro">

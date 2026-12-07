@@ -1,0 +1,4 @@
+{% if player_scope.account_id is not none %}
+<input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+<input type="hidden" name="player_tag" value="{{ player_scope.tag }}">
+{% endif %}

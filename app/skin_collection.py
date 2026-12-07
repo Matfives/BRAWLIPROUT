@@ -1,4 +1,4 @@
-"""Déclarations et skins équipés observés dans le profil, par tag joueur."""
+"""Déclarations de skins par compte et observations partagées par tag."""
 
 import sqlite3
 from contextlib import closing
@@ -18,6 +18,14 @@ CREATE_PLAYER_SKINS = """
         PRIMARY KEY (player_tag, skin_id)
     )
 """
+CREATE_ACCOUNT_SKINS = """
+    CREATE TABLE IF NOT EXISTS account_skin_declarations (
+        account_id INTEGER NOT NULL REFERENCES brawliprout_accounts(id) ON DELETE CASCADE,
+        player_tag TEXT NOT NULL,
+        skin_id INTEGER NOT NULL CHECK (skin_id > 0),
+        PRIMARY KEY (account_id, player_tag, skin_id)
+    )
+"""
 
 
 @dataclass(frozen=True)
@@ -26,28 +34,59 @@ class SkinStatus:
     seen_on_profile: bool
 
 
-def read_skin_collection(path: Path, player_tag: str) -> dict[int, SkinStatus]:
+def read_skin_collection(path: Path, player_tag: str, *, account_id: int | None = None) -> dict[int, SkinStatus]:
     if not path.is_file():
         return {}
     uri = path.resolve().as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True)) as connection:
+    tag = normalize_tag(player_tag)
+    with closing(sqlite3.connect(uri, uri=True)) as connection, connection:
+        connection.execute("BEGIN")
+        statuses = {}
         try:
+            columns = "skin_id, declared, seen_on_profile" if account_id is None else "skin_id, 0, seen_on_profile"
+            criteria = "player_tag = ?" if account_id is None else "player_tag = ? AND seen_on_profile = 1"
             rows = connection.execute(
-                "SELECT skin_id, declared, seen_on_profile FROM player_skins WHERE player_tag = ?",
-                (normalize_tag(player_tag),),
+                f"SELECT {columns} FROM player_skins WHERE {criteria}", (tag,),
             )
+            statuses = {skin_id: SkinStatus(bool(declared), bool(seen)) for skin_id, declared, seen in rows}
         except sqlite3.OperationalError as error:
-            if str(error) == "no such table: player_skins":
-                return {}
-            raise
-        return {skin_id: SkinStatus(bool(declared), bool(seen)) for skin_id, declared, seen in rows}
+            if str(error) != "no such table: player_skins":
+                raise
+        if account_id is not None:
+            try:
+                declared = connection.execute(
+                    "SELECT skin_id FROM account_skin_declarations WHERE account_id = ? AND player_tag = ?",
+                    (account_id, tag),
+                )
+                for (skin_id,) in declared:
+                    statuses[skin_id] = SkinStatus(True, skin_id in statuses)
+            except sqlite3.OperationalError as error:
+                if str(error) != "no such table: account_skin_declarations":
+                    raise
+        return statuses
 
 
-def set_manual_skin(path: Path, player_tag: str, skin_id: int, *, owned: bool) -> None:
+def set_manual_skin(
+    path: Path, player_tag: str, skin_id: int, *, owned: bool, account_id: int | None = None,
+) -> None:
     key = (normalize_tag(player_tag), skin_id)
     if not owned and not path.is_file():
         return
     with closing(sqlite3.connect(path)) as connection, connection:
+        if account_id is not None:
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute(CREATE_ACCOUNT_SKINS)
+            if owned:
+                connection.execute(
+                    "INSERT INTO account_skin_declarations VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                    (account_id, *key),
+                )
+            else:
+                connection.execute(
+                    "DELETE FROM account_skin_declarations WHERE account_id = ? AND player_tag = ? AND skin_id = ?",
+                    (account_id, *key),
+                )
+            return
         connection.execute(CREATE_PLAYER_SKINS)
         if owned:
             connection.execute(

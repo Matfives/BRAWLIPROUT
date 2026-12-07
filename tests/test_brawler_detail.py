@@ -30,17 +30,17 @@ def _insert_shelly_history(path, points):
 
 def test_navigation_and_periods_preserve_filters_without_new_api_requests(client_factory, archive_path):
     client, requests = client_factory()
-    assert client.get("/tableau-de-bord").status_code == 200
+    assert client.get("/local/tableau-de-bord").status_code == 200
     now = datetime.now(timezone.utc)
     dates = [now - timedelta(days=days) for days in (60, 33, 9, 2)]
     _insert_shelly_history(archive_path, list(zip(dates, (700, 740, 776, 790), (1, 1, 1, 1))))
 
-    roster = client.get("/brawlers", params={"q": "ShEl", "sort": "prestige"})
+    roster = client.get("/local/brawlers", params={"q": "ShEl", "sort": "prestige"})
     assert roster.status_code == 200
     assert "Spike" not in roster.text
     link = re.search(r'aria-label="Voir la fiche de Shelly" href="([^"]+)"', roster.text)
     assert link is not None
-    assert unescape(link[1]) == f"/brawlers/{SHELLY}?q=ShEl&sort=prestige"
+    assert unescape(link[1]) == f"/local/brawlers/{SHELLY}?q=ShEl&sort=prestige"
 
     detail = client.get(unescape(link[1]))
     assert detail.status_code == 200
@@ -57,7 +57,7 @@ def test_navigation_and_periods_preserve_filters_without_new_api_requests(client
     for label, amount, count in (("30 jours", "+60", 4), ("Tout le suivi", "+100", 5)):
         period_link = re.search(rf'href="(\?[^"]+)">{label}</a>', detail.text)
         assert period_link is not None
-        period_page = client.get(f"/brawlers/{SHELLY}" + unescape(period_link[1]))
+        period_page = client.get(f"/local/brawlers/{SHELLY}" + unescape(period_link[1]))
         assert period_page.status_code == 200
         assert f'aria-current="page">{label}</a>' in period_page.text
         assert f"{amount} trophées" in period_page.text
@@ -73,24 +73,24 @@ def test_navigation_and_periods_preserve_filters_without_new_api_requests(client
 @pytest.mark.parametrize("brawler_id", ["12345", "inconnu", "0"])
 def test_unknown_brawler_returns_a_french_404_with_a_link_to_the_list(client_factory, brawler_id):
     client, requests = client_factory()
-    assert client.get("/tableau-de-bord").status_code == 200
-    response = client.get(f"/brawlers/{brawler_id}", params={"q": "col", "sort": "progression"})
+    assert client.get("/local/tableau-de-bord").status_code == 200
+    response = client.get(f"/local/brawlers/{brawler_id}", params={"q": "col", "sort": "progression"})
 
     assert response.status_code == 404
     assert '<html lang="fr">' in response.text
     assert "Brawler introuvable" in response.text
-    assert 'href="/brawlers?q=col&amp;sort=progression">Retour aux brawlers</a>' in response.text
+    assert 'href="/local/brawlers?q=col&amp;sort=progression">Retour aux brawlers</a>' in response.text
     assert len(requests) == 2
 
 
 def test_single_point_is_drawn_with_its_date_and_missing_statistics_stay_unknown(client_factory, archive_path):
     client, _ = client_factory()
-    assert client.get("/tableau-de-bord").status_code == 200
+    assert client.get("/local/tableau-de-bord").status_code == 200
     recorded_at = "2024-11-08T10:23:00.000000+00:00"
     with closing(sqlite3.connect(archive_path)) as connection, connection:
         connection.execute("UPDATE brawler_trophy_points SET recorded_at = ? WHERE brawler_id = 16000005", (recorded_at,))
 
-    response = client.get("/brawlers/16000005")
+    response = client.get("/local/brawlers/16000005")
 
     assert response.status_code == 200
     assert '<dd><span class="muted">—</span></dd>' in response.text
@@ -103,7 +103,7 @@ def test_single_point_is_drawn_with_its_date_and_missing_statistics_stay_unknown
 
 def test_trophy_curve_is_split_at_the_observed_prestige_reset(client_factory, archive_path):
     client, _ = client_factory()
-    assert client.get("/tableau-de-bord").status_code == 200
+    assert client.get("/local/tableau-de-bord").status_code == 200
     now = datetime.now(timezone.utc)
     reset = now - timedelta(days=2)
     _insert_shelly_history(archive_path, [
@@ -112,7 +112,7 @@ def test_trophy_curve_is_split_at_the_observed_prestige_reset(client_factory, ar
         (reset, 20, 1),
     ])
 
-    response = client.get(f"/brawlers/{SHELLY}")
+    response = client.get(f"/local/brawlers/{SHELLY}")
     assert response.status_code == 200
     assert "Passage au prestige 1" in response.text
     assert f"{reset.astimezone(PARIS):%d/%m/%Y à %H:%M:%S} · 20 trophées · Passage au prestige 1" in response.text
@@ -126,7 +126,7 @@ def test_trophy_curve_is_split_at_the_observed_prestige_reset(client_factory, ar
 def test_detail_shows_archive_results_and_the_match_trophy_change_for_duels(client_factory, archive_path, profile):
     profile["brawlers"].append({"id": COLT, "name": "COLT", "trophies": 760})
     client, requests = client_factory()
-    home = client.get("/tableau-de-bord")
+    home = client.get("/local/tableau-de-bord")
     assert home.status_code == 200
     assert "Carte de duel" not in home.text
     save_battles(archive_path, PLAYER, [
@@ -148,7 +148,7 @@ def test_detail_shows_archive_results_and_the_match_trophy_change_for_duels(clie
         },
     ])
 
-    response = client.get(f"/brawlers/{COLT}")
+    response = client.get(f"/local/brawlers/{COLT}")
 
     assert response.status_code == 200
     assert "1 partie à trophées archivée" in response.text
@@ -194,10 +194,10 @@ def test_detail_counts_trophy_battles_across_all_periods_and_keeps_recent_ranked
     battlelog["items"] = [*trophy_matches, *ranked_matches, rival_match]
 
     client, requests = client_factory()
-    assert client.get("/tableau-de-bord").status_code == 200
+    assert client.get("/local/tableau-de-bord").status_code == 200
     monkeypatch.delenv("BRAWL_API_TOKEN")
     for period in ("7", "30", "all"):
-        response = client.get(f"/brawlers/{COLT}", params={"period": period})
+        response = client.get(f"/local/brawlers/{COLT}", params={"period": period})
         assert response.status_code == 200
         assert "12 parties à trophées archivées" in response.text
         assert response.text.count('<li class="battle-row">') == 10
@@ -209,14 +209,14 @@ def test_detail_counts_trophy_battles_across_all_periods_and_keeps_recent_ranked
 @pytest.mark.parametrize("corruption", ["database", "payload"])
 def test_detail_reports_an_unreadable_battle_archive(client_factory, archive_path, corruption):
     client, requests = client_factory()
-    assert client.get("/tableau-de-bord").status_code == 200
+    assert client.get("/local/tableau-de-bord").status_code == 200
     if corruption == "database":
         archive_path.write_bytes(b"archive illisible")
     else:
         with closing(sqlite3.connect(archive_path)) as connection, connection:
             connection.execute("UPDATE battles SET payload = ?", ("{",))
 
-    response = client.get(f"/brawlers/{SHELLY}")
+    response = client.get(f"/local/brawlers/{SHELLY}")
 
     assert response.status_code == 200
     assert "Parties à trophées archivées · Donnée indisponible" in response.text
@@ -228,9 +228,9 @@ def test_detail_reports_an_unreadable_battle_archive(client_factory, archive_pat
 def test_detail_handles_empty_histories_and_an_unknown_period(client_factory, profile):
     profile["brawlers"].append({"id": 16000081, "name": "MICO"})
     client, requests = client_factory()
-    assert client.get("/tableau-de-bord").status_code == 200
+    assert client.get("/local/tableau-de-bord").status_code == 200
 
-    response = client.get("/brawlers/16000081?period=inconnue")
+    response = client.get("/local/brawlers/16000081?period=inconnue")
 
     assert response.status_code == 200
     assert "Aucun relevé de trophées" in response.text
@@ -242,9 +242,9 @@ def test_detail_handles_empty_histories_and_an_unknown_period(client_factory, pr
 
 def test_detail_explains_the_absence_of_a_cached_profile(client_factory):
     client, requests = client_factory()
-    response = client.get(f"/brawlers/{SHELLY}")
+    response = client.get(f"/local/brawlers/{SHELLY}")
 
     assert response.status_code == 503
     assert "Aucun profil disponible" in response.text
-    assert 'href="/brawlers">Retour aux brawlers</a>' in response.text
+    assert 'href="/local/brawlers">Retour aux brawlers</a>' in response.text
     assert requests == []

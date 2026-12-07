@@ -1,29 +1,12 @@
 {% extends 'base.html' %}
 
 {% block title %}Rechercher un joueur — BRAWLIPROUT{% endblock %}
-{% block navigation %}
-  {% if local_dashboard_enabled %}<a href="{{ url_for('dashboard').path }}">Mon tableau de bord</a>{% endif %}
-{% endblock %}
+{% block navigation %}{% endblock %}
 
 {% block content %}
   <section class="search-home" aria-labelledby="page-title">
     <h1 id="page-title">Rechercher <span>un joueur</span></h1>
     <p class="intro-text" id="player-search-help">Colle le tag du joueur, avec ou sans #, pour consulter son profil et ses brawlers.</p>
     {% include 'player_search.html' %}
-    <div class="account-actions">
-      {% if account %}
-        {% if account.primary_tag %}
-        <a class="ranked-reset" href="{{ url_for('searched_player_profile', tag=account.primary_tag[1:]).path }}">Mon profil · {{ account.primary_name }}</a>
-        {% endif %}
-        <form method="post" action="{{ url_for('account_logout').path }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="ranked-reset">Se déconnecter</button>
-        </form>
-        <span>Connecté en tant que {{ account.username }}</span>
-      {% else %}
-        <a class="ranked-reset" href="{{ url_for('account_login').path }}">Se connecter</a>
-        <a class="ranked-reset" href="{{ url_for('account_register').path }}">Créer un compte</a>
-      {% endif %}
-    </div>
   </section>
 {% endblock %}

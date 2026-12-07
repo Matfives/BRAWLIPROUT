@@ -80,7 +80,7 @@ def test_previous_battles_are_kept_when_the_skin_table_is_added(archive_path):
 def test_collector_records_profiles_without_an_extra_request(client_factory, archive_path, profile):
     profile["brawlers"][0]["skin"] = {"id": STAR_SHELLY, "name": "SHELLY STAR"}
     client, requests = client_factory()
-    assert client.get("/tableau-de-bord").status_code == 200
-    assert client.get("/tableau-de-bord?refresh=1").status_code == 200
+    assert client.get("/local/tableau-de-bord").status_code == 200
+    assert client.get("/local/tableau-de-bord?refresh=1").status_code == 200
     assert read_skin_collection(archive_path, PLAYER) == {STAR_SHELLY: SkinStatus(False, True)}
     assert len(requests) == 4  # Deux appels par collecte.

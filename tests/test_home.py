@@ -43,7 +43,8 @@ def test_home_displays_search_without_collecting_or_showing_the_default_profile(
         assert '<h1 id="page-title">Rechercher <span>un joueur</span></h1>' in page.text
         assert 'method="get" action="/joueurs"' in page.text
         assert '<label for="player-search-tag">Tag Brawl Stars</label>' in page.text and ">Rechercher</button>" in page.text
-        assert 'href="/tableau-de-bord">Mon tableau de bord</a>' in page.text
+        assert 'href="/connexion">Se connecter</a>' in page.text
+        assert "/tableau-de-bord" not in page.text
         for personal_text in ("Mathis", MATHIS, "MON PROFIL", "Actualiser", "Ma collection", TEST_TOKEN):
             assert personal_text not in page.text
     assert requests == [] and not archive_path.exists()
@@ -53,8 +54,8 @@ def test_searching_two_players_from_home_keeps_their_history_and_default_separat
     monkeypatch.delenv("BRAWL_PLAYER_TAG")
     config.ENV_FILE.write_text('BRAWL_PLAYER_TAG="#MATHIS"\n', encoding="utf-8")
     client, requests = client_factory(_reply)
-    dashboard = client.get("/tableau-de-bord")
-    assert "Mathis" in dashboard.text and 'action="/tableau-de-bord"' in dashboard.text
+    dashboard = client.get("/local/tableau-de-bord")
+    assert "Mathis" in dashboard.text and 'action="/local/tableau-de-bord"' in dashboard.text
 
     for submitted, tag in (("  #8jade  ", JADE), ("9sacha", SACHA)):
         assert "Mathis" not in client.get("/").text
@@ -68,7 +69,7 @@ def test_searching_two_players_from_home_keeps_their_history_and_default_separat
         assert detail.status_code == 200 and f"<dd>{trophies}</dd>" in detail.text
         assert 'href="/">Rechercher un joueur</a>' in detail.text
 
-    assert config.load_player_tag() == MATHIS and "Mathis" in client.get("/tableau-de-bord").text
+    assert config.load_player_tag() == MATHIS and "Mathis" in client.get("/local/tableau-de-bord").text
     assert Counter(request.url.path.split("/")[3] for request in requests) == {MATHIS: 2, JADE: 2, SACHA: 2}
     with closing(sqlite3.connect(archive_path)) as connection:
         assert dict(connection.execute("SELECT player_tag, trophies FROM account_trophy_points")) == {
@@ -96,9 +97,11 @@ def test_public_mode_closes_local_pages_and_mutations_but_keeps_the_catalogue(cl
         "/tableau-de-bord", "/tableau-de-bord?refresh=1", "/brawlers", f"/brawlers/{COLT}",
         "/trophees", "/objectifs", "/ranked", "/cartes", "/modes", "/modes/showdown", "/modes/showdown/carte",
     ):
-        assert client.get(path).status_code == 404
-    assert client.post(f"/objectifs/{COLT}", data={"action": "remove"}).status_code == 404
-    assert client.post(f"/skins/{ROCKSTAR_COLT}/collection", data={"action": "remove"}).status_code == 404
+        assert client.get("/local" + path).status_code == 404
+    assert client.post(f"/local/objectifs/{COLT}", data={"action": "remove"}).status_code == 404
+    assert client.post(f"/local/skins/{ROCKSTAR_COLT}/collection", data={"action": "remove"}).status_code == 404
+    dashboard = client.get("/tableau-de-bord", follow_redirects=False)
+    assert dashboard.status_code == 303 and dashboard.headers["location"] == "/connexion?retour=profil"
     catalogue = client.get("/skins?q=rockeur&collection=1")
     assert catalogue.status_code == 200 and "COLT LE ROCKEUR" in catalogue.text
     for private_text in ("Déclaré manuellement", "Je possède ce skin", 'name="collection"', "/tableau-de-bord"):

@@ -126,7 +126,7 @@ def test_maps_page_renders_the_examples_after_opening_a_map(client_factory, arch
         for index, rank in enumerate([1, 3, 4])
     ] + [_showdown(NOW - timedelta(minutes=20), 5, mode="duoShowdown")])
     client, requests = client_factory()
-    page = client.get("/cartes")
+    page = client.get("/local/cartes")
     assert page.status_code == 200 and '<figure class="map-preview">' not in page.text
     card = re.search(r'href="([^"]+)"[^>]*>Skull Creek</a>', page.text)
     assert card is not None
@@ -144,11 +144,11 @@ def test_maps_page_renders_the_examples_after_opening_a_map(client_factory, arch
     assert 'max="4" value="0"' in solo and "<td>0 %</td>" in solo and "<td>50 %</td>" in solo
     assert "Victoires selon ta règle" not in solo
 
-    duo = client.get("/cartes", params={"map": "Skull Creek", "format": "duo"})
+    duo = client.get("/local/cartes", params={"map": "Skull Creek", "format": "duo"})
     assert 'src="/cartes/apercu/15000945.webp"' in duo.text
     assert 'id="placements-duo-title"' in duo.text and 'id="placements-solo-title"' not in duo.text
 
-    trio = client.get("/cartes", params={"map": "Skull Creek", "format": "trio"})
+    trio = client.get("/local/cartes", params={"map": "Skull Creek", "format": "trio"})
     assert 'id="placements-trio-title"' in trio.text and 'id="placements-duo-title"' not in trio.text
     assert "Victoires selon ta règle : places 1 à 3</dt><dd>2/3</dd>" in trio.text
     assert "Défaites selon ta règle : 4e place</dt><dd>1/3</dd>" in trio.text
@@ -161,7 +161,7 @@ def test_maps_page_shows_empty_histogram_and_unavailable_image_without_an_api_ca
     save_battles(archive_path, PLAYER, [entry])
     client, requests = client_factory()
 
-    page = client.get("/cartes", params={"map": "Carte inconnue"})
+    page = client.get("/local/cartes", params={"map": "Carte inconnue"})
     assert page.status_code == 200
     assert "0 classement connu sur 1 partie" in page.text
     assert "Aucun classement exploitable dans ce format." in page.text

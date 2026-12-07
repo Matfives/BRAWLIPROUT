@@ -32,10 +32,10 @@ def test_catalogued_portraits_are_valid_local_webp_images():
 def test_roster_searches_french_and_api_names_and_keeps_detail_filters(client_factory, profile):
     profile["brawlers"].append({"id": CROW, "name": "CROW", "trophies": 800})
     client, requests = client_factory()
-    assert client.get("/tableau-de-bord").status_code == 200
+    assert client.get("/local/tableau-de-bord").status_code == 200
 
     for query in ("corb", "crow"):
-        roster = client.get("/brawlers", params={"q": query, "sort": "prestige"})
+        roster = client.get("/local/brawlers", params={"q": query, "sort": "prestige"})
         assert roster.status_code == 200
         assert (
             f'src="/static/brawler-portraits/{CROW}.webp" width="112" height="112" alt="" '
@@ -47,7 +47,7 @@ def test_roster_searches_french_and_api_names_and_keeps_detail_filters(client_fa
         assert detail.status_code == 200
         assert "<h1><span>Corbac</span></h1>" in detail.text
         assert f'src="/static/brawler-portraits/{CROW}.webp" width="112" height="112" alt=""' in detail.text
-        assert f'href="/brawlers?q={query}&amp;sort=prestige">Retour aux brawlers</a>' in detail.text
+        assert f'href="/local/brawlers?q={query}&amp;sort=prestige">Retour aux brawlers</a>' in detail.text
 
     image = client.get(f"/static/brawler-portraits/{CROW}.webp")
     assert image.status_code == 200 and image.headers["content-type"] == "image/webp"
@@ -57,13 +57,13 @@ def test_roster_searches_french_and_api_names_and_keeps_detail_filters(client_fa
 def test_an_unknown_id_keeps_its_name_and_uses_a_neutral_portrait(client_factory, profile):
     profile["brawlers"].append({"id": UNKNOWN_ID, "name": "Nouveau brawler"})
     client, _ = client_factory()
-    assert client.get("/tableau-de-bord").status_code == 200
+    assert client.get("/local/tableau-de-bord").status_code == 200
 
-    roster = client.get("/brawlers?q=Nouveau")
-    assert f'aria-label="Voir la fiche de Nouveau brawler" href="/brawlers/{UNKNOWN_ID}?q=Nouveau"' in roster.text
+    roster = client.get("/local/brawlers?q=Nouveau")
+    assert f'aria-label="Voir la fiche de Nouveau brawler" href="/local/brawlers/{UNKNOWN_ID}?q=Nouveau"' in roster.text
     assert 'class="brawler-portrait brawler-portrait-missing brawler-portrait-large" aria-hidden="true"' in roster.text
     assert "<img" not in roster.text
-    detail = client.get(f"/brawlers/{UNKNOWN_ID}")
+    detail = client.get(f"/local/brawlers/{UNKNOWN_ID}")
     assert "<h1><span>Nouveau brawler</span></h1>" in detail.text
     assert 'class="brawler-portrait brawler-portrait-missing brawler-portrait-large" aria-hidden="true"' in detail.text
 
@@ -84,7 +84,7 @@ def test_duels_keep_all_the_players_picks_in_order_on_home_and_detail(client_fac
     }]
     client, requests = client_factory()
 
-    for url in ("/tableau-de-bord", f"/brawlers/{CROW}"):
+    for url in ("/local/tableau-de-bord", f"/local/brawlers/{CROW}"):
         page = client.get(url)
         assert page.status_code == 200
         row = page.text.split('<li class="battle-row">', 1)[1].split("</li>", 1)[0]
@@ -109,11 +109,11 @@ def test_goals_and_ranked_comparison_render_local_portraits_without_profile_fetc
     client, requests = client_factory()
     asset = f'src="/static/brawler-portraits/{CROW}.webp"'
 
-    goals = client.get("/objectifs")
+    goals = client.get("/local/objectifs")
     assert goals.status_code == 200 and asset in goals.text
-    assert f'href="/brawlers/{CROW}#objectif-prestige">Corbac</a>' in goals.text
+    assert f'href="/local/brawlers/{CROW}#objectif-prestige">Corbac</a>' in goals.text
 
-    ranked = client.get("/ranked", params={"map": "Carte classée"})
+    ranked = client.get("/local/ranked", params={"map": "Carte classée"})
     assert ranked.status_code == 200
     comparison = ranked.text.split('id="comparaison-brawlers"', 1)[1].split("</section>", 1)[0]
     assert asset in comparison and ">Corbac</a>" in comparison

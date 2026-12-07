@@ -3,8 +3,8 @@
 
 {% block title %}Cartes à trophées — BRAWLIPROUT{% endblock %}
 {% block navigation %}
-<a href="{{ url_for('trophy_modes').path }}">Modes</a>
-<a href="{{ url_for('dashboard').path }}">Retour au tableau de bord</a>
+<a href="{{ player_url('trophy_modes') }}">Modes</a>
+<a href="{{ player_url('dashboard') }}">Retour au tableau de bord</a>
 {% endblock %}
 
 {% block content %}
@@ -12,7 +12,7 @@
 
   {% include 'trophy_archive_notice.html' %}
   {% if report is not none %}
-  {% set filter_url = url_for('trophy_maps').path %}
+  {% set filter_url = player_url('trophy_maps') %}
   {% set params = dict(period=filters.period, mode=filters.mode, brawler=report.selected_brawler, format=filters.showdown_format) %}
   {% set legacy_maps = true %}
   {% set reset_url = filter_url %}

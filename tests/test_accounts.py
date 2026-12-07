@@ -52,8 +52,8 @@ def test_preferences_for_one_tag_are_independent_and_preserve_existing_battles(a
     accounts.end_session(archive_path, first)
 
     reconnexion = accounts.authenticate(archive_path, "mathis", PASSWORD)
-    assert accounts.read_account(archive_path, reconnexion) == accounts.Account("Mathis", "#8JADE", "Jade")
-    assert accounts.read_account(archive_path, second) == accounts.Account("Camille", "#9SACHA", "Sacha")
+    assert accounts.read_account(archive_path, reconnexion) == accounts.Account(1, "Mathis", "#8JADE", "Jade")
+    assert accounts.read_account(archive_path, second) == accounts.Account(2, "Camille", "#9SACHA", "Sacha")
     assert read_archive(archive_path, "#8JADE") == (1, [battle])
 
 

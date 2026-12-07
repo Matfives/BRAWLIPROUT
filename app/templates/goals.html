@@ -4,7 +4,7 @@
 {% from 'trophy_controls.html' import trophy_variation %}
 
 {% block title %}Mes objectifs — BRAWLIPROUT{% endblock %}
-{% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour au tableau de bord</a>{% endblock %}
+{% block navigation %}<a href="{{ player_url('dashboard') }}">Retour au tableau de bord</a>{% endblock %}
 
 {% block content %}
   <section class="intro" aria-labelledby="page-title">
@@ -32,7 +32,7 @@
     {% for item in goals %}
     <li class="goal-record">
       <div class="goal-record-heading">
-        <h2 class="brawler-identity">{{ portrait(item.goal.brawler_id) }}<a class="brawler-link" href="{{ url_for('brawler_detail', brawler_id=item.goal.brawler_id).path }}#objectif-prestige">{{ item.name }}</a></h2>
+        <h2 class="brawler-identity">{{ portrait(item.goal.brawler_id) }}<a class="brawler-link" href="{{ player_url('brawler_detail', brawler_id=item.goal.brawler_id) }}#objectif-prestige">{{ item.name }}</a></h2>
         {% if item.reached %}<span class="result result-victory">Atteint</span>{% endif %}
       </div>
       <dl class="goal-values">
@@ -45,7 +45,7 @@
           {% if item.variation.delta is not none %}<span class="goal-variation-label">{{ 'Variation' if item.variation.since else 'Variation sur 7 jours' }}</span>{% endif %}
           {{ trophy_variation(item.variation) }}
         </p>
-        <a class="brawler-link goal-history-link" aria-label="Voir l’évolution de {{ item.name }}" href="{{ url_for('brawler_detail', brawler_id=item.goal.brawler_id).path }}?view=cumul#historique-trophees">Voir l’évolution</a>
+        <a class="brawler-link goal-history-link" aria-label="Voir l’évolution de {{ item.name }}" href="{{ player_url('brawler_detail', brawler_id=item.goal.brawler_id) }}?view=cumul#historique-trophees">Voir l’évolution</a>
       </div>
     </li>
     {% endfor %}
@@ -54,7 +54,7 @@
   <div class="empty-state">
     <span class="empty-icon">{{ icon('trophy', 30) }}</span>
     <h2>Aucun objectif de prestige</h2>
-    <p>Choisis un brawler dans <a class="brawler-link" href="{{ url_for('brawler_roster').path }}">Mes brawlers</a> pour suivre un objectif depuis sa fiche.</p>
+    <p>Choisis un brawler dans <a class="brawler-link" href="{{ player_url('brawler_roster') }}">Mes brawlers</a> pour suivre un objectif depuis sa fiche.</p>
   </div>
   {% endif %}
 {% endblock %}

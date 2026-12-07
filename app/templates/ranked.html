@@ -3,7 +3,7 @@
 {% from 'battle_list.html' import battle_table with context %}
 
 {% block title %}Parties classées — BRAWLIPROUT{% endblock %}
-{% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour au tableau de bord</a>{% endblock %}
+{% block navigation %}<a href="{{ player_url('dashboard') }}">Retour au tableau de bord</a>{% endblock %}
 
 {% block content %}
   <section class="intro" aria-labelledby="page-title">
@@ -17,7 +17,7 @@
   {% elif archive_error %}
   <div class="notice" role="status">{{ icon('alert') }}<div><strong>Archive locale indisponible</strong><p>Vérifie que le fichier battles.sqlite3 est accessible.</p></div></div>
   {% elif report is not none %}
-  {% set ranked_url = url_for('ranked_history').path %}
+  {% set ranked_url = player_url('ranked_history') %}
   {% set base_query = dict(period=filters.period, brawler=report.selected_brawler, mode=filters.mode, map=filters.map_name, comparison_sort=comparison_sort) %}
   {% set ranked_query = dict(base_query, teammate=report.selected_teammate) if report.selected_teammate else base_query %}
   <form class="roster-filters ranked-filters" method="get" action="{{ ranked_url }}" aria-label="Filtres des entrées classées">

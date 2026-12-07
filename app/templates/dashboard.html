@@ -3,13 +3,21 @@
 {% block title %}Mon tableau de bord — BRAWLIPROUT{% endblock %}
 
 {% block content %}
+    {% if needs_player %}
+    <section class="search-home" aria-labelledby="page-title">
+      <h1 id="page-title">Choisis ton profil principal</h1>
+      <p class="intro-text">Recherche un joueur par tag, puis clique sur « Définir comme profil principal » sur sa fiche.</p>
+      <a class="refresh-button roster-apply choose-player" href="{{ url_for('home').path }}">Rechercher un joueur</a>
+    </section>
+    {% else %}
     <section class="intro" aria-labelledby="page-title">
       <div>
-        <p class="eyebrow"><span></span> TON TABLEAU DE BORD</p>
+        <p class="eyebrow"><span></span> {{ 'TABLEAU DE BORD LOCAL' if player_scope.account_id is none else 'TON TABLEAU DE BORD' }}</p>
         <h1 id="page-title">Chaque partie <span>compte.</span></h1>
         <p class="intro-text">Ton profil et tes dernières parties, au même endroit.</p>
       </div>
-      <form method="get" action="{{ url_for('dashboard').path }}" class="refresh-form">
+      <form method="get" action="{{ player_url('dashboard') }}" class="refresh-form">
+        {% if player_scope.account_id is not none %}<input type="hidden" name="player_tag" value="{{ player_scope.tag }}">{% endif %}
         <button class="refresh-button" type="submit" name="refresh" value="1">{{ icon('refresh', 18) }} Actualiser</button>
         <span class="refresh-hint">{{ 'Collecte en cours.' if collection_in_progress else 'Après une partie, fais le point.' }}</span>
       </form>
@@ -18,7 +26,7 @@
     {% if config_error %}
     <div class="notice" role="alert">
       {{ icon('alert', 22) }}
-      <div><strong>Connecte ton compte pour commencer</strong><p>{{ config_error }}</p><p>Consulte le README pour configurer ton accès, puis clique sur « Actualiser ».</p></div>
+      <div><strong>{{ 'Collecte indisponible' if player_scope.account_id is not none else 'Connecte ton compte pour commencer' }}</strong><p>{{ config_error }}</p><p>Consulte le README pour configurer ton accès, puis clique sur « Actualiser ».</p></div>
     </div>
     {% endif %}
 
@@ -31,5 +39,5 @@
     {% include 'player_collection.html' %}
 
     {% include 'recent_battles.html' %}
-
+    {% endif %}
 {% endblock %}

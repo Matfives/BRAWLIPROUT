@@ -17,16 +17,29 @@ from app.trophy_history import (
 SQLITE_MAX_INTEGER = 2**63 - 1
 TROPHIES_PER_PRESTIGE = 1_000
 
-CREATE_GOALS = """
+GOAL_COLUMNS = """
+    player_tag TEXT NOT NULL,
+    brawler_id INTEGER NOT NULL CHECK (brawler_id > 0),
+    brawler_name TEXT NOT NULL,
+    target_prestige INTEGER NOT NULL CHECK (target_prestige > 0),
+    created_at TEXT NOT NULL,
+    reached INTEGER NOT NULL DEFAULT 0 CHECK (reached IN (0, 1))
+"""
+
+CREATE_GOALS = f"""
     CREATE TABLE IF NOT EXISTS prestige_goals (
-        player_tag TEXT NOT NULL,
-        brawler_id INTEGER NOT NULL CHECK (brawler_id > 0),
-        brawler_name TEXT NOT NULL,
-        target_prestige INTEGER NOT NULL CHECK (target_prestige > 0),
-        created_at TEXT NOT NULL,
-        reached INTEGER NOT NULL DEFAULT 0 CHECK (reached IN (0, 1)),
+        {GOAL_COLUMNS},
         PRIMARY KEY (player_tag, brawler_id)
     )
+"""
+CREATE_ACCOUNT_GOALS = f"""
+    CREATE TABLE IF NOT EXISTS account_prestige_goals (
+        account_id INTEGER NOT NULL REFERENCES brawliprout_accounts(id) ON DELETE CASCADE,
+        {GOAL_COLUMNS},
+        PRIMARY KEY (account_id, player_tag, brawler_id)
+    );
+    CREATE INDEX IF NOT EXISTS account_goals_pending_by_tag
+        ON account_prestige_goals (player_tag, brawler_id, target_prestige) WHERE reached = 0;
 """
 
 
@@ -132,41 +145,56 @@ def calculate_goal_history(
     return PrestigeGoalHistory(selected, variation)
 
 
+def _goal_owner(player_tag: str, account_id: int | None):
+    tag = normalize_tag(player_tag)
+    if account_id is None:
+        return "prestige_goals", {"player_tag": tag}
+    return "account_prestige_goals", {"account_id": account_id, "player_tag": tag}
+
+
+def _where(parameters: dict) -> str:
+    return " AND ".join(f"{key} = :{key}" for key in parameters)
+
+
 def save_prestige_goal(
-    path: Path, player_tag: str, brawler_id: int, brawler_name: str, target_prestige: int
+    path: Path, player_tag: str, brawler_id: int, brawler_name: str, target_prestige: int,
+    *, account_id: int | None = None,
 ) -> None:
     if type(brawler_id) is not int or not 1 <= brawler_id <= SQLITE_MAX_INTEGER:
         raise ValueError("ID de brawler invalide.")
     if type(target_prestige) is not int or not 1 <= target_prestige <= SQLITE_MAX_INTEGER:
         raise ValueError("Le prestige cible doit être un entier positif.")
 
-    player_tag = normalize_tag(player_tag)
+    table, owner = _goal_owner(player_tag, account_id)
+    key = {**owner, "brawler_id": brawler_id}
     name = brawler_name.strip() or f"Brawler #{brawler_id}"
     created_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    values = {**key, "brawler_name": name, "target_prestige": target_prestige, "created_at": created_at}
     with closing(sqlite3.connect(path)) as connection, connection:
-        connection.execute(CREATE_GOALS)
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.executescript(CREATE_ACCOUNT_GOALS if account_id is not None else CREATE_GOALS)
         # La mise à jour conserve la date de création. Deux soumissions suivent la même clé.
         connection.execute(
-            """
-            INSERT INTO prestige_goals (player_tag, brawler_id, brawler_name, target_prestige, created_at)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT (player_tag, brawler_id) DO UPDATE SET
+            f"""
+            INSERT INTO {table} ({", ".join(values)})
+            VALUES ({", ".join(f":{column}" for column in values)})
+            ON CONFLICT ({", ".join(key)}) DO UPDATE SET
                 brawler_name = excluded.brawler_name,
                 reached = CASE WHEN target_prestige = excluded.target_prestige THEN reached ELSE 0 END,
                 target_prestige = excluded.target_prestige
             """,
-            (player_tag, brawler_id, name, target_prestige, created_at),
+            values,
         )
 
 
-def read_prestige_goals(path: Path, player_tag: str, *, brawler_id: int | None = None) -> list[PrestigeGoal]:
+def read_prestige_goals(
+    path: Path, player_tag: str, *, brawler_id: int | None = None, account_id: int | None = None,
+) -> list[PrestigeGoal]:
     if not path.is_file():
         return []
-    where = "player_tag = ?"
-    parameters = (normalize_tag(player_tag),)
+    table, parameters = _goal_owner(player_tag, account_id)
     if brawler_id is not None:
-        where += " AND brawler_id = ?"
-        parameters += (brawler_id,)
+        parameters["brawler_id"] = brawler_id
 
     uri = path.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as connection:
@@ -174,13 +202,13 @@ def read_prestige_goals(path: Path, player_tag: str, *, brawler_id: int | None =
             rows = connection.execute(
                 f"""
                 SELECT brawler_id, brawler_name, target_prestige, created_at, reached
-                FROM prestige_goals WHERE {where}
+                FROM {table} WHERE {_where(parameters)}
                 ORDER BY created_at, brawler_id
                 """,
                 parameters,
             )
         except sqlite3.OperationalError as error:
-            if str(error) == "no such table: prestige_goals":
+            if str(error) == f"no such table: {table}":
                 return []
             raise
         return [
@@ -189,50 +217,47 @@ def read_prestige_goals(path: Path, player_tag: str, *, brawler_id: int | None =
         ]
 
 
-def mark_reached_goals(path: Path, player_tag: str, profile: dict) -> None:
+def mark_reached_goals(path: Path, player_tag: str, profile: dict, *, account_goals: bool = False) -> None:
     brawlers = profile.get("brawlers")
-    if not isinstance(brawlers, list):
+    if not path.is_file() or not isinstance(brawlers, list):
         return
 
     player_tag = normalize_tag(player_tag)
-    pending = {
-        goal.brawler_id: goal.target_prestige
-        for goal in read_prestige_goals(path, player_tag)
-        if not goal.reached
-    }
-    if not pending:
-        return
-
-    reached = []
+    observations = []
     for brawler in brawlers:
         if not isinstance(brawler, dict):
             continue
         brawler_id, prestige = brawler.get("id"), brawler.get("prestigeLevel")
-        if type(brawler_id) is int and type(prestige) is int and brawler_id in pending:
-            target = pending[brawler_id]
-            if prestige >= target:
-                reached.append((player_tag, brawler_id, target))
-    if not reached:
+        if type(brawler_id) is int and type(prestige) is int and 1 <= brawler_id <= SQLITE_MAX_INTEGER and 1 <= prestige <= SQLITE_MAX_INTEGER:
+            observations.append((player_tag, brawler_id, prestige))
+    if not observations:
         return
 
-    uri = path.resolve().as_uri() + "?mode=rw"
-    with closing(sqlite3.connect(uri, uri=True)) as connection, connection:
-        connection.executemany(
-            "UPDATE prestige_goals SET reached = 1 WHERE player_tag = ? AND brawler_id = ? AND target_prestige = ?",
-            reached,
-        )
-
-
-def remove_prestige_goal(path: Path, player_tag: str, brawler_id: int) -> None:
-    if not path.is_file():
-        return
+    table = "account_prestige_goals" if account_goals else "prestige_goals"
     uri = path.resolve().as_uri() + "?mode=rw"
     with closing(sqlite3.connect(uri, uri=True)) as connection, connection:
         try:
-            connection.execute(
-                "DELETE FROM prestige_goals WHERE player_tag = ? AND brawler_id = ?",
-                (normalize_tag(player_tag), brawler_id),
+            connection.executemany(
+                f"""
+                UPDATE {table} SET reached = 1
+                WHERE player_tag = ? AND brawler_id = ? AND target_prestige <= ? AND reached = 0
+                """,
+                observations,
             )
         except sqlite3.OperationalError as error:
-            if str(error) != "no such table: prestige_goals":
+            if str(error) != f"no such table: {table}":
+                raise
+
+
+def remove_prestige_goal(path: Path, player_tag: str, brawler_id: int, *, account_id: int | None = None) -> None:
+    if not path.is_file():
+        return
+    table, parameters = _goal_owner(player_tag, account_id)
+    parameters["brawler_id"] = brawler_id
+    uri = path.resolve().as_uri() + "?mode=rw"
+    with closing(sqlite3.connect(uri, uri=True)) as connection, connection:
+        try:
+            connection.execute(f"DELETE FROM {table} WHERE {_where(parameters)}", parameters)
+        except sqlite3.OperationalError as error:
+            if str(error) != f"no such table: {table}":
                 raise

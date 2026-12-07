@@ -2,6 +2,6 @@
   {% if searched_tag -%}
   {{ url_for('searched_brawler_detail', tag=searched_tag[1:], brawler_id=brawler_id).path }}
   {%- else -%}
-  {{ url_for('brawler_detail', brawler_id=brawler_id).path }}
+  {{ player_url('brawler_detail', brawler_id=brawler_id) }}
   {%- endif %}
 {%- endmacro %}

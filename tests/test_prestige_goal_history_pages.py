@@ -48,7 +48,7 @@ def test_summary_counts_two_of_five_goals_and_reads_the_timelines_together(clien
         return connection
 
     monkeypatch.setattr(sqlite3, "connect", trace_query)
-    response = client.get("/objectifs")
+    response = client.get("/local/objectifs")
     assert response.status_code == 200
     assert "<strong>2 objectifs atteints sur 5</strong> · 40 %" in response.text
     assert response.text.count(">Atteint</span>") == 2
@@ -58,7 +58,7 @@ def test_summary_counts_two_of_five_goals_and_reads_the_timelines_together(clien
     assert f"depuis le {start.astimezone(PARIS):%d/%m/%Y}" in response.text
     assert "Premier relevé" in response.text
     assert "Variation indisponible" in response.text
-    assert 'href="/brawlers/16000000?view=cumul#historique-trophees">Voir l’évolution</a>' in response.text
+    assert 'href="/local/brawlers/16000000?view=cumul#historique-trophees">Voir l’évolution</a>' in response.text
     assert sum("FROM brawler_trophy_points" in query for query in queries) == 1
     assert requests == []
 
@@ -66,10 +66,10 @@ def test_summary_counts_two_of_five_goals_and_reads_the_timelines_together(clien
 def test_empty_goals_offer_the_roster_even_if_another_player_has_a_goal(client_factory, archive_path):
     save_prestige_goal(archive_path, "#OTHER", SHELLY, "SHELLY", 1)
     client, requests = client_factory()
-    response = client.get("/objectifs")
+    response = client.get("/local/objectifs")
     assert response.status_code == 200
     assert "Aucun objectif de prestige" in response.text
-    assert 'href="/brawlers">Mes brawlers</a>' in response.text
+    assert 'href="/local/brawlers">Mes brawlers</a>' in response.text
     assert 'class="goal-summary"' not in response.text
     assert requests == []
 
@@ -86,7 +86,7 @@ def test_cumulative_chart_keeps_gaps_periods_and_history_when_the_target_changes
         (now - timedelta(days=4), 10, 1),
         (now - timedelta(days=1), 21, 1),
     ])
-    url = f"/brawlers/{SHELLY}"
+    url = f"/local/brawlers/{SHELLY}"
     params = {"view": "cumul", "q": "shel", "sort": "prestige"}
     response = client.get(url, params=params)
     assert response.status_code == 200
@@ -96,7 +96,7 @@ def test_cumulative_chart_keeps_gaps_periods_and_history_when_the_target_changes
     assert "<td>Indisponible</td>" in response.text
     assert '<strong class="positive">+31 trophées</strong>' in response.text
     assert "Voir les relevés (5)" in response.text
-    assert '<a href="/brawlers?q=shel&amp;sort=prestige">Retour aux brawlers</a>' in response.text
+    assert '<a href="/local/brawlers?q=shel&amp;sort=prestige">Retour aux brawlers</a>' in response.text
 
     points = re.findall(r'<circle class="chart-point" cx="([^"]+)" cy="([^"]+)"', response.text)
     segments = re.findall(r'<polyline class="chart-line" points="([^"]+)"', response.text)
@@ -119,7 +119,7 @@ def test_cumulative_chart_keeps_gaps_periods_and_history_when_the_target_changes
             return connection.execute("SELECT * FROM brawler_trophy_points ORDER BY id").fetchall()
 
     before = archived_points()
-    edited = client.post(f"/objectifs/{SHELLY}", data={"target_prestige": "3"}, follow_redirects=False)
+    edited = client.post(f"/local/objectifs/{SHELLY}", data={"target_prestige": "3"}, follow_redirects=False)
     assert edited.status_code == 303
     updated = client.get(url, params=params)
     assert "Cible actuelle · Prestige 3 (3\u202f000 trophées cumulés)" in updated.text
@@ -134,7 +134,7 @@ def test_cumulative_view_handles_an_archive_without_interpretable_points(client_
     client, requests = client_factory()
     save_prestige_goal(archive_path, PLAYER, SPIKE, "SPIKE", 1)
     _insert_history(archive_path, SPIKE, [(datetime.now(timezone.utc), 798, None)])
-    response = client.get(f"/brawlers/{SPIKE}?view=cumul")
+    response = client.get(f"/local/brawlers/{SPIKE}?view=cumul")
     assert response.status_code == 200
     assert "Variation indisponible" in response.text
     assert "Aucun relevé interprétable sur cette période" in response.text

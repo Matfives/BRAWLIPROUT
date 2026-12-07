@@ -29,7 +29,7 @@
     {% if searched_tag %}
     <p class="muted">{{ searched_tag }}</p>
     {% else %}
-    <a class="ranked-reset" href="{{ url_for('skin_catalog_page').path }}?brawler={{ brawler.id }}">Voir les skins</a>
+    <a class="ranked-reset" href="{{ player_url('skin_catalog_page') }}?brawler={{ brawler.id }}">Voir les skins</a>
     {% endif %}
   </div>
   <dl class="brawler-stats" aria-label="Statistiques actuelles">
@@ -53,9 +53,10 @@
     {% if goal_error %}
     <p class="goal-note" role="status">L’archive des objectifs n’est pas accessible.</p>
     {% else %}
-    {% set goal_url = url_for('update_prestige_goal', brawler_id=brawler.id).path %}
+    {% set goal_url = player_url('update_prestige_goal', brawler_id=brawler.id) %}
     <div class="goal-actions">
       <form class="goal-form" method="post" action="{{ goal_url }}">
+        {% include 'player_form_fields.html' %}
         <label class="roster-filter goal-target">
           <span>Prestige cible</span>
           <input type="number" name="target_prestige" min="{{ minimum_goal }}" step="1" required{% if target_goal is not none %} value="{{ target_goal }}"{% endif %}>
@@ -64,6 +65,7 @@
       </form>
       {% if goal %}
       <form method="post" action="{{ goal_url }}">
+        {% include 'player_form_fields.html' %}
         <button type="submit" name="action" value="remove" class="goal-remove">Retirer l’objectif</button>
       </form>
       {% endif %}
