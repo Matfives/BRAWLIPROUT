@@ -38,7 +38,7 @@ def test_navigation_and_periods_preserve_filters_without_new_api_requests(client
     roster = client.get("/brawlers", params={"q": "ShEl", "sort": "prestige"})
     assert roster.status_code == 200
     assert "Spike" not in roster.text
-    link = re.search(r'href="([^"]+)">Shelly</a>', roster.text)
+    link = re.search(r'aria-label="Voir la fiche de Shelly" href="([^"]+)"', roster.text)
     assert link is not None
     assert unescape(link[1]) == f"/brawlers/{SHELLY}?q=ShEl&sort=prestige"
 

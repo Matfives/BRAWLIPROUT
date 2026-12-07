@@ -21,11 +21,15 @@ def test_roster_reuses_home_profile_and_renders_zero_and_missing_values(client_f
     assert roster.status_code == 200
     assert roster.headers["cache-control"] == "no-store"
     assert '<a href="/">Retour à l’accueil</a>' in roster.text
-    assert 'aria-sort="descending"' in roster.text
+    assert '<option value="trophies" selected>' in roster.text
+    assert '<ul class="roster-grid" role="list" aria-labelledby="page-title">' in roster.text
+    assert roster.text.count('<li class="roster-card">') == 3
     assert "3 brawlers débloqués" in roster.text
-    assert roster.text.index("Shelly") < roster.text.index("Spike") < roster.text.index("Polly")
-    assert "<td>0</td>" in roster.text
-    assert '<td><span class="muted">—</span></td>' in roster.text
+    assert roster.text.index("<h2>Shelly</h2>") < roster.text.index("<h2>Spike</h2>") < roster.text.index("<h2>Polly</h2>")
+    assert '<strong>0</strong> trophées' in roster.text
+    assert '<dt>Série actuelle</dt><dd>0</dd>' in roster.text
+    assert '<dt>Prestige</dt><dd><span class="muted">—</span></dd>' in roster.text
+    assert 'aria-label="Voir la fiche de Polly"' not in roster.text
 
     assert client.get("/").status_code == 200
     assert len(requests) == 2
@@ -72,8 +76,8 @@ def test_search_and_sort_render_progress_without_collecting_again(client_factory
     assert sorted_page.status_code == 200
     assert '<option value="progression" selected>' in sorted_page.text
     assert sorted_page.text.index("Colt") < sorted_page.text.index("Shelly") < sorted_page.text.index("Nita")
-    assert ">+24</strong>" in sorted_page.text
-    assert ">0</strong>" in sorted_page.text
+    assert ">+24 trophées</strong>" in sorted_page.text
+    assert ">0 trophées</strong>" in sorted_page.text
     assert f"depuis le {first_shelly.astimezone(PARIS):%d/%m/%Y}" in sorted_page.text
     assert "Suivi commencé" in sorted_page.text
     assert "Passage au prestige 1" in sorted_page.text

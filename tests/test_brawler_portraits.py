@@ -37,8 +37,11 @@ def test_roster_searches_french_and_api_names_and_keeps_detail_filters(client_fa
     for query in ("corb", "crow"):
         roster = client.get("/brawlers", params={"q": query, "sort": "prestige"})
         assert roster.status_code == 200
-        assert f'src="/static/brawler-portraits/{CROW}.webp" width="36" height="36" alt=""' in roster.text
-        link = re.search(r'href="([^"]+)">Corbac</a>', roster.text)
+        assert (
+            f'src="/static/brawler-portraits/{CROW}.webp" width="112" height="112" alt="" '
+            'decoding="async" loading="lazy"' in roster.text
+        )
+        link = re.search(r'aria-label="Voir la fiche de Corbac" href="([^"]+)"', roster.text)
         assert link is not None
         detail = client.get(unescape(link[1]))
         assert detail.status_code == 200
@@ -57,8 +60,8 @@ def test_an_unknown_id_keeps_its_name_and_uses_a_neutral_portrait(client_factory
     assert client.get("/").status_code == 200
 
     roster = client.get("/brawlers?q=Nouveau")
-    assert f'href="/brawlers/{UNKNOWN_ID}?q=Nouveau">Nouveau brawler</a>' in roster.text
-    assert 'class="brawler-portrait brawler-portrait-missing" aria-hidden="true"' in roster.text
+    assert f'aria-label="Voir la fiche de Nouveau brawler" href="/brawlers/{UNKNOWN_ID}?q=Nouveau"' in roster.text
+    assert 'class="brawler-portrait brawler-portrait-missing brawler-portrait-large" aria-hidden="true"' in roster.text
     assert "<img" not in roster.text
     detail = client.get(f"/brawlers/{UNKNOWN_ID}")
     assert "<h1><span>Nouveau brawler</span></h1>" in detail.text
