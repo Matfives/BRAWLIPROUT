@@ -85,6 +85,25 @@ h1 > span { color: var(--gold); }
 .search-home h1 { margin-top: 0; font-size: clamp(34px, 5vw, 54px); }
 .search-home .player-search-form { max-width: none; margin-top: 24px; }
 .search-home .choose-player { margin-top: 20px; }
+.home-favorites { margin-top: 32px; }
+.home-favorites h2 { font-size: 19px; }
+.favorite-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.favorite-list a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.favorite-list a:hover { border-color: var(--gold); }
+.favorite-list strong { color: var(--gold); }
+.favorite-list .player-tag { margin: 0; }
 .refresh-form { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; padding-top: 20px; flex-shrink: 0; }
 .refresh-button { display: inline-flex; align-items: center; gap: 9px; color: #202016; background: var(--gold); font-weight: 750; padding: 11px 22px; border: 1px solid #ffdc7f; border-radius: 9px; cursor: pointer; box-shadow: 0 3px 0 #9c7d2c; transition: background .15s, transform .15s; }
 .refresh-button:hover { background: #ffdb7c; transform: translateY(-1px); }

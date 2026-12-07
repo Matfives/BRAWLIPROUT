@@ -27,6 +27,16 @@
       {% else %}
       <a class="ranked-reset" href="{{ url_for('account_login').path }}?joueur={{ searched_tag[1:] }}">Définir comme profil principal</a>
       {% endif %}
+      {% if favorites_error %}
+      <span role="status">Tes favoris sont momentanément indisponibles.</span>
+      {% elif signed_in_account %}
+      <form method="post" action="{{ url_for('update_favorite', tag=searched_tag[1:]).path }}">
+        <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+        <button type="submit" class="ranked-reset" name="action" value="{{ 'remove' if is_favorite else 'add' }}">{{ 'Retirer des favoris' if is_favorite else 'Ajouter aux favoris' }}</button>
+      </form>
+      {% else %}
+      <a class="ranked-reset" href="{{ url_for('account_login').path }}?joueur={{ searched_tag[1:] }}">Ajouter aux favoris</a>
+      {% endif %}
     </div>
   </div>
   {% include 'weekly_brawler_gains.html' %}

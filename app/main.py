@@ -14,7 +14,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
 from app.account_prestige_trophies import AccountPrestigeTrophyHistory, read_account_prestige_trophy_history
-from app.accounts import save_primary_profile
+from app.accounts import read_favorites, save_primary_profile, set_favorite
 from app.battle_archive import (
     ARCHIVE_DB,
     BRAWLER_HISTORY_LIMIT,
@@ -121,10 +121,18 @@ player_pages = APIRouter(dependencies=[Depends(require_primary_scope)])
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
+    session = current_session(request)
+    favorites, favorites_error = [], False
+    if session is not None:
+        try:
+            favorites = read_favorites(request.app.state.collector.archive_path, session.account.id)
+        except sqlite3.Error:
+            favorites_error = True
     return templates.TemplateResponse(
         request=request,
         name="home.html",
-        headers={"Cache-Control": "no-store"},
+        context={"favorites": favorites, "favorites_error": favorites_error},
+        headers=NO_STORE,
     )
 
 
@@ -295,13 +303,29 @@ async def searched_player_profile(request: Request, tag: str):
     if isinstance(lookup, Response):
         return lookup
     player_tag, result = lookup
-    context = await _profile_context(request.app.state.collector, player_tag, result)
+    collector = request.app.state.collector
+    context = await _profile_context(collector, player_tag, result)
+    session = await asyncio.to_thread(current_session, request)
+    if session is not None:
+        try:
+            favorites = await asyncio.to_thread(read_favorites, collector.archive_path, session.account.id, tag=player_tag)
+            context["is_favorite"] = bool(favorites)
+        except sqlite3.Error:
+            context["favorites_error"] = True
     return templates.TemplateResponse(
         request=request,
         name="player_lookup.html",
         context={**context, "searched_tag": player_tag},
         headers={"Cache-Control": "no-store"},
     )
+
+
+async def _public_profile_snapshot(request: Request, player_tag: str) -> CollectionResult | Response:
+    result = request.app.state.collector.latest(player_tag)
+    if result is not None and result.profile is not None:
+        return result
+    lookup = await _lookup_player(request, player_tag[1:])
+    return lookup if isinstance(lookup, Response) else lookup[1]
 
 
 @app.post("/joueurs/{tag}/profil-principal")
@@ -316,20 +340,50 @@ async def set_primary_profile(request: Request, tag: str):
         return RedirectResponse(login_path, status_code=303, headers=headers)
     require_csrf(await read_account_form(request), session.csrf_token)
 
-    collector = request.app.state.collector
-    result = collector.latest(player_tag)
-    if result is None or result.profile is None:
-        lookup = await _lookup_player(request, player_tag[1:])
-        if isinstance(lookup, Response):
-            return lookup
-        _, result = lookup
+    result = await _public_profile_snapshot(request, player_tag)
+    if isinstance(result, Response):
+        return result
     name = present_profile(result.profile)["name"]
     try:
-        saved = await asyncio.to_thread(save_primary_profile, collector.archive_path, session.token, player_tag, name)
+        saved = await asyncio.to_thread(
+            save_primary_profile, request.app.state.collector.archive_path, session.token, player_tag, name,
+        )
     except sqlite3.Error:
         raise HTTPException(503, ACCOUNT_UNAVAILABLE, headers=headers) from None
     profile_path = request.url_for("searched_player_profile", tag=player_tag[1:]).path
     return RedirectResponse(profile_path if saved else login_path, status_code=303, headers=headers)
+
+
+@app.post("/joueurs/{tag}/favori")
+async def update_favorite(request: Request, tag: str):
+    player_tag = _searched_tag(request, tag)
+    if isinstance(player_tag, Response):
+        return player_tag
+    login_path = request.url_for("account_login").path + "?joueur=" + player_tag[1:]
+    session = await asyncio.to_thread(current_session, request)
+    if session is None:
+        return RedirectResponse(login_path, status_code=303, headers=NO_STORE)
+
+    fields = await read_account_form(request)
+    require_csrf(fields, session.csrf_token)
+    action = fields.get("action")
+    if action not in ("add", "remove"):
+        raise HTTPException(422, "Action de favori inconnue.", headers=NO_STORE)
+    name = None
+    if action == "add":
+        result = await _public_profile_snapshot(request, player_tag)
+        if isinstance(result, Response):
+            return result
+        name = present_profile(result.profile)["name"]
+
+    try:
+        saved = await asyncio.to_thread(
+            set_favorite, request.app.state.collector.archive_path, session.token, player_tag, name=name,
+        )
+    except sqlite3.Error:
+        raise HTTPException(503, "Tes favoris sont momentanément indisponibles.", headers=NO_STORE) from None
+    profile_path = request.url_for("searched_player_profile", tag=player_tag[1:]).path
+    return RedirectResponse(profile_path if saved else login_path, status_code=303, headers=NO_STORE)
 
 
 @local_pages.get("/trophees", response_class=HTMLResponse, name="local_account_trophy_history")
