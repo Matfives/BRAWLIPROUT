@@ -30,8 +30,6 @@ p, h1, h2, h3 { margin: 0; }
 .site-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .site-nav a { display: inline-block; padding: 8px 13px; border: 1px solid var(--border); border-radius: 8px; color: var(--gold); font-size: 13px; font-weight: 650; }
 .site-nav a:hover { background: var(--surface); border-color: var(--gold); }
-.local-badge { display: inline-flex; align-items: center; gap: 9px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 30px; color: #b7bdc8; font-size: 11px; }
-.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
 .intro { padding-block: 51px 31px; display: flex; justify-content: space-between; gap: 24px; align-items: center; }
 .eyebrow { color: var(--muted); letter-spacing: 1.8px; font-size: 10px; font-weight: 700; }
 .intro .eyebrow { color: var(--gold); display: flex; gap: 8px; align-items: center; }
@@ -39,6 +37,9 @@ p, h1, h2, h3 { margin: 0; }
 h1 { margin-top: 9px; font-size: clamp(29px, 3.4vw, 42px); line-height: 1.2; letter-spacing: -1.6px; font-weight: 750; }
 h1 > span { color: var(--gold); }
 .intro-text { color: var(--muted); margin-top: 12px; font-size: 14px; }
+.search-home { width: min(100%, 38rem); margin: clamp(36px, 8vw, 100px) auto; }
+.search-home h1 { margin-top: 0; font-size: clamp(34px, 5vw, 54px); }
+.search-home .player-search-form { max-width: none; margin-top: 24px; }
 .refresh-form { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; padding-top: 20px; flex-shrink: 0; }
 .refresh-button { display: inline-flex; align-items: center; gap: 9px; color: #202016; background: var(--gold); font-weight: 750; padding: 11px 22px; border: 1px solid #ffdc7f; border-radius: 9px; cursor: pointer; box-shadow: 0 3px 0 #9c7d2c; transition: background .15s, transform .15s; }
 .refresh-button:hover { background: #ffdb7c; transform: translateY(-1px); }
@@ -482,7 +483,6 @@ h1 > span { color: var(--gold); }
   .brand { font-size: 18px; gap: 9px; }
   .brand small { font-size: 7px; }
   .brand-mark { height: 38px; width: 38px; font-size: 27px; border-radius: 10px; }
-  .local-badge { display: none; }
   .site-nav a { padding: 7px 9px; font-size: 11px; text-align: center; }
   .intro { padding-block: 32px 26px; flex-direction: column; align-items: flex-start; gap: 20px; }
   h1 { letter-spacing: -1px; font-size: 32px; }

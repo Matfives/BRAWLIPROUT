@@ -1,7 +1,7 @@
 # BRAWLIPROUT
 
 Tracker personnel Brawl Stars en **Python / FastAPI**, avec une page HTML/CSS en français.
-Le site affiche ton pseudo, ton tag, tes trophées actuels et leur évolution depuis le premier relevé, tes **cinq dernières parties** et le nombre de parties archivées à l’adresse **http://127.0.0.1:8000**.
+À l’adresse **http://127.0.0.1:8000/**, recherche un joueur par tag pour consulter son profil et ses brawlers. Ton espace personnel se trouve sur **http://127.0.0.1:8000/tableau-de-bord**, avec tes trophées, ton historique et tes cinq dernières parties.
 
 Chaque partie présente sa date et son heure, son mode, sa carte, ton brawler, le résultat
 ou le classement en Showdown, et la variation de trophées si l’API la fournit.
@@ -32,12 +32,13 @@ Ouvre ensuite `.env` dans VS Code, ou avec cette commande :
 notepad .env
 ```
 
-Renseigne ton jeton et remplace le tag fictif dans `.env`.
+Renseigne ton jeton dans `.env`. Pour activer ton suivi personnel, remplace le tag fictif par le tien.
 
 ```dotenv
 BRAWL_API_TOKEN=
 BRAWL_PLAYER_TAG="#2ABC123"
 BRAWL_COLLECT_INTERVAL_SECONDS=600
+BRAWL_LOCAL_DASHBOARD_ENABLED=1
 ```
 
 - Crée un compte puis un jeton sur le [portail officiel Brawl Stars](https://developer.brawlstars.com/).
@@ -61,9 +62,15 @@ Si le port est déjà utilisé, arrête l’autre serveur avant de relancer cett
 
 ## Rechercher un joueur
 
-Sur l’accueil, saisis un **Tag du joueur** avec ou sans `#`, puis clique sur **Rechercher**. Le lien du profil prend la forme `/joueurs/TAG`, avec le tag en majuscules. Ouvre **Ses brawlers** pour accéder à sa grille et à ses fiches. Le retour depuis une fiche conserve la recherche et le tri du joueur consulté.
+Sur l’accueil, saisis un **Tag Brawl Stars** avec ou sans `#`, puis clique sur **Rechercher**. Le lien du profil prend la forme `/joueurs/TAG`, avec le tag en majuscules. Ouvre **Ses brawlers** pour accéder à sa grille et à ses fiches. **Retour aux brawlers** conserve la recherche et le tri du joueur consulté. Le lien **Rechercher un joueur** te ramène au formulaire.
 
-`BRAWL_API_TOKEN` suffit pour la recherche. Configure `BRAWL_PLAYER_TAG` pour activer le suivi automatique de ton compte. Une consultation enregistre les parties et les relevés sous le tag consulté et réutilise pendant une minute le résultat de la collecte. Les pages du joueur consulté sont en lecture seule. La gestion des objectifs et la déclaration des skins restent accessibles depuis ton espace personnel.
+Le formulaire s’affiche sans configuration, même si l’API est indisponible. `BRAWL_API_TOKEN` suffit pour rechercher un joueur. Une consultation enregistre les parties et les relevés sous le tag consulté et réutilise pendant une minute le résultat de la collecte. Les pages du joueur consulté sont en lecture seule.
+
+## Tableau de bord local
+
+Ouvre **Mon tableau de bord** depuis l’accueil ou rends-toi sur `/tableau-de-bord`. Renseigne `BRAWL_PLAYER_TAG` pour ton suivi personnel. **Actualiser**, tes objectifs et les déclarations de skins sont accessibles depuis cet espace.
+
+Avant un déploiement public, règle `BRAWL_LOCAL_DASHBOARD_ENABLED=0` dans `.env` pour masquer le lien et fermer les pages et actions personnelles. Le catalogue des skins reste consultable. La recherche et les profils par tag restent accessibles. Le collecteur de fond continue à suivre `BRAWL_PLAYER_TAG` lorsqu’il est configuré. La valeur par défaut est `1`.
 
 ## Collecte automatique
 
@@ -74,7 +81,7 @@ strictement positif, puis redémarre le serveur pour appliquer la modification. 
 ou invalide utilise l’intervalle par défaut. Les variables déjà définies dans l’environnement
 PowerShell ont priorité sur `.env`.
 
-L’accueil affiche les dernières données disponibles. **Actualiser** lance une collecte ou rejoint
+Le tableau de bord affiche les dernières données disponibles. **Actualiser** lance une collecte ou rejoint
 celle déjà en cours pour le même joueur. Chaque collecte fait au plus un appel au profil et un
 appel au journal. Le serveur relit le jeton et le tag avant chaque collecte. Après une partie,
 attends qu’elle soit visible dans l’API, puis actualise pour l’afficher.
@@ -132,7 +139,7 @@ Clique sur son pseudo pour filtrer le bilan et parcourir les entrées jouées en
 
 ## Parties à trophées par mode et par carte
 
-Depuis l’accueil, ouvre **Modes** (`/modes`). La liste présente les modes joués, du plus au moins fréquent, avec le nombre de parties et de cartes distinctes. Les formats Solo, Duo et Trio partagent l’entrée **Survivant**. [Noms des modes dans l’assistance Supercell](https://support.supercell.com/brawl-stars/fr/articles/game-modes-13.html)
+Depuis ton tableau de bord, ouvre **Modes** (`/modes`). La liste présente les modes joués, du plus au moins fréquent, avec le nombre de parties et de cartes distinctes. Les formats Solo, Duo et Trio partagent l’entrée **Survivant**. [Noms des modes dans l’assistance Supercell](https://support.supercell.com/brawl-stars/fr/articles/game-modes-13.html)
 
 Choisis un mode, puis une carte pour ouvrir son bilan, son plan et la comparaison des brawlers joués. Le brawler filtré est mis en évidence aux côtés des autres sélections. La période, le brawler et, dans Survivant, le format restent dans l’URL. Le lien du mode dans le fil d’Ariane restaure ces filtres. Par exemple, ouvre **Modes › Survivant**, sélectionne **Duo**, puis ouvre **Skull Creek**. Le retour par **Survivant** conserve le filtre **Duo**.
 
@@ -218,7 +225,7 @@ Les portraits appartiennent à leurs ayants droit. BRAWLIPROUT est un projet de 
 
 ## Équipements de la collection
 
-Dans **Ma collection** sur l’accueil, les gadgets, les pouvoirs star et les hypercharges affichent la quantité possédée et le total disponible. Le site calcule le premier à partir du profil déjà chargé et lit le second dans le catalogue local. Un **?** indique que le total disponible de cette catégorie est inconnu. La mention **Données partielles** décrit la quantité possédée quand le profil est incomplet.
+Dans **Ma collection** sur le tableau de bord, les gadgets, les pouvoirs star et les hypercharges affichent la quantité possédée et le total disponible. Le site calcule le premier à partir du profil déjà chargé et lit le second dans le catalogue local. Un **?** indique que le total disponible de cette catégorie est inconnu. La mention **Données partielles** décrit la quantité possédée quand le profil est incomplet.
 
 L’[instantané local des équipements](app/data/equipment_catalog.json) a été vérifié le **7 décembre 2026**. Chaque maximum compte les IDs distincts de sa catégorie pour les **109 brawlers disponibles** à cette date, y compris les brawlers verrouillés pour le joueur.
 
@@ -234,7 +241,7 @@ Le relevé écarte Buzz l’Éclair, temporaire lors de l’événement Toy Stor
 
 ## Catalogue des skins
 
-Depuis **Ma collection** sur l’accueil, ouvre **Catalogue des skins** (`/skins`). Le lien **Voir les skins** d’une fiche ouvre la même page avec le brawler sélectionné. La recherche par nom et les filtres de brawler et de rareté se combinent dans l’URL. Les résultats s’affichent par pages de 24. Le catalogue et ses illustrations fonctionnent hors ligne dès le premier lancement, sans fichier `.env` ni base `battles.sqlite3`.
+Depuis **Ma collection** sur le tableau de bord, ouvre **Catalogue des skins** (`/skins`). Le lien **Voir les skins** d’une fiche locale ouvre la même page avec le brawler sélectionné. La recherche par nom et les filtres de brawler et de rareté se combinent dans l’URL. Les résultats s’affichent par pages de 24. Le catalogue et ses illustrations fonctionnent hors ligne dès le premier lancement, sans fichier `.env` ni base `battles.sqlite3`.
 
 L’instantané local vérifié le **7 décembre 2026** contient **1 172 skins pour 108 des 111 brawlers** du projet. Les noms de skins et leurs IDs viennent de `GET /skins?lang=fr` de BSInfo, dont la réponse est datée du 28 novembre 2026. Le rattachement se fait par ID Supercell. Les noms français des brawlers sont lus dans `app/data/brawler_catalog.json`. [Documentation BSInfo API](https://api.bsinfox.com/dev) · [Données de l’instantané](app/data/skin_catalog.json)
 
@@ -263,7 +270,7 @@ Depuis la racine du dépôt :
 ```
 
 Les tests utilisent `httpx.MockTransport`, des réponses fictives dans `tests/fixtures/` et une base SQLite
-temporaire. Ils vérifient le rendu HTML de la route `/` avec leur propre configuration.
+temporaire. Ils vérifient le rendu HTML de l’accueil et du tableau de bord avec leur propre configuration.
 Ils couvrent notamment le tri et la limite de cinq parties, les équipes et joueurs en Showdown,
 le rafraîchissement, les changements d’heure, les variations positives/négatives/nulles, les champs
 manquants, les erreurs API/réseau, l’échappement HTML et l’absence du jeton dans le HTML et les logs.
@@ -281,11 +288,11 @@ Le démarrage local peut aussi être vérifié, serveur lancé, depuis un deuxi�
 (Invoke-WebRequest -Uri http://127.0.0.1:8000 -UseBasicParsing).StatusCode
 ```
 
-Le résultat attendu est `200`, même sans configuration : la page explique alors comment la compléter.
+Le résultat attendu est `200`, même sans configuration. L’accueil affiche le formulaire de recherche.
 
 ### À valider avec ton compte
 
-La connexion à un vrai compte nécessite ton jeton personnel et une IP autorisée. Après configuration :
+La connexion à un vrai compte nécessite ton jeton personnel et une IP autorisée. Après configuration, ouvre `/tableau-de-bord`.
 
 1. Vérifie que le pseudo, le tag et le total de trophées correspondent au jeu.
 2. Compare les cinq dernières parties, leurs brawlers, cartes et résultats avec ton journal en jeu.
@@ -306,7 +313,8 @@ app/
   battle_time.py      # Lecture des dates du journal
   trophy_history.py   # Relevés SQLite du compte et des brawlers
   presentation.py     # Tri, recherche du brawler et formatage
-  templates/index.html
+  templates/home.html
+  templates/dashboard.html
   static/             # CSS et icône locales
 tests/                # Tests isolés et réponses API simulées
 ```

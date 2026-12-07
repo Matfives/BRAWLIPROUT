@@ -2,7 +2,10 @@
 {% set message = 'Aucun profil disponible' if profile_unavailable else 'Brawler introuvable' %}
 
 {% block title %}{{ message }} — BRAWLIPROUT{% endblock %}
-{% block navigation %}<a href="{{ roster_url }}">Retour aux brawlers</a>{% endblock %}
+{% block navigation %}
+<a href="{{ roster_url }}">Retour aux brawlers</a>
+<a href="{{ url_for('home').path }}">Rechercher un joueur</a>
+{% endblock %}
 
 {% block content %}
   <section class="intro" aria-labelledby="page-title">
@@ -10,7 +13,7 @@
       <h1 id="page-title">{{ message }}</h1>
       {% if profile_unavailable %}
       <p class="intro-text">{{ profile_error or 'Le profil du joueur n’a pas encore été chargé.' }}</p>
-      <p class="intro-text">Depuis l’<a class="brawler-link" href="{{ url_for('dashboard').path }}">accueil</a>, clique sur « Actualiser » pour récupérer ton profil.</p>
+      <p class="intro-text">Depuis le <a class="brawler-link" href="{{ url_for('dashboard').path }}">tableau de bord</a>, clique sur « Actualiser » pour récupérer ton profil.</p>
       {% else %}
       <p class="intro-text">{{ 'Ce brawler ne figure pas parmi ses brawlers débloqués.' if searched_tag else 'Ce brawler ne figure pas dans ta liste de brawlers débloqués.' }}</p>
       {% endif %}

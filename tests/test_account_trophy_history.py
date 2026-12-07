@@ -148,7 +148,7 @@ def test_account_page_handles_an_empty_archive_then_a_first_reading(archive_path
 
 def test_dashboard_links_the_trophy_total_to_the_local_history(client_factory):
     client, requests = client_factory()
-    home = client.get("/")
+    home = client.get("/tableau-de-bord")
     assert home.status_code == 200
     link = home.text.split('<a class="trophy-history-link" href="/trophees">', 1)[1].split("</a>", 1)[0]
     assert '<strong>42\u202f137</strong>' in link
@@ -157,5 +157,5 @@ def test_dashboard_links_the_trophy_total_to_the_local_history(client_factory):
 
     history = client.get("/trophees")
     assert '<dd>42\u202f137</dd>' in history.text
-    assert 'href="/">Retour à l’accueil</a>' in history.text
+    assert 'href="/tableau-de-bord">Retour au tableau de bord</a>' in history.text
     assert len(requests) == 2

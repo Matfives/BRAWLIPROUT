@@ -8,8 +8,9 @@
 {% block navigation %}
 {% if searched_tag %}
 <a href="{{ url_for('searched_player_profile', tag=searched_tag[1:]).path }}">Retour au profil</a>
+<a href="{{ url_for('home').path }}">Rechercher un joueur</a>
 {% else %}
-<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>
+<a href="{{ url_for('dashboard').path }}">Retour au tableau de bord</a>
 {% endif %}
 {% endblock %}
 
@@ -35,7 +36,7 @@
     <div>
       <strong>Aucun profil disponible</strong>
       {% if profile_error %}<p>{{ profile_error }}</p>{% endif %}
-      <p>Reviens à l’accueil et clique sur « Actualiser » pour récupérer ton profil.</p>
+      <p>Ouvre le tableau de bord et clique sur « Actualiser » pour récupérer ton profil.</p>
     </div>
   </div>
   {% else %}

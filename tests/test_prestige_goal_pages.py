@@ -13,7 +13,7 @@ SPIKE = 16000005
 def test_goal_lifecycle_from_brawler_detail_keeps_trophy_history(client_factory, archive_path, profile):
     profile["brawlers"].append({"id": COLT, "name": "COLT", "trophies": 760, "prestigeLevel": 1})
     client, requests = client_factory()
-    home = client.get("/")
+    home = client.get("/tableau-de-bord")
     assert '<a href="/objectifs">Mes objectifs</a>' in home.text
     before = read_brawler_history(archive_path, PLAYER, COLT, days=None)
     assert len(before.points) == 1
@@ -53,12 +53,12 @@ def test_reached_goal_and_detail_are_available_after_restart_without_any_api_req
     client_factory, profile, monkeypatch
 ):
     client, requests = client_factory()
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
     created = client.post(f"/objectifs/{SHELLY}", data={"target_prestige": "2"})
     assert "Atteint" not in created.text
 
     profile["brawlers"][0].update(prestigeLevel=2, trophies=12)
-    assert client.get("/?refresh=1").status_code == 200
+    assert client.get("/tableau-de-bord?refresh=1").status_code == 200
     assert len(requests) == 4
     assert ">Atteint</span>" in client.get("/objectifs").text
 
@@ -86,7 +86,7 @@ def test_reached_goal_and_detail_are_available_after_restart_without_any_api_req
 def test_unknown_prestige_can_follow_a_positive_target_without_inventing_a_value(client_factory, archive_path, profile):
     profile["brawlers"][1].pop("trophies")
     client, requests = client_factory()
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
     detail = client.get(f"/brawlers/{SPIKE}")
 
     assert "Prestige actuel inconnu" in detail.text
@@ -101,16 +101,16 @@ def test_unknown_prestige_can_follow_a_positive_target_without_inventing_a_value
 
 def test_reached_goal_keeps_its_status_after_a_lower_reading(client_factory, profile, monkeypatch):
     client, requests = client_factory()
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
     assert client.post(f"/objectifs/{SHELLY}", data={"target_prestige": "2"}).status_code == 200
 
     shelly = profile["brawlers"][0]
     shelly["prestigeLevel"] = 2
     trophies = shelly.pop("trophies")
-    assert client.get("/?refresh=1").status_code == 200
+    assert client.get("/tableau-de-bord?refresh=1").status_code == 200
 
     shelly.update(prestigeLevel=1, trophies=trophies)
-    assert client.get("/?refresh=1").status_code == 200
+    assert client.get("/tableau-de-bord?refresh=1").status_code == 200
     assert len(requests) == 6
 
     monkeypatch.delenv("BRAWL_API_TOKEN")
@@ -128,7 +128,7 @@ def test_reached_goal_keeps_its_status_after_a_lower_reading(client_factory, pro
 @pytest.mark.parametrize("target", ["0", "1", "2.5", "2e1", str(2**63), ""])
 def test_post_rejects_an_invalid_or_too_low_target(client_factory, archive_path, target):
     client, requests = client_factory()
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
 
     response = client.post(f"/objectifs/{SHELLY}", data={"target_prestige": target})
     assert response.status_code == 422
@@ -191,7 +191,7 @@ def test_threshold_and_confirmed_prestige_have_distinct_status_on_both_pages(cli
     save_prestige_goal(archive_path, PLAYER, SHELLY, "SHELLY", 1)
     shelly = profile["brawlers"][0]
     shelly.update(prestigeLevel=0, trophies=1000)
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
     pages = ("/objectifs", f"/brawlers/{SHELLY}")
 
     for path in pages:
@@ -202,9 +202,9 @@ def test_threshold_and_confirmed_prestige_have_distinct_status_on_both_pages(cli
     # Le prestige peut être confirmé sans trophées, puis disparaître du profil.
     shelly["prestigeLevel"] = 1
     shelly.pop("trophies")
-    assert client.get("/?refresh=1").status_code == 200
+    assert client.get("/tableau-de-bord?refresh=1").status_code == 200
     shelly.pop("prestigeLevel")
-    assert client.get("/?refresh=1").status_code == 200
+    assert client.get("/tableau-de-bord?refresh=1").status_code == 200
     assert len(requests) == 6
 
     for path in pages:
@@ -220,12 +220,12 @@ def test_progress_does_not_apply_an_old_prestige_to_a_new_trophy_count(
 ):
     save_prestige_goal(archive_path, PLAYER, SHELLY, "SHELLY", 3)
     client, requests = client_factory()
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
 
     shelly = profile["brawlers"][0]
     shelly.pop("prestigeLevel")
     shelly["trophies"] = 12
-    assert client.get("/?refresh=1").status_code == 200
+    assert client.get("/tableau-de-bord?refresh=1").status_code == 200
     pages = ("/objectifs", f"/brawlers/{SHELLY}")
 
     for path in pages:

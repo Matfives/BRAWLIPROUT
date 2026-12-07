@@ -4,7 +4,7 @@
 {% block title %}Cartes à trophées — BRAWLIPROUT{% endblock %}
 {% block navigation %}
 <a href="{{ url_for('trophy_modes').path }}">Modes</a>
-<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>
+<a href="{{ url_for('dashboard').path }}">Retour au tableau de bord</a>
 {% endblock %}
 
 {% block content %}
@@ -54,7 +54,7 @@
     <p>Choisis une autre période, un autre mode, un autre brawler ou un autre format.</p>
     {% else %}
     <h2>Aucune partie à trophées reconnue avec une carte</h2>
-    <p>Après une partie à trophées, clique sur « Actualiser » depuis l’accueil.</p>
+    <p>Après une partie à trophées, clique sur « Actualiser » depuis ton tableau de bord.</p>
     {% endif %}
   </div>
   {% endif %}

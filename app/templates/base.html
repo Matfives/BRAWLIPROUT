@@ -29,20 +29,24 @@
 
   <a class="skip-link" href="#contenu">Aller au contenu</a>
   <header class="site-header shell">
-    <a class="brand" href="{{ url_for('dashboard').path }}" aria-label="BRAWLIPROUT, accueil">
+    <a class="brand" href="{{ url_for('home').path }}" aria-label="BRAWLIPROUT, accueil">
       <span class="brand-mark" aria-hidden="true">B<span>!</span></span>
       <span>BRAWLI<span class="brand-accent">PROUT</span><small>MON TRACKER BRAWL STARS</small></span>
     </a>
     <div class="header-actions">
       <nav class="site-nav" aria-label="Navigation principale">
         {% block navigation %}
+        {% if request.url.path == url_for('dashboard').path %}
+        <a href="{{ url_for('home').path }}">Rechercher un joueur</a>
+        {% else %}
+        <a href="{{ url_for('dashboard').path }}">Tableau de bord</a>
+        {% endif %}
         <a href="{{ url_for('brawler_roster').path }}">Mes brawlers</a>
         <a href="{{ url_for('trophy_modes').path }}">Modes</a>
         <a href="{{ url_for('ranked_history').path }}">Classé</a>
         <a href="{{ url_for('prestige_goals').path }}">Mes objectifs</a>
         {% endblock %}
       </nav>
-      <span class="local-badge"><span class="status-dot"></span> Espace personnel · local</span>
     </div>
   </header>
 
