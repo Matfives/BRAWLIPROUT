@@ -22,6 +22,7 @@ from app.battle_archive import (
 from app.brawler_catalog import brawler_catalog, brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag
+from app.equipment_catalog import read_equipment_totals
 from app.map_previews import find_map_preview, read_map_preview
 from app.player_collection import PlayerCollection, summarize_player_collection
 from app.prestige_goals import (
@@ -105,6 +106,7 @@ async def dashboard(request: Request, refresh: bool = False):
     context = {
         "profile": None,
         "player_collection": PlayerCollection(),
+        "equipment_totals": read_equipment_totals(),
         "battles": [],
         "player_tag": None,
         "config_error": None,

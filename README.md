@@ -210,6 +210,22 @@ Les portraits sont servis depuis le site local. La recherche accepte les noms fr
 
 Les portraits appartiennent à leurs ayants droit. BRAWLIPROUT est un projet de fans indépendant de Supercell.
 
+## Équipements de la collection
+
+Dans **Ma collection** sur l’accueil, les gadgets, les pouvoirs star et les hypercharges affichent la quantité possédée et le total disponible. Le site calcule le premier à partir du profil déjà chargé et lit le second dans le catalogue local. Un **?** indique que le total disponible de cette catégorie est inconnu. La mention **Données partielles** décrit la quantité possédée quand le profil est incomplet.
+
+L’[instantané local des équipements](app/data/equipment_catalog.json) a été vérifié le **7 décembre 2026**. Chaque maximum compte les IDs distincts de sa catégorie pour les **109 brawlers disponibles** à cette date, y compris les brawlers verrouillés pour le joueur.
+
+| Équipement | Maximum | Couverture des brawlers disponibles | Source |
+| --- | ---: | ---: | --- |
+| Gadgets | **218** | 109 sur 109 | [BSInfo – Gadgets](https://api.bsinfox.com/gadgets?lang=en) |
+| Pouvoirs star | **218** | 109 sur 109 | [BSInfo – Pouvoirs star](https://api.bsinfox.com/starpower?lang=en) |
+| Hypercharges | **109** | 109 sur 109 | [BSInfo – Hypercharges](https://api.bsinfox.com/hypercharge?lang=en) |
+
+Les trois listes contiennent les mêmes IDs de brawler que le répertoire BSInfo. Les gadgets et pouvoirs star des 108 brawlers disponibles dans le relevé BrawlAPI antérieur ont les mêmes IDs dans les deux sources. Les équipements des Grenouilles du tonnerre figurent dans les notes de Supercell. Chaque ID retenu dans les trois catégories a une possession observée par BSInfo. Les hypercharges sont comptées dans leur propre liste. [Liste des brawlers BSInfo](https://api.bsinfox.com/brawlers?lang=en) · [Liste des brawlers BrawlAPI](https://api.brawlapi.com/v1/brawlers.json) · [Notes de novembre 2026](https://supercell.com/brawlstars/fr/blog/game-updates/notes-de-patch-novembre-2026/)
+
+Le relevé écarte Buzz l’Éclair, temporaire lors de l’événement Toy Story de 2024–2025. Les équipements de Rey et Ruby étaient annoncés pour Brawlidays et leur possession restait à zéro dans les listes au moment de la vérification. [Événement Toy Story](https://supercell.com/brawlstars/en/blog/release-notes/patch-notes-toy-story/) · [Annonce Brawlidays](https://www.youtube.com/watch?v=MZjnXoCOoPk)
+
 ## Catalogue des skins
 
 Depuis **Ma collection** sur l’accueil, ouvre **Catalogue des skins** (`/skins`). Le lien **Voir les skins** d’une fiche ouvre la même page avec le brawler sélectionné. La recherche par nom et les filtres de brawler et de rareté se combinent dans l’URL. Les résultats s’affichent par pages de 24. Le catalogue et ses illustrations fonctionnent hors ligne dès le premier lancement, sans fichier `.env` ni base `battles.sqlite3`.
