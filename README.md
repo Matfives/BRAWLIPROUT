@@ -212,6 +212,8 @@ Les portraits appartiennent à leurs ayants droit. BRAWLIPROUT est un projet de 
 
 ## Catalogue des skins
 
+Depuis **Ma collection** sur l’accueil, ouvre **Catalogue des skins** (`/skins`). Le lien **Voir les skins** d’une fiche ouvre la même page avec le brawler sélectionné. La recherche par nom et les filtres de brawler et de rareté se combinent dans l’URL. Les résultats s’affichent par pages de 24. Le catalogue et ses illustrations fonctionnent hors ligne dès le premier lancement, sans fichier `.env` ni base `battles.sqlite3`.
+
 L’instantané local vérifié le **7 décembre 2026** contient **1 172 skins pour 108 des 111 brawlers** du projet. Les noms de skins et leurs IDs viennent de `GET /skins?lang=fr` de BSInfo, dont la réponse est datée du 28 novembre 2026. Le rattachement se fait par ID Supercell. Les noms français des brawlers sont lus dans `app/data/brawler_catalog.json`. [Documentation BSInfo API](https://api.bsinfox.com/dev) · [Données de l’instantané](app/data/skin_catalog.json)
 
 Les apparences par défaut sont écartées à partir de `characters.DefaultSkin` ou, pour Rey et Ruby, de leur unique entrée au nom du brawler. Buzz l’Éclair (`16000088`) est absent de la réponse BSInfo. Rey (`16000112`) et Ruby (`16000113`) ont uniquement une apparence de base dans cette réponse. [Référence des données de jeu BrawlAPI](https://brawlapi.com/#game-csv)

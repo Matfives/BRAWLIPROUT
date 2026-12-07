@@ -15,5 +15,8 @@
       <p class="intro-text">Ce brawler ne figure pas dans ta liste de brawlers débloqués.</p>
       {% endif %}
     </div>
+    {% if catalog_brawler_id %}
+    <a class="ranked-reset" href="{{ url_for('skin_catalog_page').path }}?brawler={{ catalog_brawler_id }}">Voir les skins</a>
+    {% endif %}
   </section>
 {% endblock %}
