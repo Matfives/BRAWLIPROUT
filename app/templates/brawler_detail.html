@@ -12,7 +12,16 @@
   <div class="intro">
     <div class="brawler-identity detail-identity">
       {{ portrait(brawler.id, large=true) }}
-      <h1><span>{{ brawler_name }}</span></h1>
+      <div>
+        <h1><span>{{ brawler_name }}</span></h1>
+        <p class="intro-text">
+          {% if trophy_battle_count is none %}
+          Parties à trophées archivées · Donnée indisponible
+          {% else %}
+          {{ trophy_battle_count | format_number }} {{ 'partie à trophées archivée' if trophy_battle_count < 2 else 'parties à trophées archivées' }}
+          {% endif %}
+        </p>
+      </div>
     </div>
     <a class="ranked-reset" href="{{ url_for('skin_catalog_page').path }}?brawler={{ brawler.id }}">Voir les skins</a>
   </div>
@@ -88,7 +97,7 @@
 
   <section class="history" aria-labelledby="archived-matches-title">
     <header class="section-heading">
-      <div class="heading-with-count"><h2 id="archived-matches-title">Dernières parties avec {{ brawler_name }}</h2>{% if battles %}<span class="count">{{ battles | length }} / 10</span>{% endif %}</div>
+      <div class="heading-with-count"><h2 id="archived-matches-title">Dernières parties avec {{ brawler_name }}</h2>{% if battles %}<span class="count">{{ battles | length }} / {{ battle_history_limit }}</span>{% endif %}</div>
     </header>
     {% if battles_error %}
     <div class="notice" role="status">{{ icon('alert') }}<div><strong>Archive des parties indisponible</strong><p>Les parties locales n’ont pas pu être lues.</p></div></div>

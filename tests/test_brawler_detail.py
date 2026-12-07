@@ -133,7 +133,7 @@ def test_detail_shows_archive_results_and_the_match_trophy_change_for_duels(clie
         {
             "battleTime": "20261204T170000.000Z",
             "event": {"mode": "duels", "map": "Carte de duel"},
-            "battle": {"result": "victory", "trophyChange": 9, "players": [
+            "battle": {"type": "ranked", "result": "victory", "trophyChange": 9, "players": [
                 {"tag": "#OTHER", "brawlers": [{"id": COLT}]},
                 {"tag": "2abc123", "brawlers": [{"id": SHELLY}, {"id": COLT, "trophyChange": 3}, {"id": 16000005}]},
             ]},
@@ -141,7 +141,7 @@ def test_detail_shows_archive_results_and_the_match_trophy_change_for_duels(clie
         {
             "battleTime": "20261204T180000.000Z",
             "event": {"mode": "duels", "map": "Seulement chez l’adversaire"},
-            "battle": {"result": "defeat", "trophyChange": -8, "players": [
+            "battle": {"type": "ranked", "result": "defeat", "trophyChange": -8, "players": [
                 {"tag": "#OTHER", "brawlers": [{"id": COLT}]},
                 {"tag": PLAYER, "brawlers": [{"id": SHELLY}, {"id": 16000005}]},
             ]},
@@ -151,6 +151,7 @@ def test_detail_shows_archive_results_and_the_match_trophy_change_for_duels(clie
     response = client.get(f"/brawlers/{COLT}")
 
     assert response.status_code == 200
+    assert "1 partie à trophées archivée" in response.text
     assert "Survivant solo (Showdown)" in response.text and "3e place" in response.text
     assert "Skull Creek" in response.text and "04/12/2026<span>18:00" in response.text
     assert "<strong>Duels</strong><span>Carte de duel</span>" in response.text
@@ -158,6 +159,69 @@ def test_detail_shows_archive_results_and_the_match_trophy_change_for_duels(clie
     assert '>+9</span>' in response.text and "Variation du match" in response.text
     assert "Seulement chez l’adversaire" not in response.text
     assert response.text.index("Skull Creek") < response.text.index("Carte de duel")
+    assert len(requests) == 2
+
+
+def test_detail_counts_trophy_battles_across_all_periods_and_keeps_recent_ranked_matches(
+    client_factory, profile, battlelog, monkeypatch,
+):
+    profile["brawlers"].append({"id": COLT, "name": "COLT", "trophies": 760})
+    now = datetime.now(timezone.utc)
+    colt = {"tag": "2abc123", "brawler": {"id": COLT}}
+
+    def match(date, map_name, battle_type, teams):
+        return {
+            "battleTime": date.isoformat(),
+            "event": {"id": 15000132, "mode": "brawlBall", "map": map_name},
+            "battle": {"type": battle_type, "trophyChange": 8, "result": "victory", "teams": teams},
+        }
+
+    trophy_matches = [
+        match(now - timedelta(days=60, minutes=minute), f"Carte à trophées {minute}", "ranked", [[colt]])
+        for minute in range(12)
+    ]
+    del trophy_matches[-1]["event"]
+    del trophy_matches[-1]["battle"]["result"]
+    trophy_matches[0]["battle"]["trophyChange"] = 0
+    ranked_matches = [
+        match(now - timedelta(minutes=minute), f"Carte classée {minute}", battle_type, [[colt]])
+        for minute, battle_type in enumerate(("soloRanked", "teamRanked", "soloRanked"))
+    ]
+    rival_match = match(now, "Colt chez l’adversaire", "ranked", [
+        [{"tag": "#OTHER", "brawler": {"id": COLT}}],
+        [{"tag": PLAYER, "brawler": {"id": SHELLY}}],
+    ])
+    battlelog["items"] = [*trophy_matches, *ranked_matches, rival_match]
+
+    client, requests = client_factory()
+    assert client.get("/").status_code == 200
+    monkeypatch.delenv("BRAWL_API_TOKEN")
+    for period in ("7", "30", "all"):
+        response = client.get(f"/brawlers/{COLT}", params={"period": period})
+        assert response.status_code == 200
+        assert "12 parties à trophées archivées" in response.text
+        assert response.text.count('<li class="battle-row">') == 10
+        assert all(f"Carte classée {index}" in response.text for index in range(3))
+        assert "Colt chez l’adversaire" not in response.text
+    assert len(requests) == 2
+
+
+@pytest.mark.parametrize("corruption", ["database", "payload"])
+def test_detail_reports_an_unreadable_battle_archive(client_factory, archive_path, corruption):
+    client, requests = client_factory()
+    assert client.get("/").status_code == 200
+    if corruption == "database":
+        archive_path.write_bytes(b"archive illisible")
+    else:
+        with closing(sqlite3.connect(archive_path)) as connection, connection:
+            connection.execute("UPDATE battles SET payload = ?", ("{",))
+
+    response = client.get(f"/brawlers/{SHELLY}")
+
+    assert response.status_code == 200
+    assert "Parties à trophées archivées · Donnée indisponible" in response.text
+    assert "Archive des parties indisponible" in response.text
+    assert '<h1><span>Shelly</span></h1>' in response.text
     assert len(requests) == 2
 
 
@@ -171,6 +235,7 @@ def test_detail_handles_empty_histories_and_an_unknown_period(client_factory, pr
     assert response.status_code == 200
     assert "Aucun relevé de trophées" in response.text
     assert "Aucune partie archivée avec ce brawler" in response.text
+    assert "0 partie à trophées archivée" in response.text
     assert 'aria-current="page">7 jours</a>' in response.text
     assert len(requests) == 2
 
