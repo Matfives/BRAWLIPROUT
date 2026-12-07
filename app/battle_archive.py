@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
@@ -14,6 +14,7 @@ from app.brawler_catalog import brawler_name_key, catalog_names
 from app.config import ROOT_DIR, normalize_tag
 
 ARCHIVE_DB = ROOT_DIR / "battles.sqlite3"
+BRAWLER_HISTORY_LIMIT = 10
 RANKED_HISTORY_LIMIT = 20
 RANKED_BATTLE_TYPES = ("soloRanked", "teamRanked")
 
@@ -97,11 +98,11 @@ def _played_brawler(item: dict, player_tag: str, brawler_id: int, names: set[str
     return False
 
 
-def _read_matching_battles(
+def _iter_matching_battles(
     path: Path, player_tag: str, matches_battle: Callable[[dict], bool], limit: int | None
-) -> list[dict]:
+) -> Generator[dict, None, None]:
     if not path.is_file():
-        return []
+        return
     uri = path.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as connection:
         try:
@@ -114,29 +115,52 @@ def _read_matching_battles(
             )
         except sqlite3.OperationalError as error:
             if str(error) == "no such table: battles":
-                return []
+                return
             raise
 
         # La limite s'applique aux matchs correspondants, pas aux premières lignes.
-        matches = []
+        matched = 0
         for (payload,) in rows:
             item = json.loads(payload)
+            if not isinstance(item, dict):
+                raise ValueError("Une partie archivée doit être un objet JSON.")
             if matches_battle(item):
-                matches.append(item)
-                if len(matches) == limit:
+                yield item
+                matched += 1
+                if matched == limit:
                     break
-        return matches
+
+
+def _iter_brawler_battles(
+    path: Path, player_tag: str, brawler_id: int, brawler_name: str, *, limit: int | None
+) -> Generator[dict, None, None]:
+    player_tag = normalize_tag(player_tag)
+    names = {key for name in (brawler_name, *catalog_names(brawler_id)) if (key := brawler_name_key(name))}
+    return _iter_matching_battles(
+        path, player_tag, lambda item: _played_brawler(item, player_tag, brawler_id, names), limit=limit
+    )
 
 
 def read_brawler_battles(
     path: Path, player_tag: str, brawler_id: int, brawler_name: str = ""
 ) -> list[dict]:
     """Lit jusqu'à dix matchs du joueur avec ce brawler, du plus récent au plus ancien."""
-    player_tag = normalize_tag(player_tag)
-    names = {key for name in (brawler_name, *catalog_names(brawler_id)) if (key := brawler_name_key(name))}
-    return _read_matching_battles(
-        path, player_tag, lambda item: _played_brawler(item, player_tag, brawler_id, names), limit=10
-    )
+    return list(_iter_brawler_battles(path, player_tag, brawler_id, brawler_name, limit=BRAWLER_HISTORY_LIMIT))
+
+
+def read_brawler_battle_summary(
+    path: Path, player_tag: str, brawler_id: int, brawler_name: str = ""
+) -> tuple[int, list[dict]]:
+    """Lit le total à trophées et les dix derniers matchs du brawler dans la même archive."""
+    trophy_count = 0
+    recent = []
+    with closing(_iter_brawler_battles(path, player_tag, brawler_id, brawler_name, limit=None)) as matches:
+        for item in matches:
+            if len(recent) < BRAWLER_HISTORY_LIMIT:
+                recent.append(item)
+            if is_trophy_battle(item):
+                trophy_count += 1
+    return trophy_count, recent
 
 
 def _is_ranked_battle(item: dict) -> bool:
@@ -149,11 +173,9 @@ def read_ranked_battles(
     path: Path, player_tag: str, *, limit: int | None = RANKED_HISTORY_LIMIT
 ) -> list[dict]:
     """Lit les entrées classées de la plus récente à la plus ancienne."""
-    return _read_matching_battles(
-        path, normalize_tag(player_tag), _is_ranked_battle, limit=limit
-    )
+    return list(_iter_matching_battles(path, normalize_tag(player_tag), _is_ranked_battle, limit=limit))
 
 
 def read_trophy_battles(path: Path, player_tag: str) -> list[dict]:
     """Lit toutes les parties à trophées reconnues pour le joueur."""
-    return _read_matching_battles(path, normalize_tag(player_tag), is_trophy_battle, limit=None)
+    return list(_iter_matching_battles(path, normalize_tag(player_tag), is_trophy_battle, limit=None))
