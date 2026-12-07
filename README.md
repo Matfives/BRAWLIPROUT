@@ -209,6 +209,16 @@ Les noms français proviennent du catalogue français Brawlify et des notes offi
 Les portraits sont servis depuis le site local. La recherche accepte les noms français et ceux de l’API. Si un portrait manque, le nom reste visible à côté d’un emplacement neutre.
 
 Les portraits appartiennent à leurs ayants droit. BRAWLIPROUT est un projet de fans indépendant de Supercell.
+
+## Catalogue des skins
+
+L’instantané local vérifié le **7 décembre 2026** contient **1 172 skins pour 108 des 111 brawlers** du projet. Les noms de skins et leurs IDs viennent de `GET /skins?lang=fr` de BSInfo, dont la réponse est datée du 28 novembre 2026. Le rattachement se fait par ID Supercell. Les noms français des brawlers sont lus dans `app/data/brawler_catalog.json`. [Documentation BSInfo API](https://api.bsinfox.com/dev) · [Données de l’instantané](app/data/skin_catalog.json)
+
+Les apparences par défaut sont écartées à partir de `characters.DefaultSkin` ou, pour Rey et Ruby, de leur unique entrée au nom du brawler. Buzz l’Éclair (`16000088`) est absent de la réponse BSInfo. Rey (`16000112`) et Ruby (`16000113`) ont uniquement une apparence de base dans cette réponse. [Référence des données de jeu BrawlAPI](https://brawlapi.com/#game-csv)
+
+Les catégories de rareté viennent de BSInfo. Le libellé **Collector** reprend sa catégorie du même nom. Les **42** skins sans catégorie renseignée affichent **Rareté inconnue**. [Raretés BSInfo](https://api.bsinfox.com/skin_rarity?lang=fr)
+
+Les **1 172 illustrations** sont liées aux IDs de skins du dépôt BSInfo CDN. Les vignettes WebP de 320 px maximum et la notice MIT du dépôt sont conservées dans `app/data/skin_images.zip`. Les illustrations appartiennent à leurs ayants droit. [Source des images BSInfo CDN](https://github.com/lot-xq/BSInfo-CDN/tree/4fa92834958b90b8b5a52c3576708fccbf93bc60/brawlers/skins) · [Règlement Supercell sur les contenus de fans](https://supercell.com/en/fan-content-policy/fr/)
 [Règlement de Supercell sur les contenus créés par les fans](https://supercell.com/en/fan-content-policy/fr/)
 
 ## Tests sans clé réelle
