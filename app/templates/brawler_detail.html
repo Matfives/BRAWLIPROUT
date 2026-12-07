@@ -14,6 +14,7 @@
       {{ portrait(brawler.id, large=true) }}
       <h1><span>{{ brawler_name }}</span></h1>
     </div>
+    <a class="ranked-reset" href="{{ url_for('skin_catalog_page').path }}?brawler={{ brawler.id }}">Voir les skins</a>
   </div>
   <dl class="brawler-stats" aria-label="Statistiques actuelles">
     <div><dt>Trophées actuels</dt><dd>{{ stat(brawler.trophies) }}</dd></div>

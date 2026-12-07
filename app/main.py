@@ -19,7 +19,7 @@ from app.battle_archive import (
     read_archive,
     read_brawler_battles,
 )
-from app.brawler_catalog import brawler_display_name, brawler_portrait_path
+from app.brawler_catalog import brawler_catalog, brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag
 from app.map_previews import find_map_preview, read_map_preview
@@ -46,6 +46,14 @@ from app.presentation import (
     present_trophy_progress,
 )
 from app.ranked_stats import COMPARISON_SORTS, RANKED_PERIODS, RankedFilters, read_ranked_report
+from app.skin_catalog import (
+    SKIN_IMAGES_PATH,
+    SKIN_RARITIES,
+    read_skin_image,
+    search_skins,
+    skin_brawler_options,
+    skin_catalog,
+)
 from app.trophy_chart import present_trophy_chart
 from app.trophy_map_stats import SURVIVOR_FORMATS, TROPHY_MAP_PERIODS, TrophyMapFilters, read_trophy_map_report
 from app.trophy_history import (
@@ -375,6 +383,31 @@ def trophy_map_image(image_id: int):
     return Response(image, media_type="image/webp", headers={"Cache-Control": "public, max-age=3600"})
 
 
+@app.get("/skins", response_class=HTMLResponse)
+def skin_catalog_page(request: Request, q: str = "", brawler: str = "", rarity: str = "", page: int = 1):
+    filters = {"q": q.strip(), "brawler": brawler.strip(), "rarity": rarity.strip()}
+    return templates.TemplateResponse(
+        request=request,
+        name="skins.html",
+        context={
+            "filters": filters,
+            "result": search_skins(filters["q"], filters["brawler"], filters["rarity"], page=page),
+            "brawler_options": skin_brawler_options(),
+            "rarity_options": SKIN_RARITIES,
+            "catalog_available": bool(skin_catalog()),
+            "images_available": SKIN_IMAGES_PATH.is_file(),
+        },
+    )
+
+
+@app.get("/skins/illustration/{skin_id}.webp")
+def skin_image(skin_id: int):
+    image = read_skin_image(skin_id)
+    if image is None:
+        raise HTTPException(status_code=404, detail="Illustration du skin indisponible.")
+    return Response(image, media_type="image/webp", headers={"Cache-Control": "public, max-age=3600"})
+
+
 def _roster_params(query: str, sort: str) -> dict[str, str]:
     params = {}
     if query.strip():
@@ -628,7 +661,12 @@ async def brawler_detail(
         return templates.TemplateResponse(
             request=request,
             name="brawler_unavailable.html",
-            context={**context, "profile_unavailable": profile_unavailable, "profile_error": profile_error},
+            context={
+                **context,
+                "profile_unavailable": profile_unavailable,
+                "profile_error": profile_error,
+                "catalog_brawler_id": selected_id if str(selected_id) in brawler_catalog() else None,
+            },
             status_code=503 if profile_unavailable else 404,
             headers={"Cache-Control": "no-store"},
         )

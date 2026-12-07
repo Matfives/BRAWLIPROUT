@@ -19,7 +19,10 @@
 <section class="history collection-section" aria-labelledby="collection-title">
   <div class="section-heading">
     <div class="heading-with-count"><h2 id="collection-title">Ma collection</h2></div>
-    <a class="brawler-link" href="{{ url_for('brawler_roster').path }}">Voir mes brawlers</a>
+    <div class="collection-links">
+      <a class="brawler-link" href="{{ url_for('brawler_roster').path }}">Voir mes brawlers</a>
+      <a class="brawler-link" href="{{ url_for('skin_catalog_page').path }}">Catalogue des skins</a>
+    </div>
   </div>
   <dl class="brawler-stats" aria-label="Compteurs de collection">
     {{ collection_stat('Brawlers débloqués', player_collection.brawlers) }}

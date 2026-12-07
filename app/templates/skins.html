@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% from 'battle_filters.html' import filter_select %}
+{% from 'brawler_portrait.html' import portrait with context %}
+
+{% block title %}Catalogue des skins — BRAWLIPROUT{% endblock %}
+{% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
+
+{% block content %}
+  {% set skins_url = url_for('skin_catalog_page').path %}
+  <section class="intro" aria-labelledby="page-title"><h1 id="page-title">Catalogue des <span>skins</span></h1></section>
+
+  <form class="roster-filters skin-filters" method="get" action="{{ skins_url }}" aria-label="Filtres du catalogue des skins">
+    <div class="roster-filter roster-search">
+      <label for="skin-search">Rechercher un skin</label>
+      <div class="roster-search-box">
+        <input id="skin-search" type="search" name="q" value="{{ filters.q }}" placeholder="Ex. Colt le rockeur" enterkeyhint="search">
+      </div>
+    </div>
+    {{ filter_select('brawler', 'Brawler', brawler_options, filters.brawler, 'Tous') }}
+    {{ filter_select('rarity', 'Rareté', rarity_options, filters.rarity, 'Toutes') }}
+    <div class="ranked-filter-actions">
+      <button class="refresh-button roster-apply" type="submit">Appliquer</button>
+      <a class="ranked-reset" href="{{ skins_url }}">Réinitialiser</a>
+    </div>
+  </form>
+
+  {% if catalog_available %}
+  <p class="skin-result-count">{{ result.total | format_number }} {{ 'résultat' if result.total < 2 else 'résultats' }}</p>
+  {% if result.skins %}
+  <ul class="skin-grid" role="list" aria-labelledby="page-title">
+    {% for skin in result.skins %}
+    <li class="skin-card">
+      <div class="skin-art">
+        {% if images_available and skin.image_size %}
+        <img src="{{ url_for('skin_image', skin_id=skin.id).path }}" width="{{ skin.image_size[0] }}" height="{{ skin.image_size[1] }}" alt="" loading="lazy" decoding="async">
+        {% else %}
+        <span>Illustration indisponible</span>
+        {% endif %}
+      </div>
+      <h2>{{ skin.name }}</h2>
+      <div class="skin-brawler brawler-identity">
+        {{ portrait(skin.brawler_id) }}
+        <div>
+          <strong>{{ skin.brawler_name }}</strong>
+          <p>{{ skin.rarity_label }}</p>
+        </div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if result.page_count > 1 %}
+  <nav class="period-picker skin-pages" aria-label="Pages du catalogue">
+    {% if result.page > 1 %}<a href="{{ skins_url }}?{{ dict(filters, page=result.page - 1) | urlencode }}">Précédente</a>{% endif %}
+    <span aria-current="page">Page {{ result.page }} sur {{ result.page_count }}</span>
+    {% if result.page < result.page_count %}<a href="{{ skins_url }}?{{ dict(filters, page=result.page + 1) | urlencode }}">Suivante</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <div class="empty-state"><h2>Aucun skin ne correspond aux filtres</h2><p>Essaie un autre nom ou change les filtres.</p></div>
+  {% endif %}
+  {% else %}
+  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Catalogue local indisponible</strong><p>Le fichier des skins n’a pas pu être lu.</p></div></div>
+  {% endif %}
+
+  <p class="history-meta"><a class="brawler-link" href="https://api.bsinfox.com/">Données et illustrations de BSInfo</a></p>
+{% endblock %}
