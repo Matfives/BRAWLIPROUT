@@ -71,6 +71,7 @@ from app.trophy_history import (
     read_brawler_trophy_observations,
     read_brawler_trophy_timelines,
 )
+from app.weekly_brawler_gains import WeeklyBrawlerGains, read_weekly_brawler_gains
 
 TROPHY_PERIODS = {
     "7": ("7 jours", 7),
@@ -120,14 +121,20 @@ async def dashboard(request: Request, refresh: bool = False):
         "trophy_progress": None,
         "fetched_at": None,
         "collection_in_progress": False,
+        "weekly_gains": WeeklyBrawlerGains(),
+        "weekly_gains_error": False,
     }
+    collector = request.app.state.collector
     try:
         settings = Settings.load()
     except ConfigurationError as error:
         context["config_error"] = str(error)
+        try:
+            context["player_tag"] = load_player_tag()
+        except ConfigurationError:
+            pass
     else:
         context["player_tag"] = settings.player_tag
-        collector = request.app.state.collector
         collecting = collector.is_collecting(settings.player_tag)
         result = collector.latest(settings.player_tag)
         if refresh or (result is None and not collecting):
@@ -162,6 +169,14 @@ async def dashboard(request: Request, refresh: bool = False):
                 context["archive_error"] = True
         if items is not None:
             context["battles"] = present_battles(items, settings.player_tag)
+
+    if context["player_tag"] is not None:
+        try:
+            context["weekly_gains"] = await asyncio.to_thread(
+                read_weekly_brawler_gains, collector.archive_path, context["player_tag"]
+            )
+        except (sqlite3.Error, OSError, ValueError):
+            context["weekly_gains_error"] = True
 
     return templates.TemplateResponse(
         request=request,

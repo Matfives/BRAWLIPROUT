@@ -1,0 +1,34 @@
+{% from 'brawler_portrait.html' import portrait with context %}
+{% from 'trophy_controls.html' import trophy_variation %}
+
+<section class="history" aria-labelledby="weekly-brawler-gains-title">
+  <div class="section-heading heading-with-count">
+    <h2 id="weekly-brawler-gains-title">Tes meilleurs gains sur 7 jours</h2>
+  </div>
+  {% if weekly_gains_error %}
+  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Gains indisponibles</strong><p>L’historique local n’a pas pu être lu.</p></div></div>
+  {% elif weekly_gains.rows %}
+  <ol class="weekly-gains-list" role="list" aria-label="Brawlers classés par gain de trophées">
+    {% for row in weekly_gains.rows %}
+    {% set winrate = row.results.winrate %}
+    <li class="weekly-gain-row">
+      <div class="brawler-identity">
+        {{ portrait(row.brawler_id) }}
+        <a class="brawler-link" href="{{ url_for('brawler_detail', brawler_id=row.brawler_id).path }}">{{ row.name }}</a>
+      </div>
+      <div class="weekly-gain-delta">{{ trophy_variation(row.variation) }}</div>
+      <p class="weekly-gain-results"{% if winrate is none %} title="Taux de victoire indisponible"{% endif %}>{{ row.results.total | format_number }} {{ 'partie' if row.results.total <= 1 else 'parties' }} · {{ (winrate | format_percent) ~ ' de victoires' if winrate is not none else '—' }}</p>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <div class="empty-state">
+    {% if weekly_gains.has_comparison %}
+    <h3>Aucun brawler n’a gagné de trophées sur la période</h3>
+    {% else %}
+    <h3>Pas encore de gain mesurable</h3>
+    <p>Il faut deux relevés comparables pour afficher un gain sur la période.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>

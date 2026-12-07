@@ -2,12 +2,15 @@
 
 import json
 import sqlite3
+from collections import Counter
 from collections.abc import Callable, Generator
 from contextlib import closing
+from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 
 from app.battle_participants import player_brawler_groups
+from app.battle_stats import BattleResults, battle_outcome
 from app.battle_time import parse_battle_time
 from app.battle_types import is_trophy_battle
 from app.brawler_catalog import brawler_name_key, catalog_names
@@ -99,19 +102,25 @@ def _played_brawler(item: dict, player_tag: str, brawler_id: int, names: set[str
 
 
 def _iter_matching_battles(
-    path: Path, player_tag: str, matches_battle: Callable[[dict], bool], limit: int | None
+    path: Path, player_tag: str, matches_battle: Callable[[dict], bool], limit: int | None,
+    *, window: tuple[datetime, datetime] | None = None,
 ) -> Generator[dict, None, None]:
     if not path.is_file():
         return
+    criteria = "player_tag = ?"
+    parameters = (player_tag,)
+    if window is not None:
+        criteria += " AND battle_time BETWEEN ? AND ?"
+        parameters += tuple(date.astimezone(timezone.utc).isoformat(timespec="microseconds") for date in window)
     uri = path.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as connection:
         try:
             rows = connection.execute(
-                """
-                SELECT payload FROM battles WHERE player_tag = ?
+                f"""
+                SELECT payload FROM battles WHERE {criteria}
                 ORDER BY battle_time DESC, rowid DESC
                 """,
-                (player_tag,),
+                parameters,
             )
         except sqlite3.OperationalError as error:
             if str(error) == "no such table: battles":
@@ -131,11 +140,15 @@ def _iter_matching_battles(
                     break
 
 
+def _brawler_names(brawler_id: int, brawler_name: str) -> set[str]:
+    return {key for name in (brawler_name, *catalog_names(brawler_id)) if (key := brawler_name_key(name))}
+
+
 def _iter_brawler_battles(
     path: Path, player_tag: str, brawler_id: int, brawler_name: str, *, limit: int | None
 ) -> Generator[dict, None, None]:
     player_tag = normalize_tag(player_tag)
-    names = {key for name in (brawler_name, *catalog_names(brawler_id)) if (key := brawler_name_key(name))}
+    names = _brawler_names(brawler_id, brawler_name)
     return _iter_matching_battles(
         path, player_tag, lambda item: _played_brawler(item, player_tag, brawler_id, names), limit=limit
     )
@@ -179,3 +192,19 @@ def read_ranked_battles(
 def read_trophy_battles(path: Path, player_tag: str) -> list[dict]:
     """Lit toutes les parties à trophées reconnues pour le joueur."""
     return list(_iter_matching_battles(path, normalize_tag(player_tag), is_trophy_battle, limit=None))
+
+
+def read_trophy_results_by_brawler(
+    path: Path, player_tag: str, brawlers: dict[int, str], *, window: tuple[datetime, datetime]
+) -> dict[int, BattleResults]:
+    """Calcule les résultats des brawlers demandés en parcourant une seule fois les matchs de la période."""
+    player_tag = normalize_tag(player_tag)
+    names_by_id = {brawler_id: _brawler_names(brawler_id, name) for brawler_id, name in brawlers.items()}
+    counts = {brawler_id: Counter() for brawler_id in brawlers}
+    with closing(_iter_matching_battles(path, player_tag, is_trophy_battle, limit=None, window=window)) as matches:
+        for item in matches:
+            outcome = battle_outcome(item["battle"])
+            for brawler_id, names in names_by_id.items():
+                if _played_brawler(item, player_tag, brawler_id, names):
+                    counts[brawler_id][outcome] += 1
+    return {brawler_id: BattleResults.from_counts(totals) for brawler_id, totals in counts.items()}
