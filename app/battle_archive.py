@@ -70,10 +70,17 @@ def save_battles(path: Path, player_tag: str, items: list) -> int:
 def read_archive(path: Path, player_tag: str) -> tuple[int, list[dict]]:
     """Lit le total et les cinq dernières parties sans contacter l'API."""
     player_tag = normalize_tag(player_tag)
-    with closing(sqlite3.connect(path)) as connection, connection:
-        connection.execute(CREATE_BATTLES)
+    if not path.is_file():
+        return 0, []
+    uri = path.resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as connection, connection:
         connection.execute("BEGIN")  # Le total et les parties proviennent du même état de la base.
-        count = _count(connection, player_tag)
+        try:
+            count = _count(connection, player_tag)
+        except sqlite3.OperationalError as error:
+            if str(error) == "no such table: battles":
+                return 0, []
+            raise
         rows = connection.execute(
             """
             SELECT payload FROM battles WHERE player_tag = ?

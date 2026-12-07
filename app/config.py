@@ -82,12 +82,12 @@ class Settings:
     player_tag: str
 
     @classmethod
-    def load(cls) -> "Settings":
+    def load(cls, *, player_tag: str | None = None) -> "Settings":
         # Relu à chaque collecte, sans modifier l'environnement du processus.
         values = _read_local_env()
 
         token = (os.environ.get("BRAWL_API_TOKEN", values.get("BRAWL_API_TOKEN")) or "").strip()
-        tag = _configured_tag(values)
+        tag = _configured_tag(values) if player_tag is None else player_tag
         missing = [
             name for name, value in (("BRAWL_API_TOKEN", token), ("BRAWL_PLAYER_TAG", tag))
             if not value

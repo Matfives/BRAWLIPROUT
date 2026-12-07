@@ -4,13 +4,17 @@ from urllib.parse import quote
 
 import httpx
 
-from app.config import Settings
+from app.config import ConfigurationError, Settings, normalize_tag
 
 API_BASE_URL = "https://api.brawlstars.com/v1/"
 
 
 class BrawlAPIError(Exception):
     """Message public maîtrisé, sans corps d'erreur ni en-têtes de l'API."""
+
+    def __init__(self, message: str, *, status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class BrawlClient:
@@ -45,8 +49,7 @@ class BrawlClient:
             )
         if response.status_code == 404:
             raise BrawlAPIError(
-                "Joueur introuvable. Vérifie BRAWL_PLAYER_TAG dans .env : "
-                "il faut ton tag de joueur, pas ton pseudo ni un tag de club."
+                "Joueur introuvable. Vérifie le tag affiché sur son profil Brawl Stars.", status_code=404,
             )
         if response.status_code == 429:
             raise BrawlAPIError(
@@ -76,8 +79,15 @@ class BrawlClient:
 
     async def profile(self) -> dict:
         data = await self._get(self.player_path)
-        if not isinstance(data.get("tag"), str):
+        tag = data.get("tag")
+        if not isinstance(tag, str):
             raise BrawlAPIError("Le profil renvoyé par l’API est incomplet. Réessaie plus tard.")
+        try:
+            returned_tag = normalize_tag(tag)
+        except ConfigurationError:
+            raise BrawlAPIError("Le profil renvoyé par l’API contient un tag invalide.") from None
+        if returned_tag != self.settings.player_tag:
+            raise BrawlAPIError("Le profil renvoyé par l’API ne correspond pas au tag demandé.")
         return data
 
     async def battlelog(self) -> list:
