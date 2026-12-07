@@ -3,7 +3,10 @@
 {% from 'brawler_portrait.html' import portrait with context %}
 
 {% block title %}Catalogue des skins — BRAWLIPROUT{% endblock %}
-{% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
+{% block navigation %}
+{% if show_collection %}<a href="{{ url_for('dashboard').path }}">Retour au tableau de bord</a>
+{% else %}<a href="{{ url_for('home').path }}">Rechercher un joueur</a>{% endif %}
+{% endblock %}
 
 {% block content %}
   {% set skins_url = url_for('skin_catalog_page').path %}
@@ -18,10 +21,12 @@
     </div>
     {{ filter_select('brawler', 'Brawler', brawler_options, filters.brawler, 'Tous') }}
     {{ filter_select('rarity', 'Rareté', rarity_options, filters.rarity, 'Toutes') }}
+    {% if show_collection %}
     <label class="skin-collection-filter">
       <input type="checkbox" name="collection" value="1"{% if filters.collection %} checked{% endif %}>
       Ma collection
     </label>
+    {% endif %}
     <div class="ranked-filter-actions">
       <button class="refresh-button roster-apply" type="submit">Appliquer</button>
       <a class="ranked-reset" href="{{ skins_url }}">Réinitialiser</a>
@@ -62,7 +67,7 @@
         {% if status.seen_on_profile %}<span>Vu sur mon compte</span>{% endif %}
       </p>
       {% endif %}
-      {% if not collection_error %}
+      {% if show_collection and not collection_error %}
       <form class="skin-declaration" method="post" action="{{ url_for('update_skin_collection', skin_id=skin.id).path }}?{{ dict(filters, page=result.page) | urlencode }}">
         {% if status and status.declared %}
         <button class="ranked-reset" type="submit" name="action" value="remove" aria-describedby="skin-name-{{ skin.id }}">Retirer ma déclaration</button>

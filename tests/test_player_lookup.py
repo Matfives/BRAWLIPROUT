@@ -50,7 +50,7 @@ def test_search_without_a_default_player_opens_a_shareable_link(client_factory, 
     monkeypatch.delenv("BRAWL_PLAYER_TAG")
     client, requests = client_factory(lambda request: _reply(request, lookup_profiles))
     home = client.get("/")
-    assert 'action="/joueurs"' in home.text and "Tag du joueur" in home.text and "Rechercher" in home.text
+    assert 'action="/joueurs"' in home.text and "Tag Brawl Stars" in home.text and "Rechercher" in home.text
     redirect = client.get("/joueurs", params={"tag": submitted_tag}, follow_redirects=False)
     assert redirect.status_code == 303 and redirect.headers["location"] == "/joueurs/8FRIEND"
     assert requests == []
@@ -225,7 +225,7 @@ def test_automatic_tracking_stays_on_the_configured_tag(collector_factory, looku
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://testserver") as client:
                     assert (await client.get("/joueurs/8FRIEND")).status_code == 200
                     assert await automatic.get() == OWNER
-                    assert "Jade" in (await client.get("/")).text
+                    assert "Jade" in (await client.get("/tableau-de-bord")).text
                 assert collector.latest(OWNER).profile["name"] == "Jade"
                 assert collector.latest(FRIEND).profile["name"] == "Sacha"
         called_tags = Counter(request.url.path.split("/")[3] for request in requests)

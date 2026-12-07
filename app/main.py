@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -22,7 +22,10 @@ from app.battle_archive import (
 )
 from app.brawler_catalog import brawler_catalog, brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
-from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag, normalize_tag
+from app.config import (
+    ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag,
+    local_dashboard_enabled, normalize_tag,
+)
 from app.equipment_catalog import read_equipment_totals
 from app.map_previews import find_map_preview, read_map_preview
 from app.player_collection import PlayerCollection, summarize_player_collection
@@ -105,6 +108,24 @@ templates.env.filters["paris_date"] = lambda date: date.astimezone(PARIS).strfti
 templates.env.filters["paris_datetime"] = lambda date: date.astimezone(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
 
 
+def _require_local_dashboard() -> None:
+    if not local_dashboard_enabled():
+        raise HTTPException(status_code=404, detail="Page introuvable.", headers={"Cache-Control": "no-store"})
+
+
+local_pages = APIRouter(dependencies=[Depends(_require_local_dashboard)])
+
+
+@app.get("/", response_class=HTMLResponse)
+def home(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="home.html",
+        context={"local_dashboard_enabled": local_dashboard_enabled()},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 async def _profile_context(collector: Collector, player_tag: str | None, result: CollectionResult | None) -> dict:
     snapshot = result or CollectionResult()
     context = {
@@ -148,7 +169,7 @@ async def _profile_context(collector: Collector, player_tag: str | None, result:
     return context
 
 
-@app.get("/", response_class=HTMLResponse)
+@local_pages.get("/tableau-de-bord", response_class=HTMLResponse)
 async def dashboard(request: Request, refresh: bool = False):
     collector = request.app.state.collector
     player_tag = config_error = result = None
@@ -182,7 +203,7 @@ async def dashboard(request: Request, refresh: bool = False):
     )
     return templates.TemplateResponse(
         request=request,
-        name="index.html",
+        name="dashboard.html",
         context=context,
         headers={"Cache-Control": "no-store"},
     )
@@ -262,7 +283,7 @@ async def searched_player_profile(request: Request, tag: str):
     )
 
 
-@app.get("/trophees", response_class=HTMLResponse)
+@local_pages.get("/trophees", response_class=HTMLResponse)
 async def account_trophy_history(request: Request, period: str = "7", series: str = "account"):
     period = period if period in TROPHY_PERIODS else "7"
     prestige_view = series == "prestige"
@@ -299,7 +320,7 @@ async def account_trophy_history(request: Request, period: str = "7", series: st
     )
 
 
-@app.get("/ranked", response_class=HTMLResponse)
+@local_pages.get("/ranked", response_class=HTMLResponse)
 async def ranked_history(
     request: Request,
     period: str = "all",
@@ -398,7 +419,7 @@ async def _trophy_map_context(request: Request, filters: TrophyMapFilters) -> di
     return context
 
 
-@app.get("/cartes", response_class=HTMLResponse)
+@local_pages.get("/cartes", response_class=HTMLResponse)
 async def trophy_maps(
     request: Request,
     period: str = "all",
@@ -415,7 +436,7 @@ async def trophy_maps(
     )
 
 
-@app.get("/modes", response_class=HTMLResponse)
+@local_pages.get("/modes", response_class=HTMLResponse)
 async def trophy_modes(request: Request):
     context = await _trophy_map_context(request, TrophyMapFilters())
     return templates.TemplateResponse(
@@ -446,7 +467,7 @@ async def _trophy_mode_response(request: Request, filters: TrophyMapFilters, *, 
     )
 
 
-@app.get("/modes/{mode}", response_class=HTMLResponse)
+@local_pages.get("/modes/{mode}", response_class=HTMLResponse)
 async def trophy_mode(
     request: Request,
     mode: str,
@@ -458,7 +479,7 @@ async def trophy_mode(
     return await _trophy_mode_response(request, filters)
 
 
-@app.get("/modes/{mode}/carte", response_class=HTMLResponse)
+@local_pages.get("/modes/{mode}/carte", response_class=HTMLResponse)
 async def trophy_mode_map(
     request: Request,
     mode: str,
@@ -490,13 +511,17 @@ def _skin_filters(q: str = "", brawler: str = "", rarity: str = "", collection: 
 def skin_catalog_page(request: Request, page: int = 1, filters: dict[str, str] = Depends(_skin_filters)):
     statuses = {}
     collection_error = None
-    try:
-        player_tag = load_player_tag()
-        statuses = read_skin_collection(request.app.state.collector.archive_path, player_tag)
-    except ConfigurationError as error:
-        collection_error = str(error)
-    except sqlite3.Error:
-        collection_error = "La collection locale de skins est indisponible."
+    show_collection = local_dashboard_enabled()
+    if show_collection:
+        try:
+            player_tag = load_player_tag()
+            statuses = read_skin_collection(request.app.state.collector.archive_path, player_tag)
+        except ConfigurationError as error:
+            collection_error = str(error)
+        except sqlite3.Error:
+            collection_error = "La collection locale de skins est indisponible."
+    else:
+        filters.pop("collection", None)
 
     return templates.TemplateResponse(
         request=request,
@@ -513,6 +538,7 @@ def skin_catalog_page(request: Request, page: int = 1, filters: dict[str, str] =
             "images_available": SKIN_IMAGES_PATH.is_file(),
             "skin_statuses": statuses,
             "collection_error": collection_error,
+            "show_collection": show_collection,
         },
         headers={"Cache-Control": "no-store"},
     )
@@ -526,7 +552,7 @@ def _same_origin_post(request: Request) -> bool:
     )
 
 
-@app.post("/skins/{skin_id}/collection")
+@local_pages.post("/skins/{skin_id}/collection")
 async def update_skin_collection(
     request: Request, skin_id: int, page: int = 1, filters: dict[str, str] = Depends(_skin_filters),
 ):
@@ -635,7 +661,7 @@ def _goal_progress(
     return calculate_goal_progress(goal, observation, current_prestige=current_prestige, previous=previous)
 
 
-@app.get("/objectifs", response_class=HTMLResponse)
+@local_pages.get("/objectifs", response_class=HTMLResponse)
 async def prestige_goals(request: Request):
     context = {"goals": [], "config_error": None, "archive_error": False}
     try:
@@ -690,7 +716,7 @@ def _goal_error(request: Request, brawler_id: int, message: str, status_code: in
     )
 
 
-@app.post("/objectifs/{brawler_id}", response_class=HTMLResponse)
+@local_pages.post("/objectifs/{brawler_id}", response_class=HTMLResponse)
 async def update_prestige_goal(request: Request, brawler_id: int):
     if not _same_origin_post(request):
         return _goal_error(request, brawler_id, "Action refusée depuis une autre origine.", 403)
@@ -797,7 +823,7 @@ async def _brawler_roster_response(
     )
 
 
-@app.get("/brawlers", response_class=HTMLResponse)
+@local_pages.get("/brawlers", response_class=HTMLResponse)
 async def brawler_roster(request: Request, q: str = "", sort: str = "trophies"):
     return await _brawler_roster_response(request, q, sort)
 
@@ -810,7 +836,7 @@ async def searched_brawler_roster(request: Request, tag: str, q: str = "", sort:
     return await _brawler_roster_response(request, q, sort, lookup=lookup)
 
 
-@app.get("/brawlers/{brawler_id}", response_class=HTMLResponse)
+@local_pages.get("/brawlers/{brawler_id}", response_class=HTMLResponse)
 async def brawler_detail(
     request: Request, brawler_id: str, q: str = "", sort: str = "trophies", period: str = "7", view: str = ""
 ):
@@ -944,3 +970,6 @@ async def _brawler_detail_response(
         },
         headers={"Cache-Control": "no-store"},
     )
+
+
+app.include_router(local_pages)

@@ -12,7 +12,7 @@ from conftest import TEST_TOKEN
 def test_real_page_with_mock_api(client_factory, caplog):
     client, requests = client_factory()
     with caplog.at_level(logging.DEBUG):
-        response = client.get("/")
+        response = client.get("/tableau-de-bord")
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert '<html lang="fr">' in response.text
@@ -28,7 +28,7 @@ def test_real_page_with_mock_api(client_factory, caplog):
     assert "15:52" in response.text  # UTC + 1 en décembre.
     for label in ("Brawlball", "Backyard Bowl", "Victoire", "Défaite", "Égalité", "3e place", "1re place", "+8", "-7", "+0"):
         assert label in response.text
-    assert 'method="get" action="/"' in response.text
+    assert 'method="get" action="/tableau-de-bord"' in response.text
     assert "Actualiser" in response.text
     assert {request.url.raw_path for request in requests} == {
         b"/v1/players/%232ABC123", b"/v1/players/%232ABC123/battlelog"
@@ -40,13 +40,13 @@ def test_real_page_with_mock_api(client_factory, caplog):
 
 def test_refresh_archives_all_items_and_deduplicates_before_display(client_factory, profile, battlelog):
     client, requests = client_factory()
-    first = client.get("/")
+    first = client.get("/tableau-de-bord")
     assert first.status_code == 200
     assert "42\u202f137" in first.text
     assert "7 parties archivées" in first.text
     assert first.text.count('<li class="battle-row">') == 5
 
-    replay = client.get("/?refresh=1")
+    replay = client.get("/tableau-de-bord?refresh=1")
     assert replay.status_code == 200
     assert "7 parties archivées" in replay.text
 
@@ -55,7 +55,7 @@ def test_refresh_archives_all_items_and_deduplicates_before_display(client_facto
         "battleTime": "20261205T150500.000Z",
         "battle": {"players": [{"tag": "#2ABC123", "brawler": {"name": "NOUVEAU BRAWLER"}}]},
     })
-    response = client.get("/?refresh=1")
+    response = client.get("/tableau-de-bord?refresh=1")
     assert response.status_code == 200
     assert "42\u202f145" in response.text
     assert "NOUVEAU BRAWLER" in response.text
@@ -68,11 +68,11 @@ def test_refresh_archives_all_items_and_deduplicates_before_display(client_facto
 def test_archive_survives_api_failure_and_remains_scoped_to_player(client_factory, monkeypatch):
     client, _ = client_factory()
     with client:
-        assert "7 parties archivées" in client.get("/?refresh=1").text
+        assert "7 parties archivées" in client.get("/tableau-de-bord?refresh=1").text
 
     offline, _ = client_factory(lambda request: httpx.Response(503))
     with offline:
-        response = offline.get("/?refresh=1")
+        response = offline.get("/tableau-de-bord?refresh=1")
         assert response.status_code == 200
         assert "Journal en ligne indisponible" in response.text
         assert "Voici les dernières parties archivées." in response.text
@@ -82,7 +82,7 @@ def test_archive_survives_api_failure_and_remains_scoped_to_player(client_factor
         assert "Dernière récupération" not in response.text
 
         monkeypatch.setenv("BRAWL_PLAYER_TAG", "#OTHER")
-        other_player = offline.get("/")
+        other_player = offline.get("/tableau-de-bord")
         assert other_player.status_code == 200
         assert "0 parties archivées" in other_player.text
         assert "Spike" not in other_player.text
@@ -92,7 +92,7 @@ def test_archive_survives_api_failure_and_remains_scoped_to_player(client_factor
 def test_archive_error_keeps_successful_battlelog_visible(client_factory, archive_path):
     archive_path.write_text("Fichier de test sans en-tête SQLite", encoding="utf-8")
     client, _ = client_factory()
-    response = client.get("/")
+    response = client.get("/tableau-de-bord")
     assert response.status_code == 200
     assert "Archive locale indisponible" in response.text
     assert "Suivi des trophées indisponible" in response.text
@@ -111,7 +111,7 @@ def test_trophy_progress_uses_first_profile_across_refreshes(client_factory, pro
         (0, "0 trophées depuis le début du suivi"),
     ):
         profile["trophies"] = first_total + delta
-        response = client.get("/?refresh=1")
+        response = client.get("/tableau-de-bord?refresh=1")
         assert response.status_code == 200
         assert message in response.text
 
@@ -147,7 +147,7 @@ def test_missing_configuration_still_renders(client_factory, monkeypatch, missin
         if missing in ("both", name):
             monkeypatch.delenv(name)
     client, requests = client_factory()
-    response = client.get("/")
+    response = client.get("/tableau-de-bord")
     assert response.status_code == 200
     assert "Configuration manquante" in response.text
     assert "Actualiser" in response.text
@@ -158,7 +158,7 @@ def test_missing_configuration_still_renders(client_factory, monkeypatch, missin
 def test_placeholder_or_invalid_token(client_factory, monkeypatch, token):
     monkeypatch.setenv("BRAWL_API_TOKEN", token)
     client, requests = client_factory()
-    response = client.get("/")
+    response = client.get("/tableau-de-bord")
     assert response.status_code == 200
     assert "BRAWL_API_TOKEN" in response.text
     assert token not in response.text
@@ -172,7 +172,7 @@ def test_placeholder_or_invalid_token(client_factory, monkeypatch, token):
 ])
 def test_public_api_errors_do_not_expose_raw_body(client_factory, status, message, caplog):
     client, _ = client_factory(lambda request: httpx.Response(status, json={"message": TEST_TOKEN}))
-    response = client.get("/")
+    response = client.get("/tableau-de-bord")
     assert response.status_code == 200
     assert message in response.text
     assert "Actualiser" in response.text
@@ -187,7 +187,7 @@ def test_network_errors(client_factory, exception, message):
         raise exception("Erreur réseau simulée", request=request)
 
     client, _ = client_factory(handler)
-    response = client.get("/")
+    response = client.get("/tableau-de-bord")
     assert response.status_code == 200
     assert message in response.text
 
@@ -201,7 +201,7 @@ def test_partial_api_failure_keeps_other_section(client_factory, profile, battle
         return httpx.Response(200, json=battlelog if is_battlelog else profile)
 
     client, _ = client_factory(handler)
-    response = client.get("/")
+    response = client.get("/tableau-de-bord")
     assert response.status_code == 200
     if failed_section == "profile":
         assert "Profil indisponible" in response.text
@@ -214,14 +214,14 @@ def test_partial_api_failure_keeps_other_section(client_factory, profile, battle
         assert "Aucune partie récente" not in response.text
         assert "Suivi commencé aujourd’hui" in response.text
         profile["trophies"] += 24
-        assert "+24 trophées depuis le début du suivi" in client.get("/?refresh=1").text
+        assert "+24 trophées depuis le début du suivi" in client.get("/tableau-de-bord?refresh=1").text
 
 
 def test_empty_battlelog(client_factory, profile):
     client, _ = client_factory(lambda request: httpx.Response(
         200, json={"items": []} if request.url.path.endswith("/battlelog") else profile
     ))
-    response = client.get("/")
+    response = client.get("/tableau-de-bord")
     assert "ProutMan" in response.text
     assert "Aucune partie récente" in response.text
     assert "Actualiser" in response.text
@@ -232,14 +232,14 @@ def test_malformed_battlelog_keeps_profile(client_factory, profile, payload):
     client, _ = client_factory(lambda request: httpx.Response(
         200, json=payload if request.url.path.endswith("/battlelog") else profile
     ))
-    response = client.get("/")
+    response = client.get("/tableau-de-bord")
     assert "ProutMan" in response.text
     assert "Historique indisponible" in response.text
 
 
 def test_invalid_json_keeps_page_usable(client_factory):
     client, _ = client_factory(lambda request: httpx.Response(200, text="<html>Maintenance</html>"))
-    response = client.get("/")
+    response = client.get("/tableau-de-bord")
     assert response.status_code == 200
     assert "réponse illisible" in response.text
 
@@ -253,7 +253,7 @@ def test_missing_match_fields_and_unknown_modes(client_factory, profile):
     client, _ = client_factory(lambda request: httpx.Response(
         200, json={"items": items} if request.url.path.endswith("/battlelog") else profile
     ))
-    response = client.get("/")
+    response = client.get("/tableau-de-bord")
     assert response.status_code == 200
     assert "ProutMan" in response.text
     for label in ("New game mode", "Carte non renseignée", "Brawler non renseigné", "Résultat non renseigné", "Non fournie", "Date non renseignée"):
@@ -283,7 +283,7 @@ def test_api_text_is_escaped(client_factory, profile, battlelog):
     profile["name"] = '<script>alert("pseudo")</script>'
     battlelog["items"][1]["event"]["map"] = "<img src=x onerror=alert(1)>"
     client, _ = client_factory()
-    response = client.get("/")
+    response = client.get("/tableau-de-bord")
     assert "<script>" not in response.text
     assert "<img src=x" not in response.text
     assert "&lt;script&gt;" in response.text

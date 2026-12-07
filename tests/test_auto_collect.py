@@ -28,7 +28,10 @@ def test_invalid_interval_keeps_the_default(monkeypatch, value, caplog):
     assert "BRAWL_COLLECT_INTERVAL_SECONDS invalide" in caplog.text
 
 
-def test_startup_collects_without_a_page_visit(collector_factory, archive_path, caplog):
+@pytest.mark.parametrize("local_dashboard", ["1", "0"])
+def test_startup_collects_without_a_page_visit(collector_factory, archive_path, caplog, monkeypatch, local_dashboard):
+    monkeypatch.setenv("BRAWL_LOCAL_DASHBOARD_ENABLED", local_dashboard)
+
     async def scenario():
         collector, requests = collector_factory()
         async with asyncio.timeout(3):
@@ -80,12 +83,12 @@ def test_dashboard_opens_while_collecting_and_click_joins(collector_factory, mon
                 await started.wait()
                 transport = httpx.ASGITransport(app=main.app)
                 async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
-                    opening = await client.get("/")
+                    opening = await client.get("/tableau-de-bord")
                     assert opening.status_code == 200
                     assert "Collecte en cours" in opening.text
                     assert 'name="refresh" value="1"' in opening.text
 
-                    refresh = asyncio.create_task(client.get("/?refresh=1"))
+                    refresh = asyncio.create_task(client.get("/tableau-de-bord?refresh=1"))
                     try:
                         await manual_started.wait()
                         assert not refresh.done()
@@ -98,7 +101,7 @@ def test_dashboard_opens_while_collecting_and_click_joins(collector_factory, mon
                     assert "Suivi commencé aujourd’hui" in response.text
                     assert response.text.count('<li class="battle-row">') == 5
 
-                    passive = await client.get("/")
+                    passive = await client.get("/tableau-de-bord")
                     assert "ProutMan" in passive.text
                     assert "7 parties archivées" in passive.text
                     assert len(routes) == 2

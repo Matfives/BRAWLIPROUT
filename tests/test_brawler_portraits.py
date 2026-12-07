@@ -32,7 +32,7 @@ def test_catalogued_portraits_are_valid_local_webp_images():
 def test_roster_searches_french_and_api_names_and_keeps_detail_filters(client_factory, profile):
     profile["brawlers"].append({"id": CROW, "name": "CROW", "trophies": 800})
     client, requests = client_factory()
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
 
     for query in ("corb", "crow"):
         roster = client.get("/brawlers", params={"q": query, "sort": "prestige"})
@@ -57,7 +57,7 @@ def test_roster_searches_french_and_api_names_and_keeps_detail_filters(client_fa
 def test_an_unknown_id_keeps_its_name_and_uses_a_neutral_portrait(client_factory, profile):
     profile["brawlers"].append({"id": UNKNOWN_ID, "name": "Nouveau brawler"})
     client, _ = client_factory()
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
 
     roster = client.get("/brawlers?q=Nouveau")
     assert f'aria-label="Voir la fiche de Nouveau brawler" href="/brawlers/{UNKNOWN_ID}?q=Nouveau"' in roster.text
@@ -84,7 +84,7 @@ def test_duels_keep_all_the_players_picks_in_order_on_home_and_detail(client_fac
     }]
     client, requests = client_factory()
 
-    for url in ("/", f"/brawlers/{CROW}"):
+    for url in ("/tableau-de-bord", f"/brawlers/{CROW}"):
         page = client.get(url)
         assert page.status_code == 200
         row = page.text.split('<li class="battle-row">', 1)[1].split("</li>", 1)[0]

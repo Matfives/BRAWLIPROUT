@@ -6,7 +6,10 @@
 {% from 'trophy_controls.html' import trophy_period_picker, trophy_variation %}
 
 {% block title %}{{ brawler_name }} — {{ searched_tag if searched_tag else 'Mes brawlers' }} — BRAWLIPROUT{% endblock %}
-{% block navigation %}<a href="{{ roster_url }}">Retour aux brawlers</a>{% endblock %}
+{% block navigation %}
+<a href="{{ roster_url }}">Retour aux brawlers</a>
+<a href="{{ url_for('home').path }}">Rechercher un joueur</a>
+{% endblock %}
 
 {% block content %}
   <div class="intro">

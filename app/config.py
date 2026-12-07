@@ -52,6 +52,16 @@ def load_collect_interval() -> float:
     return DEFAULT_COLLECT_INTERVAL_SECONDS
 
 
+def local_dashboard_enabled() -> bool:
+    raw = os.environ.get("BRAWL_LOCAL_DASHBOARD_ENABLED")
+    if raw is None:
+        try:
+            raw = _read_local_env().get("BRAWL_LOCAL_DASHBOARD_ENABLED")
+        except ConfigurationError:
+            return False
+    return raw is None or raw.strip().casefold() in {"1", "true", "yes", "on"}
+
+
 def normalize_tag(value: str) -> str:
     tag = value.strip().upper()
     if not tag.startswith("#"):

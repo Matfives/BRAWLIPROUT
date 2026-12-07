@@ -12,7 +12,7 @@ from app.presentation import PARIS
 def test_roster_reuses_home_profile_and_renders_zero_and_missing_values(client_factory, profile):
     profile["brawlers"].append({"name": "PIPER", "trophies": 0, "maxWinStreak": 0})
     client, requests = client_factory()
-    home = client.get("/")
+    home = client.get("/tableau-de-bord")
     assert home.status_code == 200
     assert '<a href="/brawlers">Mes brawlers</a>' in home.text
     assert len(requests) == 2
@@ -20,7 +20,7 @@ def test_roster_reuses_home_profile_and_renders_zero_and_missing_values(client_f
     roster = client.get("/brawlers")
     assert roster.status_code == 200
     assert roster.headers["cache-control"] == "no-store"
-    assert '<a href="/">Retour à l’accueil</a>' in roster.text
+    assert '<a href="/tableau-de-bord">Retour au tableau de bord</a>' in roster.text
     assert '<option value="trophies" selected>' in roster.text
     assert '<ul class="roster-grid" role="list" aria-labelledby="page-title">' in roster.text
     assert roster.text.count('<li class="roster-card">') == 3
@@ -31,13 +31,13 @@ def test_roster_reuses_home_profile_and_renders_zero_and_missing_values(client_f
     assert '<dt>Prestige</dt><dd><span class="muted">—</span></dd>' in roster.text
     assert 'aria-label="Voir la fiche de Polly"' not in roster.text
 
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
     assert len(requests) == 2
 
 
 def test_roster_explains_when_the_configured_player_has_no_profile(client_factory, monkeypatch):
     client, requests = client_factory()
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
     monkeypatch.setenv("BRAWL_PLAYER_TAG", "#OTHER")
 
     response = client.get("/brawlers")
@@ -54,7 +54,7 @@ def test_search_and_sort_render_progress_without_collecting_again(client_factory
         {"id": 16000008, "name": "NITA", "trophies": 12, "prestigeLevel": 1},
     ])
     client, requests = client_factory()
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
 
     now = datetime.now(timezone.utc)
     first_shelly = now - timedelta(days=3)
@@ -127,7 +127,7 @@ def test_roster_joins_startup_collection_without_making_another_request(
                 await started.wait()
                 transport = httpx.ASGITransport(app=main.app)
                 async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
-                    home = await client.get("/")
+                    home = await client.get("/tableau-de-bord")
                     assert "Collecte en cours" in home.text
                     request = asyncio.create_task(client.get("/brawlers"))
                     try:

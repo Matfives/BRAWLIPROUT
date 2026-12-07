@@ -14,7 +14,7 @@ def test_catalogue_and_its_links_are_available_without_env_or_database(client_fa
     assert not config.ENV_FILE.exists() and not archive_path.exists()
 
     with client:
-        home = client.get("/")
+        home = client.get("/tableau-de-bord")
         collection = home.text.split('aria-labelledby="collection-title">', 1)[1].split("</section>", 1)[0]
         assert 'href="/skins">Catalogue des skins</a>' in collection
 
@@ -85,14 +85,14 @@ def test_missing_image_pack_keeps_the_skin_name_and_brawler_visible(client_facto
 
 def test_brawler_detail_presets_the_same_id_in_the_skin_catalogue(client_factory):
     client, requests = client_factory()
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
     detail = client.get("/brawlers/16000000")
     assert detail.status_code == 200
     link = re.search(r'href="([^"]+)">Voir les skins</a>', detail.text)
     assert link and link[1] == "/skins?brawler=16000000"
     catalogue = client.get(link[1])
     assert '<option value="16000000" selected>Shelly</option>' in catalogue.text
-    assert len(requests) == 2  # La collecte de l’accueil fournit le profil et le journal.
+    assert len(requests) == 2  # La collecte du tableau de bord fournit le profil et le journal.
 
 
 def test_manual_collection_works_with_only_a_tag_after_restart(client_factory, monkeypatch):
@@ -163,7 +163,7 @@ def test_collection_filter_paginates_personal_results_only(client_factory, archi
 def test_observed_skin_has_its_own_status_and_outlasts_manual_removal(client_factory, profile):
     profile["brawlers"].append({"id": 16000001, "name": "COLT", "trophies": 760, "skin": {"id": 29000002}})
     client, requests = client_factory()
-    assert client.get("/").status_code == 200
+    assert client.get("/tableau-de-bord").status_code == 200
     catalogue = "/skins?collection=1&q=rockeur"
     observation = client.get(catalogue)
     assert 'id="skin-results">1 résultat</p>' in observation.text
