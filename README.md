@@ -59,6 +59,12 @@ Ouvre **http://127.0.0.1:8000** dans ton navigateur. Pour arrêter le serveur, p
 dans le terminal. Pour un prochain lancement, seule la commande `uvicorn` ci-dessus est nécessaire.
 Si le port est déjà utilisé, arrête l’autre serveur avant de relancer cette commande.
 
+## Rechercher un joueur
+
+Sur l’accueil, saisis un **Tag du joueur** avec ou sans `#`, puis clique sur **Rechercher**. Le lien du profil prend la forme `/joueurs/TAG`, avec le tag en majuscules. Ouvre **Ses brawlers** pour accéder à sa grille et à ses fiches. Le retour depuis une fiche conserve la recherche et le tri du joueur consulté.
+
+`BRAWL_API_TOKEN` suffit pour la recherche. Configure `BRAWL_PLAYER_TAG` pour activer le suivi automatique de ton compte. Une consultation enregistre les parties et les relevés sous le tag consulté et réutilise pendant une minute le résultat de la collecte. Les pages du joueur consulté sont en lecture seule. La gestion des objectifs et la déclaration des skins restent accessibles depuis ton espace personnel.
+
 ## Collecte automatique
 
 La première collecte démarre en arrière-plan avec le serveur. Les suivantes continuent même

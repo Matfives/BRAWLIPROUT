@@ -1,0 +1,51 @@
+{% from 'battle_list.html' import battle_table with context %}
+
+<section class="history" aria-labelledby="history-title">
+  <div class="section-heading">
+    <div>
+      <div class="heading-with-count"><h2 id="history-title">{{ 'Ses dernières parties' if searched_tag else 'Tes dernières parties' }}</h2><span class="count">{{ battles | length }} / 5</span></div>
+      {% if archive_count is not none %}
+      <p class="archive-count">{{ archive_count }} {{ 'partie archivée' if archive_count == 1 else 'parties archivées' }}</p>
+      {% endif %}
+    </div>
+    <span class="sort-label">{{ icon('clock', 15) }} De la plus récente à la plus ancienne</span>
+  </div>
+
+  {% if archive_error %}
+  <div class="notice" role="alert">
+    {{ icon('alert') }}<div><strong>Archive locale indisponible</strong><p>Vérifie que le dossier du projet et le fichier battles.sqlite3 sont accessibles, puis actualise.</p></div>
+  </div>
+  {% endif %}
+  {% if battles_error %}
+  <div class="notice" role="alert">
+    {{ icon('alert') }}
+    <div>
+      <strong>{{ 'Journal en ligne indisponible' if battles else 'Historique indisponible' }}</strong>
+      <p>{{ battles_error }}</p>
+      {% if battles %}<p>Voici les dernières parties archivées.</p>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+  {% if battles %}
+  {{ battle_table(battles) }}
+  {% elif not battles_error %}
+  <div class="empty-state">
+    <span class="empty-icon">{{ icon('history', 30) }}</span>
+    {% if config_error %}
+    <h3>Tes parties apparaîtront ici</h3>
+    <p>Configure ton accès à l’API pour retrouver tes cinq dernières parties.</p>
+    {% elif collection_in_progress and not fetched_at %}
+    <h3>Collecte en cours</h3>
+    <p>Clique sur « Actualiser » pour afficher le résultat de cette collecte.</p>
+    {% else %}
+    <h3>Aucune partie récente</h3>
+    <p>{{ 'Le journal de ce joueur est vide.' if searched_tag else 'Le journal est vide. Joue une partie, puis clique sur « Actualiser ».' }}</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="history-meta">
+    <span>Heures affichées : Europe/Paris</span>
+    {% if fetched_at %}<span>Dernière récupération : {{ fetched_at }}</span>{% endif %}
+  </div>
+</section>

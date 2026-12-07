@@ -5,7 +5,7 @@
 {% from 'goal_progress.html' import goal_progress_bar %}
 {% from 'trophy_controls.html' import trophy_period_picker, trophy_variation %}
 
-{% block title %}{{ brawler_name }} — Mes brawlers — BRAWLIPROUT{% endblock %}
+{% block title %}{{ brawler_name }} — {{ searched_tag if searched_tag else 'Mes brawlers' }} — BRAWLIPROUT{% endblock %}
 {% block navigation %}<a href="{{ roster_url }}">Retour aux brawlers</a>{% endblock %}
 
 {% block content %}
@@ -23,7 +23,11 @@
         </p>
       </div>
     </div>
+    {% if searched_tag %}
+    <p class="muted">{{ searched_tag }}</p>
+    {% else %}
     <a class="ranked-reset" href="{{ url_for('skin_catalog_page').path }}?brawler={{ brawler.id }}">Voir les skins</a>
+    {% endif %}
   </div>
   <dl class="brawler-stats" aria-label="Statistiques actuelles">
     <div><dt>Trophées actuels</dt><dd>{{ stat(brawler.trophies) }}</dd></div>
@@ -32,6 +36,7 @@
     <div><dt>Record de série</dt><dd>{{ stat(brawler.record_streak) }}</dd></div>
   </dl>
 
+  {% if not searched_tag %}
   <section class="goal-panel" id="objectif-prestige" aria-labelledby="prestige-goal-title">
     <div>
       <h2 id="prestige-goal-title">Objectif de prestige</h2>
@@ -63,6 +68,7 @@
     {% endif %}
     {% if goal %}{{ goal_progress_bar(goal_progress, goal.target_prestige, brawler_name) }}{% endif %}
   </section>
+  {% endif %}
 
   <section class="history" id="historique-trophees" aria-labelledby="trophy-history-title">
     <header class="section-heading">
