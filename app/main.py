@@ -22,7 +22,7 @@ from app.battle_archive import (
 )
 from app.brawler_catalog import brawler_catalog, brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
-from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag
+from app.config import ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_player_tag, normalize_tag
 from app.equipment_catalog import read_equipment_totals
 from app.map_previews import find_map_preview, read_map_preview
 from app.player_collection import PlayerCollection, summarize_player_collection
@@ -105,83 +105,159 @@ templates.env.filters["paris_date"] = lambda date: date.astimezone(PARIS).strfti
 templates.env.filters["paris_datetime"] = lambda date: date.astimezone(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
 
 
-@app.get("/", response_class=HTMLResponse)
-async def dashboard(request: Request, refresh: bool = False):
+async def _profile_context(collector: Collector, player_tag: str | None, result: CollectionResult | None) -> dict:
+    snapshot = result or CollectionResult()
     context = {
-        "profile": None,
-        "player_collection": PlayerCollection(),
-        "equipment_totals": read_equipment_totals(),
+        "profile": present_profile(snapshot.profile) if snapshot.profile is not None else None,
         "battles": [],
-        "player_tag": None,
-        "config_error": None,
-        "profile_error": None,
-        "battles_error": None,
-        "archive_count": None,
-        "archive_error": False,
+        "player_tag": player_tag,
+        "profile_error": snapshot.profile_error,
+        "battles_error": snapshot.battles_error,
+        "archive_count": snapshot.archive_count,
+        "archive_error": snapshot.archive_error,
         "trophy_progress": None,
         "fetched_at": None,
-        "collection_in_progress": False,
         "weekly_gains": WeeklyBrawlerGains(),
         "weekly_gains_error": False,
     }
+    if snapshot.fetched_at is not None:
+        context["fetched_at"] = snapshot.fetched_at.astimezone(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
+    if snapshot.trophy_error:
+        context["trophy_progress"] = "Suivi des trophées indisponible."
+    elif snapshot.trophy_progress is not None:
+        progress = snapshot.trophy_progress
+        context["trophy_progress"] = present_trophy_progress(progress.delta, progress.started_at, progress.only_baseline)
+    if player_tag is None:
+        return context
+
+    items = snapshot.items
+    if result is not None and items is None:
+        try:
+            context["archive_count"], items = await asyncio.to_thread(
+                read_archive, collector.archive_path, player_tag,
+            )
+        except (sqlite3.Error, OSError, ValueError):
+            context["archive_error"] = True
+    if items is not None:
+        context["battles"] = present_battles(items, player_tag)
+
+    try:
+        context["weekly_gains"] = await asyncio.to_thread(read_weekly_brawler_gains, collector.archive_path, player_tag)
+    except (sqlite3.Error, OSError, ValueError):
+        context["weekly_gains_error"] = True
+    return context
+
+
+@app.get("/", response_class=HTMLResponse)
+async def dashboard(request: Request, refresh: bool = False):
     collector = request.app.state.collector
+    player_tag = config_error = result = None
+    collection_in_progress = False
     try:
         settings = Settings.load()
     except ConfigurationError as error:
-        context["config_error"] = str(error)
+        config_error = str(error)
         try:
-            context["player_tag"] = load_player_tag()
+            player_tag = load_player_tag()
         except ConfigurationError:
             pass
     else:
-        context["player_tag"] = settings.player_tag
-        collecting = collector.is_collecting(settings.player_tag)
-        result = collector.latest(settings.player_tag)
+        player_tag = settings.player_tag
+        collecting = collector.is_collecting(player_tag)
+        result = collector.latest(player_tag)
         if refresh or (result is None and not collecting):
             result = await collector.collect(settings, "manuelle")
         else:
-            context["collection_in_progress"] = collecting
+            collection_in_progress = collecting
             if result is None:
                 result = CollectionResult()
-        context["profile_error"] = result.profile_error
-        context["battles_error"] = result.battles_error
-        context["archive_count"] = result.archive_count
-        context["archive_error"] = result.archive_error
-        if result.fetched_at is not None:
-            context["fetched_at"] = result.fetched_at.astimezone(PARIS).strftime("%d/%m/%Y à %H:%M:%S")
-        if result.profile is not None:
-            context["profile"] = present_profile(result.profile)
-            context["player_collection"] = summarize_player_collection(result.profile)
-        if result.trophy_error:
-            context["trophy_progress"] = "Suivi des trophées indisponible."
-        elif result.trophy_progress is not None:
-            progress = result.trophy_progress
-            context["trophy_progress"] = present_trophy_progress(
-                progress.delta, progress.started_at, progress.only_baseline
-            )
-        items = result.items
-        if items is None:
-            try:
-                context["archive_count"], items = await asyncio.to_thread(
-                    read_archive, collector.archive_path, settings.player_tag
-                )
-            except sqlite3.Error:
-                context["archive_error"] = True
-        if items is not None:
-            context["battles"] = present_battles(items, settings.player_tag)
 
-    if context["player_tag"] is not None:
-        try:
-            context["weekly_gains"] = await asyncio.to_thread(
-                read_weekly_brawler_gains, collector.archive_path, context["player_tag"]
-            )
-        except (sqlite3.Error, OSError, ValueError):
-            context["weekly_gains_error"] = True
-
+    context = await _profile_context(collector, player_tag, result)
+    raw_profile = result.profile if result is not None else None
+    context.update(
+        config_error=config_error,
+        collection_in_progress=collection_in_progress,
+        player_collection=summarize_player_collection(raw_profile) if raw_profile is not None else PlayerCollection(),
+        equipment_totals=read_equipment_totals(),
+    )
     return templates.TemplateResponse(
         request=request,
         name="index.html",
         context=context,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+def _player_lookup_error(request: Request, tag: str, title: str, message: str, status_code: int) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request=request,
+        name="player_lookup.html",
+        context={"search_value": tag, "lookup_error_title": title, "lookup_error_message": message},
+        status_code=status_code,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+def _searched_tag(request: Request, raw_tag: str) -> str | HTMLResponse:
+    try:
+        return normalize_tag(raw_tag)
+    except ConfigurationError:
+        return _player_lookup_error(
+            request, raw_tag, "Tag du joueur invalide", "Saisis un tag avec ou sans #, sans espace à l’intérieur.", 400,
+        )
+
+
+@app.get("/joueurs", response_class=HTMLResponse)
+def search_player(request: Request, tag: str = ""):
+    player_tag = _searched_tag(request, tag)
+    if isinstance(player_tag, Response):
+        return player_tag
+    return RedirectResponse(
+        request.url_for("searched_player_profile", tag=player_tag[1:]).path,
+        status_code=303,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+async def _lookup_player(request: Request, raw_tag: str) -> tuple[str, CollectionResult] | Response:
+    player_tag = _searched_tag(request, raw_tag)
+    if isinstance(player_tag, Response):
+        return player_tag
+    if raw_tag != player_tag[1:]:
+        params = dict(request.path_params, tag=player_tag[1:])
+        path = request.url_for(request.scope["route"].name, **params).path
+        query = urlencode(request.query_params.multi_items())
+        return RedirectResponse(
+            path + (f"?{query}" if query else ""), status_code=303, headers={"Cache-Control": "no-store"},
+        )
+    try:
+        settings = Settings.load(player_tag=player_tag)
+    except ConfigurationError as error:
+        return _player_lookup_error(request, player_tag, "Accès à l’API indisponible", str(error), 503)
+
+    result = await request.app.state.collector.collect_recent(settings)
+    if result.profile_not_found:
+        return _player_lookup_error(
+            request, player_tag, "Joueur introuvable", "Vérifie le tag affiché sur son profil Brawl Stars.", 404,
+        )
+    if result.profile is None:
+        return _player_lookup_error(
+            request, player_tag, "Profil indisponible", result.profile_error or "Réessaie dans un instant.", 503,
+        )
+    return player_tag, result
+
+
+@app.get("/joueurs/{tag}", response_class=HTMLResponse)
+async def searched_player_profile(request: Request, tag: str):
+    lookup = await _lookup_player(request, tag)
+    if isinstance(lookup, Response):
+        return lookup
+    player_tag, result = lookup
+    context = await _profile_context(request.app.state.collector, player_tag, result)
+    return templates.TemplateResponse(
+        request=request,
+        name="player_lookup.html",
+        context={**context, "searched_tag": player_tag},
         headers={"Cache-Control": "no-store"},
     )
 
@@ -670,13 +746,25 @@ async def update_prestige_goal(request: Request, brawler_id: int):
     return saved
 
 
-@app.get("/brawlers", response_class=HTMLResponse)
-async def brawler_roster(request: Request, q: str = "", sort: str = "trophies"):
+def _brawler_roster_path(request: Request, searched_tag: str | None) -> str:
+    if searched_tag is not None:
+        return request.url_for("searched_brawler_roster", tag=searched_tag[1:]).path
+    return request.url_for("brawler_roster").path
+
+
+async def _brawler_roster_response(
+    request: Request, q: str, sort: str, *, lookup: tuple[str, CollectionResult] | None = None,
+):
     list_params = _roster_params(q, sort)
     query = list_params.get("q", "")
     sort = list_params.get("sort", "trophies")
     collector = request.app.state.collector
-    player_tag, profile, profile_error = await _cached_profile(collector)
+    searched_tag = None
+    if lookup is None:
+        player_tag, profile, profile_error = await _cached_profile(collector)
+    else:
+        searched_tag, result = lookup
+        player_tag, profile, profile_error = searched_tag, result.profile, result.profile_error
     progress_by_id = {}
     progress_error = False
     if profile is not None and player_tag is not None:
@@ -702,20 +790,53 @@ async def brawler_roster(request: Request, q: str = "", sort: str = "trophies"):
             "sort": sort,
             "list_params": list_params,
             "sort_options": BRAWLER_SORT_OPTIONS,
+            "searched_tag": searched_tag,
+            "roster_path": _brawler_roster_path(request, searched_tag),
         },
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.get("/brawlers", response_class=HTMLResponse)
+async def brawler_roster(request: Request, q: str = "", sort: str = "trophies"):
+    return await _brawler_roster_response(request, q, sort)
+
+
+@app.get("/joueurs/{tag}/brawlers", response_class=HTMLResponse)
+async def searched_brawler_roster(request: Request, tag: str, q: str = "", sort: str = "trophies"):
+    lookup = await _lookup_player(request, tag)
+    if isinstance(lookup, Response):
+        return lookup
+    return await _brawler_roster_response(request, q, sort, lookup=lookup)
 
 
 @app.get("/brawlers/{brawler_id}", response_class=HTMLResponse)
 async def brawler_detail(
     request: Request, brawler_id: str, q: str = "", sort: str = "trophies", period: str = "7", view: str = ""
 ):
+    return await _brawler_detail_response(request, brawler_id, q, sort, period, view)
+
+
+@app.get("/joueurs/{tag}/brawlers/{brawler_id}", response_class=HTMLResponse)
+async def searched_brawler_detail(
+    request: Request, tag: str, brawler_id: str, q: str = "", sort: str = "trophies", period: str = "7",
+):
+    lookup = await _lookup_player(request, tag)
+    if isinstance(lookup, Response):
+        return lookup
+    return await _brawler_detail_response(request, brawler_id, q, sort, period, lookup=lookup)
+
+
+async def _brawler_detail_response(
+    request: Request, brawler_id: str, q: str, sort: str, period: str, view: str = "",
+    *, lookup: tuple[str, CollectionResult] | None = None,
+):
+    searched_tag = lookup[0] if lookup is not None else None
     list_params = _roster_params(q, sort)
-    roster_url = request.url_for("brawler_roster").path
+    roster_url = _brawler_roster_path(request, searched_tag)
     if list_params:
         roster_url += "?" + urlencode(list_params)
-    context = {"roster_url": roster_url, "list_params": list_params}
+    context = {"roster_url": roster_url, "list_params": list_params, "searched_tag": searched_tag}
     period = period if period in TROPHY_PERIODS else "7"
     collector = request.app.state.collector
 
@@ -728,14 +849,25 @@ async def brawler_detail(
     goal, archived, goal_error = None, None, False
     valid_id = 1 <= selected_id <= SQLITE_MAX_INTEGER
     if valid_id:
-        player_tag, profile, profile_error = await _cached_profile(collector, require_token=False)
-        if player_tag is not None:
+        if lookup is None:
+            player_tag, profile, profile_error = await _cached_profile(collector, require_token=False)
+            if player_tag is not None:
+                try:
+                    goal, archived = await asyncio.to_thread(
+                        _read_goal_state, collector.archive_path, player_tag, selected_id, with_timeline=view == "cumul"
+                    )
+                except sqlite3.Error:
+                    goal_error = True
+        else:
+            player_tag, result = lookup
+            profile, profile_error = result.profile, result.profile_error
             try:
-                goal, archived = await asyncio.to_thread(
-                    _read_goal_state, collector.archive_path, player_tag, selected_id, with_timeline=view == "cumul"
+                observations = await asyncio.to_thread(
+                    read_brawler_trophy_observations, collector.archive_path, player_tag, selected_id,
                 )
+                archived = observations.get(selected_id)
             except sqlite3.Error:
-                goal_error = True
+                pass  # Le profil peut encore fournir le prestige.
 
     brawler = _brawler_from_profile(profile, selected_id)
     current_prestige = _known_prestige(brawler, archived)

@@ -1,0 +1,9 @@
+<form class="roster-filters player-search-form" method="get" action="{{ url_for('search_player').path }}" aria-label="Recherche de joueur">
+  <div class="roster-filter">
+    <label for="player-search-tag">Tag du joueur</label>
+    <div class="roster-search-box">
+      <input id="player-search-tag" type="search" name="tag" value="{{ search_value | default('') }}" placeholder="Ex. #2ABC123" autocapitalize="characters" spellcheck="false" required enterkeyhint="search">
+    </div>
+  </div>
+  <button class="refresh-button roster-apply" type="submit">Rechercher</button>
+</form>

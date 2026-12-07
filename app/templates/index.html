@@ -1,5 +1,4 @@
 {% extends 'base.html' %}
-{% from 'battle_list.html' import battle_table with context %}
 
 {% block content %}
     <section class="intro" aria-labelledby="page-title">
@@ -14,6 +13,8 @@
       </form>
     </section>
 
+    {% include 'player_search.html' %}
+
     {% if config_error %}
     <div class="notice" role="alert">
       {{ icon('alert', 22) }}
@@ -21,27 +22,7 @@
     </div>
     {% endif %}
 
-    <section class="profile-card" aria-labelledby="profile-title">
-      <div class="profile-identity">
-        <div class="avatar">{{ icon('star', 39) }}<span class="avatar-dot"></span></div>
-        <div>
-          <p class="eyebrow" id="profile-title">MON PROFIL</p>
-          <h2>{{ profile.name if profile else 'Profil en attente' }}</h2>
-          <p class="player-tag">{{ profile.tag if profile else (player_tag or 'Ton tag apparaîtra ici') }}</p>
-        </div>
-      </div>
-      <div class="trophy-stat">
-        <span class="trophy-icon">{{ icon('trophy', 29) }}</span>
-        <div>
-          <p>TROPHÉES ACTUELS</p>
-          <a class="trophy-history-link" href="{{ url_for('account_trophy_history').path }}">
-            <strong>{{ profile.trophies if profile else '—' }}</strong>
-            <span>Évolution du compte</span>
-          </a>
-          {% if trophy_progress %}<small class="trophy-progress">{{ trophy_progress }}</small>{% endif %}
-        </div>
-      </div>
-    </section>
+    {% include 'profile_card.html' %}
     {% if profile_error %}
     <div class="notice section-notice" role="alert">{{ icon('alert') }}<div><strong>Profil indisponible</strong><p>{{ profile_error }}</p></div></div>
     {% endif %}
@@ -49,54 +30,6 @@
     {% include 'weekly_brawler_gains.html' %}
     {% include 'player_collection.html' %}
 
-    <section class="history" aria-labelledby="history-title">
-      <div class="section-heading">
-        <div>
-          <div class="heading-with-count"><h2 id="history-title">Tes dernières parties</h2><span class="count">{{ battles | length }} / 5</span></div>
-          {% if archive_count is not none %}
-          <p class="archive-count">{{ archive_count }} {{ 'partie archivée' if archive_count == 1 else 'parties archivées' }}</p>
-          {% endif %}
-        </div>
-        <span class="sort-label">{{ icon('clock', 15) }} De la plus récente à la plus ancienne</span>
-      </div>
-
-      {% if archive_error %}
-      <div class="notice" role="alert">
-        {{ icon('alert') }}<div><strong>Archive locale indisponible</strong><p>Vérifie que le dossier du projet et le fichier battles.sqlite3 sont accessibles, puis actualise.</p></div>
-      </div>
-      {% endif %}
-      {% if battles_error %}
-      <div class="notice" role="alert">
-        {{ icon('alert') }}
-        <div>
-          <strong>{{ 'Journal en ligne indisponible' if battles else 'Historique indisponible' }}</strong>
-          <p>{{ battles_error }}</p>
-          {% if battles %}<p>Voici les dernières parties archivées.</p>{% endif %}
-        </div>
-      </div>
-      {% endif %}
-      {% if battles %}
-      {{ battle_table(battles) }}
-      {% elif not battles_error %}
-      <div class="empty-state">
-        <span class="empty-icon">{{ icon('history', 30) }}</span>
-        {% if config_error %}
-        <h3>Tes parties apparaîtront ici</h3>
-        <p>Configure ton accès à l’API pour retrouver tes cinq dernières parties.</p>
-        {% elif collection_in_progress and not fetched_at %}
-        <h3>Collecte en cours</h3>
-        <p>Clique sur « Actualiser » pour afficher le résultat de cette collecte.</p>
-        {% else %}
-        <h3>Aucune partie récente</h3>
-        <p>Le journal est vide. Joue une partie, puis clique sur « Actualiser ».</p>
-        {% endif %}
-      </div>
-      {% endif %}
-
-      <div class="history-meta">
-        <span>Heures affichées : Europe/Paris</span>
-        {% if fetched_at %}<span>Dernière récupération : {{ fetched_at }}</span>{% endif %}
-      </div>
-    </section>
+    {% include 'recent_battles.html' %}
 
 {% endblock %}

@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ lookup_error_title or profile.name }} — BRAWLIPROUT{% endblock %}
+{% block navigation %}<a href="{{ url_for('dashboard').path }}">Retour à l’accueil</a>{% endblock %}
+
+{% block content %}
+  {% if lookup_error_title %}
+  <section class="intro" aria-labelledby="page-title">
+    <div>
+      <h1 id="page-title">{{ lookup_error_title }}</h1>
+      <p class="intro-text">{{ lookup_error_message }}</p>
+    </div>
+  </section>
+  {% include 'player_search.html' %}
+  {% else %}
+  <div class="searched-player">
+    {% include 'profile_card.html' %}
+    <a class="ranked-reset searched-brawlers-link" href="{{ url_for('searched_brawler_roster', tag=searched_tag[1:]).path }}">Ses brawlers</a>
+  </div>
+  {% include 'weekly_brawler_gains.html' %}
+  {% include 'recent_battles.html' %}
+  {% endif %}
+{% endblock %}
