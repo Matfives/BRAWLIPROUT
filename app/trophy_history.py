@@ -109,6 +109,7 @@ class BrawlerTrophyObservations:
     last_known: BrawlerTrophyObservation | None
     previous_known: BrawlerTrophyObservation | None
     timeline: tuple[DatedBrawlerTrophyObservation, ...] = ()
+    brawler_name: str | None = None
 
 
 def _reference_index(points: list[sqlite3.Row], cutoff: str | None) -> int | None:
@@ -179,7 +180,7 @@ def _read_brawler_rows(
         try:
             rows = connection.execute(
                 f"""
-                SELECT brawler_id, recorded_at, trophies, prestige
+                SELECT brawler_id, brawler_name, recorded_at, trophies, prestige
                 FROM brawler_trophy_points
                 WHERE {criteria}
                 ORDER BY brawler_id, recorded_at, id
@@ -283,14 +284,18 @@ def _read_brawler_trophy_observations(
     observations = {}
     for selected_id, points in groupby(rows, key=lambda row: row["brawler_id"]):
         last_known = previous_known = None
+        brawler_name = None
         timeline = []
         for point in points:
+            brawler_name = point["brawler_name"] or brawler_name
             latest = BrawlerTrophyObservation(point["trophies"], point["prestige"])
             if latest.prestige is not None and latest != last_known:
                 previous_known, last_known = last_known, latest
             if with_timeline:
                 timeline.append(DatedBrawlerTrophyObservation(datetime.fromisoformat(point["recorded_at"]), latest))
-        observations[selected_id] = BrawlerTrophyObservations(latest, last_known, previous_known, tuple(timeline))
+        observations[selected_id] = BrawlerTrophyObservations(
+            latest, last_known, previous_known, tuple(timeline), brawler_name,
+        )
     return observations
 
 
@@ -303,9 +308,9 @@ def read_brawler_trophy_observations(
 
 
 def read_brawler_trophy_timelines(
-    path: Path, player_tag: str, brawler_ids: tuple[int, ...]
+    path: Path, player_tag: str, brawler_ids: tuple[int, ...] | None = None
 ) -> dict[int, BrawlerTrophyObservations]:
-    """Charge les relevés des brawlers demandés en une lecture SQLite."""
+    """Charge en une lecture SQLite les relevés du joueur, avec une sélection d'IDs facultative."""
     return _read_brawler_trophy_observations(_read_brawler_rows(path, player_tag, brawler_ids), with_timeline=True)
 
 

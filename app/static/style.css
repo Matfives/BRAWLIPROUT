@@ -68,6 +68,13 @@ h1 > span { color: var(--gold); }
 .heading-with-count h2 { font-size: 19px; font-weight: 650; letter-spacing: -.3px; }
 .count { font-size: 10px; background: #252830; padding: 2px 8px; border: 1px solid #363a44; border-radius: 5px; color: #c2c7d1; white-space: nowrap; }
 .archive-count { margin-top: 5px; font-size: 12px; color: var(--muted); }
+.weekly-gains-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.weekly-gain-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 8px 16px; padding: 8px 18px; }
+.weekly-gain-row + .weekly-gain-row { border-top: 1px solid var(--border); }
+.weekly-gain-row .brawler-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 650; }
+.weekly-gain-delta, .weekly-gain-results { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.weekly-gain-delta .trophy-variation-date { display: block; color: var(--muted); font-size: 11px; }
+.weekly-gain-results { color: var(--muted); font-size: 13px; }
 .sort-label { display: inline-flex; gap: 7px; align-items: center; font-size: 10px; color: var(--muted); }
 .battle-table { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #191c23; }
 .battle-columns, .battle-row { display: grid; grid-template-columns: 1.1fr 2fr 1.15fr 1.3fr .8fr; align-items: center; column-gap: 22px; padding: 0 25px; }
@@ -491,6 +498,8 @@ h1 > span { color: var(--gold); }
   .trophy-progress { grid-column: 1 / -1; margin-top: 0; }
   .history { margin-top: 29px; }
   .section-heading { align-items: flex-start; flex-direction: column; gap: 7px; }
+  .weekly-gain-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 10px; padding: 7px 12px 10px; }
+  .weekly-gain-results { grid-column: 1 / -1; text-align: left; }
   .heading-with-count h2 { font-size: 18px; }
   .battle-table { border: 0; border-radius: 0; background: transparent; overflow: visible; }
   .battle-columns { display: none; }
