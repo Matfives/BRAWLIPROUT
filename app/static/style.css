@@ -55,7 +55,12 @@ h1 > span { color: var(--gold); }
 .profile-identity .eyebrow { color: #c2b893; font-size: 9px; }
 .profile-identity :is(h1, h2) { margin-top: 0; font-size: 29px; font-weight: 750; letter-spacing: -.8px; line-height: 1.35; overflow-wrap: anywhere; }
 .searched-player { margin-top: clamp(24px, 5vw, 48px); }
-.searched-player .searched-brawlers-link { margin-top: 12px; color: var(--gold); }
+.searched-player .searched-brawlers-link { color: var(--gold); }
+.account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.account-actions > span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.account-actions .ranked-reset { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+.account-actions button.ranked-reset { background: transparent; cursor: pointer; }
+.account-actions button.ranked-reset:hover { background: var(--surface); }
 .player-tag { color: #b3b5bc; font-size: 12px; letter-spacing: 1px; margin-top: 4px; }
 .trophy-stat { display: flex; gap: 17px; align-items: center; padding-left: 32px; border-left: 1px solid #3a3b3d; z-index: 1; flex-shrink: 0; }
 .trophy-icon { color: var(--gold); }
@@ -162,6 +167,8 @@ h1 > span { color: var(--gold); }
 .roster-filters.mode-showdown-filters { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
 .roster-filters.skin-filters { grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) auto auto; }
 .roster-filters.player-search-form { grid-template-columns: minmax(0, 1fr) auto; max-width: 32rem; }
+.roster-filters.account-form { grid-template-columns: minmax(0, 1fr); margin-top: 18px; }
+.account-form .refresh-button { justify-self: start; }
 .ranked-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ranked-reset, .goal-remove {
   display: inline-flex;

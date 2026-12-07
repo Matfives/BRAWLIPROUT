@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% set heading = 'Créer un compte' if register else 'Se connecter' %}
+{% set endpoint = 'account_register' if register else 'account_login' %}
+
+{% block title %}{{ heading }} — BRAWLIPROUT{% endblock %}
+{% block navigation %}<a href="{{ url_for('home').path }}">Rechercher un joueur</a>{% endblock %}
+
+{% block content %}
+  <section class="search-home" aria-labelledby="page-title">
+    <h1 id="page-title">{{ heading }}</h1>
+    {% if return_tag %}
+    <p class="intro-text">Ensuite, tu reviendras au profil {{ return_tag }} pour confirmer ton choix.</p>
+    {% endif %}
+    {% if error %}
+    <div class="notice" role="alert"><p>{{ error }}</p></div>
+    {% endif %}
+    <form class="roster-filters account-form" method="post" action="{{ url_for(endpoint).path }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if return_tag %}<input type="hidden" name="joueur" value="{{ return_tag[1:] }}">{% endif %}
+      <div class="roster-filter">
+        <label for="account-username">Pseudo Brawliprout</label>
+        <div class="roster-search-box">
+          <input id="account-username" name="username" value="{{ username }}" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required{% if register %} minlength="3" aria-describedby="account-username-help"{% endif %}>
+        </div>
+        {% if register %}<span id="account-username-help">De 3 à 32 caractères. Lettres, chiffres, points, tirets et tirets bas.</span>{% endif %}
+      </div>
+      <div class="roster-filter">
+        <label for="account-password">Mot de passe</label>
+        <div class="roster-search-box">
+          <input id="account-password" name="password" type="password" autocomplete="{{ 'new-password' if register else 'current-password' }}" maxlength="{{ password_max }}" required{% if register %} minlength="{{ password_min }}" aria-describedby="account-password-help"{% endif %}>
+        </div>
+        {% if register %}<span id="account-password-help">De {{ password_min }} à {{ password_max }} caractères.</span>{% endif %}
+      </div>
+      <button type="submit" class="refresh-button roster-apply">{{ heading }}</button>
+    </form>
+    <a class="ranked-reset" href="{{ url_for('account_login' if register else 'account_register').path }}{% if return_tag %}?joueur={{ return_tag[1:] }}{% endif %}">{{ 'Se connecter' if register else 'Créer un compte' }}</a>
+  </section>
+{% endblock %}
