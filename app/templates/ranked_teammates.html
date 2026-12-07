@@ -1,5 +1,5 @@
 <section class="history" id="coequipiers" aria-labelledby="ranked-teammates-title">
-  <div class="section-heading heading-with-count"><h2 id="ranked-teammates-title">Mes coéquipiers</h2></div>
+  <div class="section-heading heading-with-count"><h2 id="ranked-teammates-title">{{ 'Ses coéquipiers' if public_stats_tag else 'Mes coéquipiers' }}</h2></div>
   {% if report.teammates %}
   <div class="roster-panel">
     <table class="roster-table ranked-comparison-table ranked-teammate-table" role="table" aria-labelledby="ranked-teammates-title">

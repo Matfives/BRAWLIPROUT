@@ -1,10 +1,10 @@
 {% from 'brawler_portrait.html' import portrait with context %}
 {% if not filters.map_name %}
-<p class="comparison-hint">Sélectionne une carte pour comparer tes brawlers.</p>
+<p class="comparison-hint">{{ 'Sélectionne une carte pour comparer les brawlers joués.' if public_stats_tag else 'Sélectionne une carte pour comparer tes brawlers.' }}</p>
 {% else %}
 <section class="history" id="comparaison-brawlers" aria-labelledby="ranked-comparison-title">
   <div class="section-heading">
-    <div class="heading-with-count"><h2 id="ranked-comparison-title">Mes brawlers sur cette carte</h2></div>
+    <div class="heading-with-count"><h2 id="ranked-comparison-title">{{ 'Ses brawlers sur cette carte' if public_stats_tag else 'Mes brawlers sur cette carte' }}</h2></div>
     {% if report.comparison %}
     <nav class="period-picker comparison-order" aria-label="Tri de la comparaison">
       {% for key, label in comparison_sorts.items() %}

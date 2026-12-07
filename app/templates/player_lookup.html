@@ -1,5 +1,10 @@
 {% extends 'base.html' %}
 
+{% macro public_stats_links(tag) -%}
+  <a class="ranked-reset" href="{{ url_for('public_trophy_modes', tag=tag[1:]).path }}">Ses modes</a>
+  <a class="ranked-reset" href="{{ url_for('public_ranked_history', tag=tag[1:]).path }}">Son classé</a>
+{%- endmacro %}
+
 {% block title %}{{ lookup_error_title or profile.name }} — BRAWLIPROUT{% endblock %}
 {% block navigation %}<a href="{{ url_for('home').path }}">Rechercher un joueur</a>{% endblock %}
 
@@ -12,11 +17,13 @@
     </div>
   </section>
   {% include 'player_search.html' %}
+  {% if archive_tag %}<div class="account-actions">{{ public_stats_links(archive_tag) }}</div>{% endif %}
   {% else %}
   <div class="searched-player">
     {% include 'profile_card.html' %}
     <div class="account-actions">
       <a class="ranked-reset searched-brawlers-link" href="{{ url_for('searched_brawler_roster', tag=searched_tag[1:]).path }}">Ses brawlers</a>
+      {{ public_stats_links(searched_tag) }}
       {% if signed_in_account and signed_in_account.primary_tag == searched_tag %}
       <span>Profil principal</span>
       {% elif signed_in_account %}

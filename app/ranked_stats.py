@@ -76,6 +76,7 @@ def read_ranked_report(
     *,
     comparison_sort: str = "volume",
     page: int = 1,
+    paginate_all: bool = False,
     now: datetime | None = None,
 ) -> RankedReport:
     """Construit choix, bilan, comparaison et lignes récentes depuis la même lecture SQLite."""
@@ -139,7 +140,7 @@ def read_ranked_report(
         if not matches_teammate:
             continue
         counts[outcome] += 1
-        if selected_teammate or len(matching) < RANKED_HISTORY_LIMIT:
+        if paginate_all or selected_teammate or len(matching) < RANKED_HISTORY_LIMIT:
             matching.append(item)
 
     comparison = [

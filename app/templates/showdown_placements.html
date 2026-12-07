@@ -1,7 +1,7 @@
 <section class="history" id="classements-survivant" aria-labelledby="showdown-placements-title">
   <div class="section-heading">
     <div>
-      <div class="heading-with-count"><h2 id="showdown-placements-title">Mes classements en Survivant</h2></div>
+      <div class="heading-with-count"><h2 id="showdown-placements-title">{{ 'Ses classements en Survivant' if public_stats_tag else 'Mes classements en Survivant' }}</h2></div>
       <p class="archive-count">{{ report.selected_map or 'Toutes les cartes' }}</p>
     </div>
   </div>
@@ -28,8 +28,8 @@
       {% if known %}
       <dl class="placement-summary">
         {% if format == 'trio' %}
-        <div><dt>Victoires selon ta règle : places 1 à 3</dt><dd>{{ distribution.trio_wins | format_number }}/{{ known | format_number }}</dd></div>
-        <div><dt>Défaites selon ta règle : 4e place</dt><dd>{{ distribution.trio_losses | format_number }}/{{ known | format_number }}</dd></div>
+        <div><dt>{{ 'Victoires selon la règle du tracker · places 1 à 3' if public_stats_tag else 'Victoires selon ta règle : places 1 à 3' }}</dt><dd>{{ distribution.trio_wins | format_number }}/{{ known | format_number }}</dd></div>
+        <div><dt>{{ 'Défaites selon la règle du tracker · 4e place' if public_stats_tag else 'Défaites selon ta règle : 4e place' }}</dt><dd>{{ distribution.trio_losses | format_number }}/{{ known | format_number }}</dd></div>
         {% else %}
         <div><dt>Top 1</dt><dd>{{ distribution.top_one | format_number }}/{{ known | format_number }}</dd></div>
         <div><dt>Top 4</dt><dd>{{ distribution.top_four | format_number }}/{{ known | format_number }}</dd></div>

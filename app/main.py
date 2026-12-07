@@ -31,8 +31,8 @@ from app.equipment_catalog import read_equipment_totals
 from app.map_previews import find_map_preview, read_map_preview
 from app.player_collection import PlayerCollection, summarize_player_collection
 from app.player_pages import (
-    account_player, player_page_context, player_path, player_url, require_account_scope,
-    require_current_player_form, require_local_scope, require_primary_scope,
+    account_player, canonical_player_path, player_page_context, player_path, player_url, require_account_scope,
+    require_current_player_form, require_local_scope, require_primary_scope, require_public_stats_scope,
 )
 from app.prestige_goals import (
     SQLITE_MAX_INTEGER,
@@ -117,6 +117,7 @@ templates.env.filters["paris_datetime"] = lambda date: date.astimezone(PARIS).st
 
 local_pages = APIRouter(prefix="/local", dependencies=[Depends(require_local_scope)])
 player_pages = APIRouter(dependencies=[Depends(require_primary_scope)])
+public_stats = APIRouter(prefix="/joueurs/{tag}", dependencies=[Depends(require_public_stats_scope)])
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -238,11 +239,16 @@ async def dashboard(request: Request, refresh: bool = False, player_tag: str | N
     )
 
 
-def _player_lookup_error(request: Request, tag: str, title: str, message: str, status_code: int) -> HTMLResponse:
+def _player_lookup_error(
+    request: Request, tag: str, title: str, message: str, status_code: int, *, archive_tag: str | None = None,
+) -> HTMLResponse:
     return templates.TemplateResponse(
         request=request,
         name="player_lookup.html",
-        context={"search_value": tag, "lookup_error_title": title, "lookup_error_message": message},
+        context={
+            "search_value": tag, "lookup_error_title": title, "lookup_error_message": message,
+            "archive_tag": archive_tag,
+        },
         status_code=status_code,
         headers={"Cache-Control": "no-store"},
     )
@@ -274,25 +280,26 @@ async def _lookup_player(request: Request, raw_tag: str) -> tuple[str, Collectio
     if isinstance(player_tag, Response):
         return player_tag
     if raw_tag != player_tag[1:]:
-        params = dict(request.path_params, tag=player_tag[1:])
-        path = request.url_for(request.scope["route"].name, **params).path
-        query = urlencode(request.query_params.multi_items())
         return RedirectResponse(
-            path + (f"?{query}" if query else ""), status_code=303, headers={"Cache-Control": "no-store"},
+            canonical_player_path(request, player_tag), status_code=303, headers=NO_STORE,
         )
     try:
         settings = Settings.load(player_tag=player_tag)
     except ConfigurationError as error:
-        return _player_lookup_error(request, player_tag, "Accès à l’API indisponible", str(error), 503)
+        return _player_lookup_error(
+            request, player_tag, "Accès à l’API indisponible", str(error), 503, archive_tag=player_tag,
+        )
 
     result = await request.app.state.collector.collect_recent(settings)
     if result.profile_not_found:
         return _player_lookup_error(
             request, player_tag, "Joueur introuvable", "Vérifie le tag affiché sur son profil Brawl Stars.", 404,
+            archive_tag=player_tag,
         )
     if result.profile is None:
         return _player_lookup_error(
             request, player_tag, "Profil indisponible", result.profile_error or "Réessaie dans un instant.", 503,
+            archive_tag=player_tag,
         )
     return player_tag, result
 
@@ -426,6 +433,7 @@ async def account_trophy_history(request: Request, period: str = "7", series: st
 
 @local_pages.get("/ranked", response_class=HTMLResponse, name="local_ranked_history")
 @player_pages.get("/ranked", response_class=HTMLResponse)
+@public_stats.get("/ranked", response_class=HTMLResponse, name="public_ranked_history")
 async def ranked_history(
     request: Request,
     period: str = "all",
@@ -468,6 +476,7 @@ async def ranked_history(
                 filters,
                 comparison_sort=comparison_sort,
                 page=page,
+                paginate_all=scope.is_public,
             )
         except sqlite3.Error:
             context["archive_error"] = True
@@ -526,6 +535,7 @@ async def _trophy_map_context(request: Request, filters: TrophyMapFilters) -> di
 
 @local_pages.get("/cartes", response_class=HTMLResponse, name="local_trophy_maps")
 @player_pages.get("/cartes", response_class=HTMLResponse)
+@public_stats.get("/cartes", response_class=HTMLResponse, name="public_trophy_maps")
 async def trophy_maps(
     request: Request,
     period: str = "all",
@@ -544,6 +554,7 @@ async def trophy_maps(
 
 @local_pages.get("/modes", response_class=HTMLResponse, name="local_trophy_modes")
 @player_pages.get("/modes", response_class=HTMLResponse)
+@public_stats.get("/modes", response_class=HTMLResponse, name="public_trophy_modes")
 async def trophy_modes(request: Request):
     context = await _trophy_map_context(request, TrophyMapFilters())
     return templates.TemplateResponse(
@@ -576,6 +587,7 @@ async def _trophy_mode_response(request: Request, filters: TrophyMapFilters, *, 
 
 @local_pages.get("/modes/{mode}", response_class=HTMLResponse, name="local_trophy_mode")
 @player_pages.get("/modes/{mode}", response_class=HTMLResponse)
+@public_stats.get("/modes/{mode}", response_class=HTMLResponse, name="public_trophy_mode")
 async def trophy_mode(
     request: Request,
     mode: str,
@@ -589,6 +601,7 @@ async def trophy_mode(
 
 @local_pages.get("/modes/{mode}/carte", response_class=HTMLResponse, name="local_trophy_mode_map")
 @player_pages.get("/modes/{mode}/carte", response_class=HTMLResponse)
+@public_stats.get("/modes/{mode}/carte", response_class=HTMLResponse, name="public_trophy_mode_map")
 async def trophy_mode_map(
     request: Request,
     mode: str,
@@ -1111,4 +1124,5 @@ async def _brawler_detail_response(
 
 app.include_router(local_pages)
 app.include_router(player_pages)
+app.include_router(public_stats)
 app.include_router(account_router(templates))

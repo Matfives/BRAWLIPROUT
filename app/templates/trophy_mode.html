@@ -21,7 +21,10 @@
     </ol>
   </nav>
   <section class="intro mode-intro mode-scoped-intro" aria-labelledby="page-title">
-    <h1 id="page-title">{{ page_title }}</h1>
+    <div>
+      <h1 id="page-title">{{ page_title }}</h1>
+      {% include 'public_stats_player.html' %}
+    </div>
   </section>
 
   {% include 'trophy_archive_notice.html' %}
@@ -36,7 +39,7 @@
     <section class="map-history" aria-labelledby="mode-summary-title">
       <div class="section-heading">
         <div class="heading-with-count"><h2 id="mode-summary-title">{{ 'Bilan de la carte' if map_detail else 'Bilan du mode' }}</h2></div>
-        {% if map_detail and is_showdown %}<a class="brawler-link placements-link" href="#classements-survivant">Mes classements en Survivant</a>{% endif %}
+        {% if map_detail and is_showdown %}<a class="brawler-link placements-link" href="#classements-survivant">{{ 'Ses classements en Survivant' if public_stats_tag else 'Mes classements en Survivant' }}</a>{% endif %}
       </div>
       {% if map_detail %}
       <div class="map-detail-summary">

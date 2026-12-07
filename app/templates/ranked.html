@@ -3,20 +3,20 @@
 {% from 'battle_list.html' import battle_table with context %}
 
 {% block title %}Parties classées — BRAWLIPROUT{% endblock %}
-{% block navigation %}<a href="{{ player_url('dashboard') }}">Retour au tableau de bord</a>{% endblock %}
+{% block navigation %}
+{% if public_stats_tag %}{{ super() }}{% else %}<a href="{{ player_url('dashboard') }}">Retour au tableau de bord</a>{% endif %}
+{% endblock %}
 
 {% block content %}
   <section class="intro" aria-labelledby="page-title">
     <div>
       <h1 id="page-title">Parties <span>classées</span></h1>
+      {% include 'public_stats_player.html' %}
     </div>
   </section>
 
-  {% if config_error %}
-  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Tag joueur indisponible</strong><p>{{ config_error }}</p></div></div>
-  {% elif archive_error %}
-  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Archive locale indisponible</strong><p>Vérifie que le fichier battles.sqlite3 est accessible.</p></div></div>
-  {% elif report is not none %}
+  {% include 'trophy_archive_notice.html' %}
+  {% if report is not none %}
   {% set ranked_url = player_url('ranked_history') %}
   {% set base_query = dict(period=filters.period, brawler=report.selected_brawler, mode=filters.mode, map=filters.map_name, comparison_sort=comparison_sort) %}
   {% set ranked_query = dict(base_query, teammate=report.selected_teammate) if report.selected_teammate else base_query %}
@@ -68,9 +68,12 @@
   {% if battles or report.selected_teammate %}
   <section class="history" id="ranked-recent" aria-labelledby="ranked-recent-title">
     <div class="section-heading">
-      <div class="heading-with-count">
-        <h2 id="ranked-recent-title">{% if report.selected_teammate %}Entrées avec {{ report.selected_teammate_name or report.selected_teammate }}{% else %}Entrées récentes{% endif %}</h2>
-        <span class="count">{{ battles | length }} / {{ totals.total | format_number }}</span>
+      <div>
+        <div class="heading-with-count">
+          <h2 id="ranked-recent-title">{% if report.selected_teammate %}Entrées avec {{ report.selected_teammate_name or report.selected_teammate }}{% else %}Entrées récentes{% endif %}</h2>
+          <span class="count">{{ battles | length }} / {{ totals.total | format_number }}</span>
+        </div>
+        {% if public_stats_tag %}<p class="player-tag">{{ public_stats_tag }}</p>{% endif %}
       </div>
       {% if report.selected_teammate %}
       <a class="brawler-link ranked-teammate-clear" href="{{ ranked_url }}?{{ base_query | urlencode }}#coequipiers">Retirer le filtre coéquipier</a>
@@ -81,7 +84,7 @@
     {% if battles %}
     {{ battle_table(battles, show_trophies=false) }}
     {% if report.page_count > 1 %}
-    <nav class="period-picker ranked-journal-pages" aria-label="Pages des entrées jouées ensemble">
+    <nav class="period-picker ranked-journal-pages" aria-label="{{ 'Pages des entrées jouées ensemble' if report.selected_teammate else 'Pages des entrées classées' }}">
       {% if report.page > 1 %}<a href="{{ ranked_url }}?{{ dict(ranked_query, page=report.page - 1) | urlencode }}#ranked-recent">Précédente</a>{% endif %}
       <span aria-current="page">Page {{ report.page | format_number }} sur {{ report.page_count | format_number }}</span>
       {% if report.page < report.page_count %}<a href="{{ ranked_url }}?{{ dict(ranked_query, page=report.page + 1) | urlencode }}#ranked-recent">Suivante</a>{% endif %}
@@ -100,7 +103,9 @@
     <p>Modifie les sélections ou réinitialise les filtres.</p>
     {% else %}
     <h2>Aucune entrée classée reconnue dans l’archive</h2>
+    {% if not public_stats_tag %}
     <p>Après une partie en mode Classé, clique sur « Actualiser » depuis ton tableau de bord.</p>
+    {% endif %}
     {% endif %}
   </div>
   {% endif %}

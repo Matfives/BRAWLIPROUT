@@ -1,5 +1,7 @@
 {% if config_error %}
   <div class="notice" role="status">{{ icon('alert') }}<div><strong>Tag joueur indisponible</strong><p>{{ config_error }}</p></div></div>
+{% elif archive_error and public_stats_tag %}
+  <div class="notice" role="status">{{ icon('alert') }}<div><strong>Statistiques archivées indisponibles pour ce joueur</strong></div></div>
 {% elif archive_error %}
   <div class="notice" role="status">{{ icon('alert') }}<div><strong>Archive locale indisponible</strong><p>Vérifie que le fichier battles.sqlite3 est accessible.</p></div></div>
 {% endif %}

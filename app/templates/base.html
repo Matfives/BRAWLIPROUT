@@ -37,12 +37,18 @@
     <div class="header-actions">
       <nav class="site-nav" aria-label="Navigation principale">
         {% block navigation %}
+        {% if public_stats_tag %}
+        <a href="{{ url_for('searched_player_profile', tag=public_stats_tag[1:]).path }}">Retour au profil</a>
+        <a href="{{ player_url('trophy_modes') }}">Ses modes</a>
+        <a href="{{ player_url('ranked_history') }}">Son classé</a>
+        {% else %}
         <a href="{{ url_for('home').path }}">Rechercher un joueur</a>
         {% if player_scope and player_scope.tag %}
         <a href="{{ player_url('brawler_roster') }}">Mes brawlers</a>
         <a href="{{ player_url('trophy_modes') }}">Modes</a>
         <a href="{{ player_url('ranked_history') }}">Classé</a>
         <a href="{{ player_url('prestige_goals') }}">Mes objectifs</a>
+        {% endif %}
         {% endif %}
         {% endblock %}
       </nav>

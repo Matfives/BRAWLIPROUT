@@ -4,7 +4,7 @@
 <section class="history map-comparison" id="comparaison-carte" aria-labelledby="map-comparison-title">
   <div class="section-heading">
     <div>
-      <div class="heading-with-count"><h2 id="map-comparison-title">Mes brawlers sur {{ report.selected_map }}</h2></div>
+      <div class="heading-with-count"><h2 id="map-comparison-title">{{ 'Ses brawlers' if public_stats_tag else 'Mes brawlers' }} sur {{ report.selected_map }}</h2></div>
       {% if report.comparison_has_duels %}<p class="archive-count">En Duels, les trophées du match figurent dans le bilan par carte.</p>{% endif %}
     </div>
     {% if legacy_maps %}<a class="brawler-link" href="{{ filter_url }}?{{ params | urlencode }}#trophy-maps-title">Fermer la comparaison</a>{% endif %}
