@@ -76,3 +76,16 @@ def test_login_rate_limit_applies_across_usernames_from_one_ip(archive_path):
         assert accounts.reserve_attempt(archive_path, ip, username=f"joueur{index}") == 0
     assert accounts.reserve_attempt(archive_path, ip, username="autre-joueur") > 0
     assert accounts.reserve_attempt(archive_path, "192.0.2.2", username="autre-joueur") == 0
+
+
+def test_parallel_favorite_actions_are_idempotent_for_the_normalized_tag(archive_path):
+    token = accounts.create_account(archive_path, "Mathis", PASSWORD)
+    account_id = accounts.read_account(archive_path, token).id
+    tags = ("#8JADE", " 8jade ")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert all(pool.map(lambda tag: accounts.set_favorite(archive_path, token, tag, name="Jade"), tags))
+        assert accounts.read_favorites(archive_path, account_id) == [accounts.FavoritePlayer("#8JADE", "Jade")]
+        assert all(pool.map(lambda tag: accounts.set_favorite(archive_path, token, tag, name=None), tags))
+    assert accounts.read_favorites(archive_path, account_id) == []
+    accounts.end_session(archive_path, token)
+    assert not accounts.set_favorite(archive_path, token, "#8JADE", name="Jade")

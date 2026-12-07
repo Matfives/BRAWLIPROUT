@@ -79,6 +79,12 @@ Les mots de passe sont hachés avec Argon2id. Les sessions durent sept jours et 
 
 En production HTTPS, règle `BRAWL_SECURE_COOKIES=1`, y compris si un proxy termine TLS. Sur `http://127.0.0.1:8000/`, conserve la valeur `0`.
 
+## Mes favoris
+
+Sur le profil public d’un joueur, clique sur **Ajouter aux favoris**. Si tu es déconnecté, connecte-toi puis confirme ton choix sur la fiche. Une fois le joueur ajouté, **Mes favoris** affiche son pseudo et son tag sous le formulaire de recherche de l’accueil. **Retirer des favoris** sur sa fiche supprime le raccourci.
+
+Les favoris sont enregistrés par compte dans `battles.sqlite3`, avec le pseudo observé à l’ajout. L’accueil les lit dans SQLite. Le menu **Mon profil** continue d’ouvrir le profil principal choisi séparément.
+
 ## Vérifier sur le port 8001
 
 Depuis la racine du dépôt, lance une instance avec l’espace local historique désactivé.

@@ -41,6 +41,12 @@ SCHEMA = """
         expires_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS brawliprout_attempts_expiry ON brawliprout_attempt_limits(expires_at);
+    CREATE TABLE IF NOT EXISTS brawliprout_favorites (
+        account_id INTEGER NOT NULL REFERENCES brawliprout_accounts(id) ON DELETE CASCADE,
+        player_tag TEXT NOT NULL,
+        player_name TEXT NOT NULL,
+        PRIMARY KEY (account_id, player_tag)
+    );
 """
 
 
@@ -54,6 +60,12 @@ class Account:
     username: str
     primary_tag: str | None
     primary_name: str | None
+
+
+@dataclass(frozen=True)
+class FavoritePlayer:
+    tag: str
+    name: str
 
 
 def new_token() -> str:
@@ -213,3 +225,55 @@ def save_primary_profile(path: Path, token: str, tag: str, name: str) -> bool:
             (normalize_tag(tag), name, _digest(token), int(time())),
         )
         return updated.rowcount == 1
+
+
+def read_favorites(path: Path, account_id: int, *, tag: str | None = None) -> list[FavoritePlayer]:
+    if not path.is_file():
+        return []
+    where = "account_id = ?"
+    parameters = (account_id,)
+    if tag is not None:
+        where += " AND player_tag = ?"
+        parameters += (normalize_tag(tag),)
+    try:
+        with _read_accounts(path) as connection:
+            rows = connection.execute(
+                f"""
+                SELECT player_tag, player_name FROM brawliprout_favorites WHERE {where}
+                ORDER BY player_name COLLATE NOCASE, player_tag
+                """,
+                parameters,
+            )
+            return [FavoritePlayer(*row) for row in rows]
+    except sqlite3.OperationalError as error:
+        if str(error) == "no such table: brawliprout_favorites":
+            return []
+        raise
+
+
+def set_favorite(path: Path, token: str, tag: str, *, name: str | None) -> bool:
+    """Ajoute un favori avec son pseudo observé, ou le retire si name vaut None."""
+    player_tag = normalize_tag(tag)
+    with _write_accounts(path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        session = connection.execute(
+            "SELECT account_id FROM brawliprout_sessions WHERE token_hash = ? AND expires_at > ?",
+            (_digest(token), int(time())),
+        ).fetchone()
+        if session is None:
+            return False
+        key = (session[0], player_tag)
+        if name is None:
+            connection.execute(
+                "DELETE FROM brawliprout_favorites WHERE account_id = ? AND player_tag = ?",
+                key,
+            )
+        else:
+            connection.execute(
+                """
+                INSERT INTO brawliprout_favorites (account_id, player_tag, player_name) VALUES (?, ?, ?)
+                ON CONFLICT (account_id, player_tag) DO NOTHING
+                """,
+                (*key, name),
+            )
+        return True

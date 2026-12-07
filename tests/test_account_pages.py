@@ -66,6 +66,85 @@ def _set_primary(client, path):
     assert response.status_code == 303 and response.headers["location"] == path
 
 
+def test_favorites_stay_private_and_survive_relogin_without_changing_primary(client_factory, monkeypatch):
+    monkeypatch.setenv("BRAWL_LOCAL_DASHBOARD_ENABLED", "0")
+    monkeypatch.delenv("BRAWL_PLAYER_TAG")
+    monkeypatch.setitem(PLAYERS, "#MATFIVES", ("Matfives", 601, 10400))
+    monkeypatch.setitem(PLAYERS, "#9JADE", ("Jade", 732, 10900))
+    mathis, requests = client_factory(_reply)
+    camille = TestClient(main.app)
+    assert _enter(mathis, "Mathis").status_code == 303
+    _set_primary(mathis, "/joueurs/MATFIVES")
+
+    profile = mathis.get(FRIEND)
+    assert "Ajouter aux favoris</button>" in profile.text
+    fields = {"csrf_token": _csrf(profile), "action": "add"}
+    for path in (FRIEND, "/joueurs/8jade"):
+        added = mathis.post(path + "/favori", data=fields, follow_redirects=False)
+        assert added.status_code == 303 and added.headers["location"] == FRIEND
+    assert len(requests) == 4  # Deux appels par fiche, puis les actions réutilisent le profil.
+    home = mathis.get("/")
+    assert home.text.index("Rechercher <span>un joueur</span>") < home.text.index("Mes favoris")
+    assert home.context["favorites"] == [accounts.FavoritePlayer("#8JADE", "Jade")]
+    assert 'href="/joueurs/8JADE"' in home.text and "#8JADE" in home.text
+    reopened = mathis.get(FRIEND)
+    assert "<h1>Jade</h1>" in reopened.text and "Retirer des favoris</button>" in reopened.text
+    assert 'href="/tableau-de-bord">Mon profil</a>' in reopened.text
+    assert "<h2>Matfives</h2>" in mathis.get("/tableau-de-bord").text
+
+    assert _enter(camille, "Camille").status_code == 303
+    assert "Mes favoris" not in camille.get("/").text
+    for path in (FRIEND, "/joueurs/9JADE"):
+        profile = camille.get(path)
+        assert "Ajouter aux favoris</button>" in profile.text
+        assert camille.post(path + "/favori", data={
+            "csrf_token": _csrf(profile), "action": "add",
+        }, follow_redirects=False).status_code == 303
+    same_name = camille.get("/")
+    assert [favorite.tag for favorite in same_name.context["favorites"]] == ["#8JADE", "#9JADE"]
+    for tag in ("8JADE", "9JADE"):
+        assert f'href="/joueurs/{tag}"' in same_name.text and f"#{tag}" in same_name.text
+
+    logged_out = mathis.post("/deconnexion", data={"csrf_token": _csrf(home)})
+    assert "Mes favoris" not in logged_out.text
+    # Un autre navigateur après redémarrage, sans profil en cache et avec l’API indisponible.
+    fresh_browser, fresh_requests = client_factory(lambda _: httpx.Response(503))
+    assert _enter(fresh_browser, "Mathis", path="/connexion").status_code == 303
+    restored = fresh_browser.get("/")
+    assert restored.context["favorites"] == [accounts.FavoritePlayer("#8JADE", "Jade")]
+    for _ in range(2):
+        removed = fresh_browser.post(FRIEND + "/favori", data={
+            "csrf_token": _csrf(restored), "action": "remove",
+        }, follow_redirects=False)
+        assert removed.status_code == 303 and removed.headers["location"] == FRIEND
+    assert "Mes favoris" not in fresh_browser.get("/").text
+    assert [favorite.tag for favorite in camille.get("/").context["favorites"]] == ["#8JADE", "#9JADE"]
+    assert fresh_requests == []
+    assert "<h2>Matfives</h2>" in fresh_browser.get("/tableau-de-bord").text
+
+
+def test_favoriting_as_a_guest_returns_to_the_profile_to_confirm(client_factory):
+    client, requests = client_factory(_reply)
+    profile = client.get(FRIEND)
+    login_path = "/connexion?joueur=8JADE"
+    assert f'href="{login_path}">Ajouter aux favoris</a>' in profile.text
+    response = client.post(FRIEND + "/favori", data={"action": "add"}, follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == login_path
+    assert 'href="/inscription?joueur=8JADE"' in client.get(login_path).text
+
+    sign_up = _enter(client, "Mathis", tag="8jade")
+    assert sign_up.status_code == 303 and sign_up.headers["location"] == FRIEND
+    assert "Mes favoris" not in client.get("/").text
+    returned = client.get(FRIEND)
+    assert "Ajouter aux favoris</button>" in returned.text
+    assert client.post(FRIEND + "/favori", data={"action": "add"}).status_code == 403
+    assert client.post(FRIEND + "/favori", data={"csrf_token": _csrf(returned), "action": "toggle"}).status_code == 422
+    assert "Mes favoris" not in client.get("/").text
+    confirmed = client.post(FRIEND + "/favori", data={"csrf_token": _csrf(returned), "action": "add"})
+    assert "Retirer des favoris</button>" in confirmed.text and len(requests) == 2
+    assert "Choisis ton profil principal" in client.get("/tableau-de-bord").text
+
+
 def test_two_accounts_choose_the_same_profile_and_change_it_independently(client_factory, archive_path, monkeypatch):
     monkeypatch.setenv("BRAWL_LOCAL_DASHBOARD_ENABLED", "0")
     monkeypatch.delenv("BRAWL_PLAYER_TAG")

@@ -8,5 +8,22 @@
     <h1 id="page-title">Rechercher <span>un joueur</span></h1>
     <p class="intro-text" id="player-search-help">Colle le tag du joueur, avec ou sans #, pour consulter son profil et ses brawlers.</p>
     {% include 'player_search.html' %}
+    {% if favorites %}
+    <section class="home-favorites" aria-labelledby="favorites-title">
+      <h2 id="favorites-title">Mes favoris</h2>
+      <ul class="favorite-list" role="list">
+        {% for favorite in favorites %}
+        <li>
+          <a href="{{ url_for('searched_player_profile', tag=favorite.tag[1:]).path }}">
+            <strong>{{ favorite.name }}</strong>
+            <span class="player-tag">{{ favorite.tag }}</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% elif favorites_error %}
+    <p class="intro-text" role="status">Tes favoris sont momentanément indisponibles.</p>
+    {% endif %}
   </section>
 {% endblock %}
