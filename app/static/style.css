@@ -221,6 +221,7 @@ h1 > span { color: var(--gold); }
 .collection-section .section-heading { flex-direction: row; align-items: center; flex-wrap: wrap; }
 .collection-section .brawler-link { font-size: 13px; }
 .collection-links { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.collection-maximum { color: var(--muted); font-size: .76em; font-weight: 650; white-space: nowrap; }
 .collection-count-note { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; font-weight: 400; }
 .collection-breakdown { min-inline-size: 0; margin: 14px 0 0; padding: 0; border: 0; }
 .collection-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

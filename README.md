@@ -212,6 +212,8 @@ Les portraits appartiennent à leurs ayants droit. BRAWLIPROUT est un projet de 
 
 ## Équipements de la collection
 
+Dans **Ma collection** sur l’accueil, les gadgets, les pouvoirs star et les hypercharges affichent la quantité possédée et le total disponible. Le site calcule le premier à partir du profil déjà chargé et lit le second dans le catalogue local. Un **?** indique que le total disponible de cette catégorie est inconnu. La mention **Données partielles** décrit la quantité possédée quand le profil est incomplet.
+
 L’[instantané local des équipements](app/data/equipment_catalog.json) a été vérifié le **7 décembre 2026**. Chaque maximum compte les IDs distincts de sa catégorie pour les **109 brawlers disponibles** à cette date, y compris les brawlers verrouillés pour le joueur.
 
 | Équipement | Maximum | Couverture des brawlers disponibles | Source |

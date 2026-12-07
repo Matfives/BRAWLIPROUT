@@ -1,9 +1,11 @@
-{% macro collection_stat(label, count) %}
+{% macro collection_stat(label, count, maximum=none, show_maximum=false) %}
   <div>
     <dt>{{ label }}</dt>
     <dd>
       {% if count.value is none %}—{% else %}{% if count.partial %}<span aria-hidden="true">≥ </span><span class="collection-sr-only">Au moins </span>{% endif %}{{ count.value | format_number }}{% endif %}
+      {% if show_maximum %}<span class="collection-maximum"> / {{ maximum | format_number if maximum is not none else '?' }}</span>{% endif %}
       {% if count.partial %}<small class="collection-count-note">Données partielles</small>{% elif count.value is none %}<small class="collection-count-note">Non renseigné</small>{% endif %}
+      {% if show_maximum and maximum is none %}<small class="collection-count-note">Total disponible inconnu</small>{% endif %}
     </dd>
   </div>
 {% endmacro %}
@@ -26,9 +28,9 @@
   </div>
   <dl class="brawler-stats" aria-label="Compteurs de collection">
     {{ collection_stat('Brawlers débloqués', player_collection.brawlers) }}
-    {{ collection_stat('Gadgets possédés', player_collection.gadgets) }}
-    {{ collection_stat('Pouvoirs star possédés', player_collection.star_powers) }}
-    {{ collection_stat('Hypercharges possédées', player_collection.hypercharges) }}
+    {{ collection_stat('Gadgets possédés', player_collection.gadgets, equipment_totals.gadgets, show_maximum=true) }}
+    {{ collection_stat('Pouvoirs star possédés', player_collection.star_powers, equipment_totals.star_powers, show_maximum=true) }}
+    {{ collection_stat('Hypercharges possédées', player_collection.hypercharges, equipment_totals.hypercharges, show_maximum=true) }}
   </dl>
 
   {% if player_collection.by_rarity %}

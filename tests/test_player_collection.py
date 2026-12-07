@@ -1,5 +1,7 @@
 import re
 
+from app import main
+from app.equipment_catalog import EquipmentTotals
 from app.player_collection import CollectionCount, PlayerCollection, summarize_player_collection
 
 SHELLY = 16000000
@@ -105,7 +107,9 @@ def test_dashboard_renders_both_distributions_from_the_collected_profile(client_
     assert '<h2 id="collection-title">Ma collection</h2>' in section
     assert 'href="/brawlers">Voir mes brawlers</a>' in section
     assert re.search(r"<dt>Brawlers débloqués</dt>\s*<dd>\s*2\s*</dd>", section)
-    assert re.search(r"<dt>Pouvoirs star possédés</dt>\s*<dd>\s*0\s*</dd>", section)
+    assert re.search(
+        r'<dt>Pouvoirs star possédés</dt>\s*<dd>\s*0\s*<span class="collection-maximum"> / 218</span>', section
+    )
     assert "Au moins </span>1" in section and "Données partielles" in section
     assert re.search(r"<dt>Hypercharges possédées</dt>\s*<dd>\s*—.*?Non renseigné", section, re.DOTALL)
     assert 'id="collection-rarity" checked' in section
@@ -123,4 +127,33 @@ def test_dashboard_shows_unknown_collection_when_the_roster_is_absent(client_fac
     assert response.status_code == 200
     assert response.text.count('<small class="collection-count-note">Non renseigné</small>') == 4
     assert 'name="collection-breakdown"' not in response.text
+    assert len(requests) == 2
+
+
+def test_dashboard_displays_known_zero_and_uses_local_totals_with_the_cached_profile(client_factory, profile):
+    profile["brawlers"] = []
+    client, requests = client_factory()
+    assert client.get("/").status_code == 200
+    response = client.get("/")
+    section = response.text.split('aria-labelledby="collection-title">', 1)[1].split("</section>", 1)[0]
+    assert response.status_code == 200
+    assert re.findall(r'0\s*<span class="collection-maximum"> / (\d+)</span>', section) == ["218", "218", "109"]
+    assert "Non renseigné" not in section and "Données partielles" not in section
+    assert len(requests) == 2
+
+
+def test_dashboard_explains_an_unknown_maximum_without_hiding_owned_equipment(client_factory, profile, monkeypatch):
+    profile["brawlers"] = [
+        {"id": SHELLY, "gadgets": [], "starPowers": [], "hyperCharges": [{"id": 23000613}]},
+    ]
+    monkeypatch.setattr(main, "read_equipment_totals", lambda: EquipmentTotals(218, 218, None))
+    client, requests = client_factory()
+    response = client.get("/")
+    assert response.status_code == 200
+    assert re.search(
+        r'<dt>Hypercharges possédées</dt>\s*<dd>\s*1\s*<span class="collection-maximum"> / \?</span>'
+        r'\s*<small class="collection-count-note">Total disponible inconnu</small>',
+        response.text,
+    )
+    assert response.text.count('<span class="collection-maximum"> / 218</span>') == 2
     assert len(requests) == 2
