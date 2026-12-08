@@ -16,7 +16,6 @@ from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, cur
 from app.account_prestige_trophies import AccountPrestigeTrophyHistory, read_account_prestige_trophy_history
 from app.accounts import read_favorites, save_primary_profile, set_favorite
 from app.battle_archive import (
-    ARCHIVE_DB,
     BRAWLER_HISTORY_LIMIT,
     RANKED_HISTORY_LIMIT,
     read_archive,
@@ -25,7 +24,7 @@ from app.battle_archive import (
 from app.brawler_catalog import brawler_catalog, brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import (
-    ROOT_DIR, ConfigurationError, Settings, load_collect_interval, normalize_tag,
+    ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_database_path, normalize_tag,
 )
 from app.equipment_catalog import read_equipment_totals
 from app.map_previews import find_map_preview, read_map_preview
@@ -91,6 +90,7 @@ TROPHY_PERIODS = {
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     collector = app.state.collector
+    collector.archive_path.parent.mkdir(parents=True, exist_ok=True)
     schedule = asyncio.create_task(
         collect_periodically(collector, load_collect_interval()), name="brawl-collect-schedule"
     )
@@ -103,7 +103,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="BRAWLIPROUT", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
-app.state.collector = Collector(ARCHIVE_DB)
+app.state.collector = Collector(load_database_path())
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="static")
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context])
 templates.env.globals.update(

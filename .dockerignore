@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!app/
+!app/**
+**/.env*
+**/*.sqlite*
+**/*.db
+**/*.db-*
+**/__pycache__/
+**/*.py[cod]
