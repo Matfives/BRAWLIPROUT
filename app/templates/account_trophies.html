@@ -2,12 +2,19 @@
 {% from 'trophy_controls.html' import trophy_period_picker, trophy_variation %}
 
 {% block title %}Évolution du compte — BRAWLIPROUT{% endblock %}
-{% block navigation %}<a href="{{ player_url('dashboard') }}">Retour au tableau de bord</a>{% endblock %}
+{% block navigation %}
+  {% if public_stats_tag %}
+  {{ super() }}
+  {% else %}
+  <a href="{{ player_url('dashboard') }}">Retour au tableau de bord</a>
+  {% endif %}
+{% endblock %}
 
 {% block content %}
   <header class="intro">
     <div>
       <h1>Évolution <span>du compte</span></h1>
+      {% include 'public_stats_player.html' %}
       <nav class="period-picker account-series-picker" aria-label="Série de trophées">
         <a href="?{{ dict(period=period) | urlencode }}"{% if not prestige_view %} aria-current="page"{% endif %}>Trophées du compte</a>
         <a href="?{{ dict(series='prestige', period=period) | urlencode }}"{% if prestige_view %} aria-current="page"{% endif %}>Trophées de prestige</a>
@@ -53,7 +60,7 @@
     <p>La courbe commencera au premier profil complet.</p>
     {% else %}
     <h2>Aucun relevé de trophées</h2>
-    <p>Les relevés de ton compte apparaîtront ici après la collecte.</p>
+    <p>{{ 'Les relevés apparaîtront à partir du début du suivi.' if public_stats_tag else 'Les relevés de ton compte apparaîtront ici après la collecte.' }}</p>
     {% endif %}
   </div>
   {% endif %}

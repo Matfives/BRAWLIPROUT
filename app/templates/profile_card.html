@@ -11,14 +11,12 @@
     <span class="trophy-icon">{{ icon('trophy', 29) }}</span>
     <div>
       <p>{{ 'DERNIER TOTAL RELEVÉ' if archived_profile else 'TROPHÉES ACTUELS' }}</p>
-      {% if searched_tag %}
-      <strong>{{ profile.trophies }}</strong>
-      {% else %}
-      <a class="trophy-history-link" href="{{ player_url('account_trophy_history') }}">
+      {% set history_url = url_for('public_account_trophy_history', tag=searched_tag[1:]).path
+          if searched_tag else player_url('account_trophy_history') %}
+      <a class="trophy-history-link" href="{{ history_url }}">
         <strong>{{ profile.trophies if profile else '—' }}</strong>
-        <span>Évolution du compte</span>
+        <span>{{ 'Évolution des trophées' if searched_tag else 'Évolution du compte' }}</span>
       </a>
-      {% endif %}
       {% if trophy_progress %}<small class="trophy-progress">{{ trophy_progress }}</small>{% endif %}
     </div>
   </div>

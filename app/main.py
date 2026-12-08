@@ -395,6 +395,7 @@ async def update_favorite(request: Request, tag: str):
 
 @local_pages.get("/trophees", response_class=HTMLResponse, name="local_account_trophy_history")
 @player_pages.get("/trophees", response_class=HTMLResponse)
+@public_stats.get("/trophees", response_class=HTMLResponse, name="public_account_trophy_history")
 async def account_trophy_history(request: Request, period: str = "7", series: str = "account"):
     period = period if period in TROPHY_PERIODS else "7"
     prestige_view = series == "prestige"

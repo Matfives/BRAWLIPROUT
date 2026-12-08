@@ -8,8 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main
+from app.account_prestige_trophies import save_account_prestige_trophies
 from app.battle_archive import save_battles
 from test_account_pages import _csrf, _enter, _set_primary
+from test_account_trophy_history import _seed as _seed_account_trophy_history
 
 JADE, MATFIVES = "#8JADE", "#MATFIVES"
 JADE_PROFILE, MATFIVES_PROFILE = "/joueurs/8JADE", "/joueurs/MATFIVES"
@@ -61,6 +63,25 @@ def _seed_archive(path):
 @pytest.fixture
 def shared_ranked_entries(archive_path):
     return _seed_archive(archive_path)
+
+
+@pytest.fixture
+def shared_trophy_histories(archive_path):
+    now = datetime.now(timezone.utc)
+    first, middle, last = (now - timedelta(days=age) for age in (41, 18, 1))
+    _seed_account_trophy_history(archive_path, [
+        (MATFIVES, last, 31200),
+        (JADE, first, 40000), (JADE, middle, 40080), (JADE, last, 40050),
+    ])
+    save_account_prestige_trophies(
+        archive_path, MATFIVES, {"brawlers": [{**COLT, "trophies": 140, "prestigeLevel": 1}]}, recorded_at=last,
+    )
+    for date, brawler in (
+        (first, {**COLT, "trophies": 600, "prestigeLevel": 2}),
+        (middle, {**COLT, "trophies": 300}),
+        (last, {**COLT, "trophies": 620, "prestigeLevel": 2}),
+    ):
+        save_account_prestige_trophies(archive_path, JADE, {"brawlers": [brawler]}, recorded_at=date)
 
 
 def _reply(request):
@@ -166,26 +187,102 @@ def test_public_ranked_pagination_keeps_the_player_and_teammate(client_factory, 
     assert requests == []
 
 
+def test_trophy_history_stays_on_the_searched_player_while_signed_in(
+    client_factory, shared_trophy_histories, archive_path, monkeypatch,
+):
+    monkeypatch.setenv("BRAWL_LOCAL_DASHBOARD_ENABLED", "0")
+    monkeypatch.setenv("BRAWL_PLAYER_TAG", MATFIVES)
+
+    def reply(request):
+        response = _reply(request)
+        if request.url.path.endswith("/battlelog"):
+            return response
+        profile = response.json()
+        if profile["tag"] == JADE:
+            profile.update(trophies=40050, brawlers=[{**COLT, "trophies": 300}])
+        else:
+            profile.update(trophies=31200, brawlers=[{**COLT, "trophies": 140, "prestigeLevel": 1}])
+        return httpx.Response(200, json=profile)
+
+    mathis, requests = client_factory(reply)
+    assert _enter(mathis, "Mathis").status_code == 303
+    _set_primary(mathis, MATFIVES_PROFILE)
+    requests.clear()
+
+    profile = mathis.get("/joueurs", params={"tag": " #8jade "})
+    assert profile.url.path == JADE_PROFILE
+    public_history = JADE_PROFILE + "/trophees"
+    link = re.search(r'<a class="trophy-history-link" href="([^"]+)">(.*?)</a>', profile.text, re.S)
+    assert link is not None and link[1] == public_history
+    assert "<strong>40\u202f050</strong>" in link[2] and "Évolution des trophées" in link[2]
+    archive_before = archive_path.read_bytes()
+
+    recent = mathis.get(link[1])
+    assert '<strong class="negative">−30 trophées</strong>' in recent.text
+    monthly = mathis.get(recent.url.join(_link(recent, "30 jours")))
+    assert monthly.url.params["period"] == "30"
+    assert '<strong class="positive">+50 trophées</strong>' in monthly.text
+    assert [point.trophies for point in monthly.context["history"].points] == [40000, 40080, 40050]
+
+    prestige = mathis.get(monthly.url.join(_link(monthly, "Trophées de prestige")))
+    assert dict(prestige.url.params) == {"series": "prestige", "period": "30"}
+    assert "Dernier relevé incomplet" in prestige.text and '<td>Relevé incomplet</td>' in prestige.text
+    assert '<line class="chart-gap"' in prestige.text and "<dd>1\u202f620</dd>" in prestige.text
+    assert '<strong class="positive">+20 trophées</strong>' in prestige.text
+    full_prestige = mathis.get(prestige.url.join(_link(prestige, "Tout le suivi")))
+    assert dict(full_prestige.url.params) == {"series": "prestige", "period": "all"}
+    for page in (recent, monthly, prestige, full_prestige):
+        assert page.status_code == 200 and page.url.path == public_history
+        assert "Joueur <strong>#8JADE</strong>" in page.text
+        assert _link(page, "Retour au profil") == JADE_PROFILE
+
+    anonymous = TestClient(main.app)
+    direct = anonymous.get(str(prestige.url).replace(JADE_PROFILE, "/joueurs/%238jade"))
+    assert direct.status_code == 200 and direct.history[0].status_code == 303
+    assert direct.url == prestige.url and direct.context["history"] == prestige.context["history"]
+    assert _link(direct, "Retour au profil") == JADE_PROFILE
+    assert 'href="/connexion">Se connecter</a>' in direct.text
+
+    dashboard = mathis.get(_link(prestige, "Mon profil"))
+    assert "<h2>Matfives</h2>" in dashboard.text
+    own_link = re.search(r'class="trophy-history-link" href="([^"]+)"', dashboard.text)
+    assert own_link is not None and own_link[1] == "/trophees"
+    own_history = mathis.get(own_link[1])
+    assert own_history.context["history"].latest.trophies == 31200
+    assert _link(own_history, "Retour au tableau de bord") == "/tableau-de-bord"
+    assert archive_path.read_bytes() == archive_before
+    assert len(requests) == 2 and all(request.url.path.split("/")[3] == JADE for request in requests)
+
+
 def test_public_stats_are_read_only_with_a_clear_empty_archive(client_factory, archive_path):
     client, requests = client_factory()
     modes = client.get("/joueurs/8VIDE/modes")
     ranked = client.get("/joueurs/8VIDE/ranked")
+    trophies = client.get("/joueurs/8VIDE/trophees")
+    prestige = client.get("/joueurs/8VIDE/trophees?series=prestige")
     assert modes.status_code == ranked.status_code == 200
     assert "Aucun mode à trophées dans l’archive" in modes.text
     assert "Aucune entrée classée reconnue dans l’archive" in ranked.text
     assert "8VIDE" in modes.text and "8VIDE" in ranked.text and "Actualiser" not in modes.text + ranked.text
+    assert trophies.status_code == prestige.status_code == 200
+    assert "Aucun relevé de trophées" in trophies.text and "à partir du début du suivi" in trophies.text
+    assert "Joueur <strong>#8VIDE</strong>" in trophies.text and _link(trophies, "Retour au profil") == "/joueurs/8VIDE"
+    assert "La courbe commencera au premier profil complet." in prestige.text
+    assert 'class="trophy-chart"' not in trophies.text + prestige.text
     assert client.get("/joueurs/invalide!/modes").status_code == 400
     assert client.post("/joueurs/8VIDE/ranked").status_code == 405
     assert requests == [] and not archive_path.exists()
 
 
-def test_profile_error_still_links_to_archived_stats(client_factory, shared_ranked_entries):
+def test_profile_error_still_links_to_archived_stats(client_factory, shared_ranked_entries, shared_trophy_histories):
     client, requests = client_factory(lambda _: httpx.Response(503))
     profile = client.get(JADE_PROFILE)
     assert profile.status_code == 503
     modes = client.get(_link(profile, "Ses modes"))
     ranked = client.get(_link(profile, "Son classé"))
-    assert modes.status_code == ranked.status_code == 200
+    history = client.get(_link(profile, "Évolution des trophées"))
+    assert modes.status_code == ranked.status_code == history.status_code == 200
     assert modes.context["report"].mode_rows[0].name == "Survivant"
     assert ranked.context["report"].totals.total == 23
+    assert history.url.path == JADE_PROFILE + "/trophees" and history.context["history"].latest.trophies == 40050
     assert len(requests) == 2  # Seule la fiche tente de collecter.

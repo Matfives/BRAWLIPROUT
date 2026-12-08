@@ -61,8 +61,11 @@ def test_search_without_a_default_player_opens_a_shareable_link(client_factory, 
     assert "Arène de Sacha" in page.text and "Jade" not in page.text
     assert "Suivi commencé aujourd’hui" in page.text and "Pas encore de gain mesurable" in page.text
     assert 'href="/joueurs/8FRIEND/brawlers">Ses brawlers</a>' in page.text
+    assert 'href="/joueurs/8FRIEND/trophees"' in page.text and "Évolution des trophées" in page.text
     assert 'href="/trophees"' not in page.text
     assert TEST_TOKEN not in page.text
+    history = client.get("/joueurs/8FRIEND/trophees")
+    assert history.status_code == 200 and history.context["history"].latest.trophies == 32600
     assert {request.url.raw_path for request in requests} == {
         b"/v1/players/%238FRIEND", b"/v1/players/%238FRIEND/battlelog",
     }
