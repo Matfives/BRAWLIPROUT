@@ -126,8 +126,8 @@ def test_periodic_collection_recovers_after_a_route_fails(collector_factory, mon
         collector, _ = collector_factory(respond)
         collect = collector.collect
 
-        async def track(settings, origin):
-            result = await collect(settings, origin)
+        async def track(settings, origin, **kwargs):
+            result = await collect(settings, origin, **kwargs)
             results.put_nowait(result)
             return result
 

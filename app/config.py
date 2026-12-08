@@ -88,6 +88,41 @@ def _configured_tag(values: dict[str, str | None]) -> str:
     return (os.environ.get("BRAWL_PLAYER_TAG", values.get("BRAWL_PLAYER_TAG")) or "").strip()
 
 
+def _configured_token(values: dict[str, str | None]) -> str:
+    return (os.environ.get("BRAWL_API_TOKEN", values.get("BRAWL_API_TOKEN")) or "").strip()
+
+
+def _validate_token(token: str) -> None:
+    if token == "votre_token_api_ici":
+        raise ConfigurationError(
+            "Remplace la valeur fictive de BRAWL_API_TOKEN dans .env "
+            "par ton jeton du portail officiel Brawl Stars."
+        )
+    if any(character.isspace() for character in token):
+        raise ConfigurationError(
+            "BRAWL_API_TOKEN est invalide. Copie uniquement le jeton, "
+            "sans le préfixe Bearer ni espace."
+        )
+
+
+def load_automatic_config() -> tuple[str, str | None]:
+    """Charge le jeton et le tag historique facultatif pour un cycle."""
+    values = _read_local_env()
+    token = _configured_token(values)
+    if not token:
+        raise ConfigurationError("Renseigne BRAWL_API_TOKEN dans le fichier .env à la racine du dépôt.")
+    _validate_token(token)
+    tag = _configured_tag(values)
+    if tag:
+        try:
+            return token, normalize_tag(tag)
+        except ConfigurationError:
+            logging.getLogger("uvicorn.error").warning(
+                "BRAWL_PLAYER_TAG est invalide. La collecte des profils principaux continue."
+            )
+    return token, None
+
+
 def load_player_tag() -> str:
     """Lit le tag pour les vues qui accèdent uniquement à l'archive locale."""
     tag = _configured_tag(_read_local_env())
@@ -106,7 +141,7 @@ class Settings:
         # Relu à chaque collecte, sans modifier l'environnement du processus.
         values = _read_local_env()
 
-        token = (os.environ.get("BRAWL_API_TOKEN", values.get("BRAWL_API_TOKEN")) or "").strip()
+        token = _configured_token(values)
         tag = _configured_tag(values) if player_tag is None else player_tag
         missing = [
             name for name, value in (("BRAWL_API_TOKEN", token), ("BRAWL_PLAYER_TAG", tag))
@@ -118,14 +153,5 @@ class Settings:
                 + " dans le fichier .env à la racine du dépôt. "
                 "Tu peux partir de .env.example."
             )
-        if token == "votre_token_api_ici":
-            raise ConfigurationError(
-                "Remplace la valeur fictive de BRAWL_API_TOKEN dans .env "
-                "par ton jeton du portail officiel Brawl Stars."
-            )
-        if any(character.isspace() for character in token):
-            raise ConfigurationError(
-                "BRAWL_API_TOKEN est invalide. Copie uniquement le jeton, "
-                "sans le préfixe Bearer ni espace."
-            )
+        _validate_token(token)
         return cls(token=token, player_tag=normalize_tag(tag))
