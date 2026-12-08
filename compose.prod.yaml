@@ -1,0 +1,27 @@
+services:
+  app:
+    ports: !reset []
+    environment:
+      BRAWL_LOCAL_DASHBOARD_ENABLED: "0"
+      BRAWL_SECURE_COOKIES: "1"
+      # Seul Caddy reçoit des connexions publiques sur le réseau de ce projet.
+      FORWARDED_ALLOW_IPS: "*"
+
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      BRAWL_HOSTNAME: "${BRAWL_HOSTNAME:?Renseigne BRAWL_HOSTNAME dans .env}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:
