@@ -169,6 +169,16 @@ if ($LASTEXITCODE -eq 0) {
 
 Sur [le site de restauration](http://127.0.0.1:8003/), reconnecte-toi et vérifie tes favoris. Depuis son tableau de bord, retrouve les parties archivées du profil principal. Arrête cette instance avec `docker compose -p brawliprout-restauration down`. Cette commande conserve son volume de test.
 
+### Reproduire la validation Docker de la bêta
+
+Depuis la racine du dépôt, lance le même contrôle que GitHub Actions avec Docker Compose en mode conteneurs Linux.
+
+```powershell
+py scripts/check_docker_beta.py
+```
+
+Sous Linux, utilise `python3 scripts/check_docker_beta.py`. Le script utilise deux projets isolés sur des ports attribués par Docker. Il vérifie l’accueil, la fermeture de `/local`, la connexion, le favori Jade et la partie fictive après recréation du conteneur, puis après sauvegarde et restauration. Il utilise un jeton Supercell vide et supprime ses projets et volumes à la fin, même si une vérification échoue.
+
 ## Espace local historique
 
 Avec `BRAWL_LOCAL_DASHBOARD_ENABLED=1`, l’adresse `/local/tableau-de-bord` ouvre l’espace historique du tag `BRAWL_PLAYER_TAG`. Tes anciens objectifs et déclarations de skins y restent accessibles et conservent leur rattachement au tag historique.
