@@ -1,0 +1,187 @@
+"""Vérifie la persistance et la restauration de la bêta avec deux projets Compose."""
+
+import os
+import re
+import subprocess
+import time
+from contextlib import contextmanager
+from http.cookiejar import CookieJar
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import HTTPCookieProcessor, ProxyHandler, build_opener
+from uuid import uuid4
+
+ROOT = Path(__file__).resolve().parents[1]
+DB = "/data/battles.sqlite3"
+SNAPSHOT = "/tmp/brawliprout-beta.sqlite3"
+USERNAME = "MathisBeta"
+PASSWORD = "phrase-test-brawliprout"
+PLAYER_TAG = "#8JADE"
+MAP_NAME = "Terrain de test"
+
+SEED = f"""
+import os
+from app import accounts
+from app.battle_archive import save_battles
+from app.config import load_database_path
+
+assert not os.environ.get("BRAWL_API_TOKEN"), "La validation doit tourner sans jeton Supercell."
+path = load_database_path()
+session = accounts.create_account(path, {USERNAME!r}, {PASSWORD!r})
+assert accounts.save_primary_profile(path, session, {PLAYER_TAG!r}, "Jade")
+assert accounts.set_favorite(path, session, {PLAYER_TAG!r}, name="Jade")
+assert save_battles(path, {PLAYER_TAG!r}, [{{
+    "battleTime": "20261208T114500.000Z",
+    "event": {{"mode": "brawlBall", "map": {MAP_NAME!r}}},
+    "battle": {{"type": "ranked", "result": "victory", "trophyChange": 8}},
+}}]) == 1
+"""
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+class ComposeProject:
+    def __init__(self, name):
+        self.name = name
+        self.environment = dict(
+            os.environ, BRAWL_API_TOKEN="", BRAWL_PLAYER_TAG="",
+            BRAWL_SECURE_COOKIES="0", BRAWL_HTTP_PORT="0",
+        )
+
+    def run(self, *args, script=None, capture=False, check=True, timeout=300):
+        result = subprocess.run(
+            ["docker", "compose", "--env-file", ".env.example", "-f", "compose.yaml", "-p", self.name, *args],
+            cwd=ROOT, env=self.environment, input=script, text=True, encoding="utf-8",
+            stdout=subprocess.PIPE if capture else None, check=check, timeout=timeout,
+        )
+        return result.stdout.strip() if capture else None
+
+    def url(self):
+        address = self.run("port", "app", "8000", capture=True)
+        require(re.fullmatch(r"127\.0\.0\.1:[1-9]\d*", address), f"Adresse de test inattendue pour {self.name} ({address}).")
+        return f"http://{address}"
+
+    def container_and_volume(self):
+        containers = self.run("ps", "--quiet", "app", capture=True).splitlines()
+        require(len(containers) == 1, f"Un seul conteneur doit tourner pour {self.name}.")
+        container = containers[0]
+        volume = subprocess.check_output(
+            ["docker", "inspect", "--format", '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}', container],
+            encoding="utf-8", timeout=15,
+        ).strip()
+        require(volume == f"{self.name}_data", f"Volume inattendu pour {self.name} ({volume}).")
+        return container, volume
+
+
+@contextmanager
+def isolated_project(name):
+    project = ComposeProject(name)
+    try:
+        yield project
+    except Exception:
+        project.run("logs", "--no-color", "--tail", "80", check=False, timeout=20)
+        raise
+    finally:
+        project.run("down", "--volumes", "--rmi", "local", timeout=60)
+
+
+def page(browser, url, path, form=None):
+    data = urlencode(form).encode() if form is not None else None
+    try:
+        response = browser.open(url + path, data=data, timeout=5)
+    except HTTPError as error:
+        response = error
+    with response:
+        return response.status, response.read().decode("utf-8")
+
+
+def wait_for_home(url):
+    browser = build_opener(ProxyHandler({}))
+    deadline = time.monotonic() + 45
+    last_result = "aucune réponse"
+    while time.monotonic() < deadline:
+        try:
+            status, _ = page(browser, url, "/")
+        except OSError as error:
+            last_result = str(error)
+        else:
+            if status == 200:
+                status, _ = page(browser, url, "/local/tableau-de-bord")
+                require(status == 404, f"La route historique doit renvoyer 404 sur {url} (HTTP {status}).")
+                print(f"Accueil disponible et espace historique fermé sur {url}.", flush=True)
+                return
+            last_result = f"HTTP {status}"
+        time.sleep(0.5)
+    raise AssertionError(f"L’accueil de {url} n’a pas répondu en HTTP 200 ({last_result}).")
+
+
+def check_saved_data(url):
+    browser = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
+    status, form = page(browser, url, "/connexion")
+    csrf = re.search(r'name="csrf_token" value="([^"]+)"', form)
+    require(status == 200 and csrf, f"Formulaire de connexion indisponible sur {url}.")
+    status, home = page(browser, url, "/connexion", {
+        "username": USERNAME, "password": PASSWORD, "csrf_token": csrf[1],
+    })
+    require(status == 200, f"Connexion au compte de test impossible sur {url} (HTTP {status}).")
+    require(
+        'id="favorites-title">Mes favoris' in home
+        and f'href="/joueurs/{PLAYER_TAG[1:]}"' in home
+        and "<strong>Jade</strong>" in home,
+        f"Jade manque dans les favoris du compte de test sur {url}.",
+    )
+    status, dashboard = page(browser, url, "/tableau-de-bord")
+    require(
+        status == 200 and '<p class="archive-count">1 partie archivée</p>' in dashboard and MAP_NAME in dashboard,
+        f"Le tableau de bord sur {url} doit contenir exactement une partie sur {MAP_NAME}.",
+    )
+    print(f"Compte, favori Jade et partie unique vérifiés sur {url}.", flush=True)
+
+
+def main():
+    subprocess.run(["docker", "compose", "version"], check=True, timeout=15)
+    project_name = f"brawliprout-beta-{uuid4().hex[:12]}"
+    with TemporaryDirectory(prefix="brawliprout-beta-") as directory, isolated_project(project_name) as primary:
+        primary.run("up", "-d", "--build")
+        wait_for_home(primary.url())
+        primary.run("exec", "-T", "app", "python", "-", script=SEED)
+        original_container, original_volume = primary.container_and_volume()
+
+        primary.run("up", "-d", "--force-recreate")
+        recreated, volume = primary.container_and_volume()
+        require(recreated != original_container, "Le conteneur n’a pas été recréé.")
+        require(volume == original_volume, "Le volume d’origine a changé après la recréation.")
+        print(f"Conteneur recréé ({original_container[:12]} → {recreated[:12]}) avec le volume {volume}.", flush=True)
+        primary_url = primary.url()
+        wait_for_home(primary_url)
+        check_saved_data(primary_url)
+
+        snapshot = Path(directory) / "backup.sqlite3"
+        primary.run("exec", "-T", "app", "python", "-m", "app.sqlite_backup", DB, SNAPSHOT)
+        primary.run("cp", f"app:{SNAPSHOT}", str(snapshot))
+        with isolated_project(f"{project_name}-restore") as restored:
+            restored.run(
+                "run", "--rm", "--build", "--no-deps", "-T", "--user", "0:0",
+                "-v", f"{snapshot}:/backup.sqlite3:ro", "app", "sh", "-c",
+                f"python -m app.sqlite_backup /backup.sqlite3 {DB} && chown 10001:10001 {DB}",
+            )
+            restored.run("up", "-d")
+            restored_url = restored.url()
+            _, restored_volume = restored.container_and_volume()
+            require(restored_url != primary_url and restored_volume != original_volume,
+                    "La restauration doit utiliser un volume et un port distincts.")
+            wait_for_home(restored_url)
+            check_saved_data(restored_url)
+
+        require(primary.container_and_volume() == (recreated, original_volume), "Le projet d’origine a été modifié.")
+        check_saved_data(primary_url)
+    print("Validation réussie. Les projets et les volumes de test ont été supprimés.", flush=True)
+
+
+if __name__ == "__main__":
+    main()
