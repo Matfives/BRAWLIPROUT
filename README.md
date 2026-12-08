@@ -321,7 +321,11 @@ Un prestige absent reste inconnu pour le relevé concerné. Si seuls les trophé
 le point peut contenir un prestige inconnu et les comparaisons suivantes utilisent la
 dernière valeur de prestige confirmée. Un prestige de zéro explicitement fourni est enregistré.
 
-Le total **Trophées de prestige** additionne les compteurs des brawlers au prestige confirmé. Le tracker ramène les compteurs au cumul de prestige avant de les additionner. Par exemple, au prestige 2, 300 sur le palier donnent 1 300, comme un total de carrière de 2 300. Un cumul de prestige déjà à 1 300 garde sa valeur. Un champ de prestige absent laisse les autres contributions visibles. Si aucun niveau n’est connu et que le profil contient des brawlers, le total reste indisponible. [Règles de prestige de Supercell](https://support.supercell.com/brawl-stars/en/articles/prestige.html)
+Sur le profil, le **Niveau de prestige** additionne les niveaux de prestige des brawlers. Si un niveau manque, le total est indisponible.
+
+Dans **Évolution du compte**, chaque courbe représente le dernier relevé par jour calendaire en heure de Paris. **Voir les relevés** conserve le détail horodaté des observations.
+
+La série **Trophées de prestige** additionne les compteurs des brawlers au prestige confirmé. Le tracker ramène les compteurs au cumul de prestige avant de les additionner. Par exemple, au prestige 2, 300 sur le palier donnent 1 300, comme un total de carrière de 2 300. Un cumul de prestige déjà à 1 300 garde sa valeur. Un champ de prestige absent laisse les autres contributions visibles. Si aucun niveau n’est connu et que le profil contient des brawlers, le total reste indisponible. [Règles de prestige de Supercell](https://support.supercell.com/brawl-stars/en/articles/prestige.html)
 
 Les nouveaux relevés de prestige utilisent une série dédiée. Les anciens totaux sont conservés dans SQLite et la courbe corrigée commence au premier relevé exploitable. Les anciens agrégats et les changements par brawler ne permettent pas de retrouver la liste complète et les compteurs fournis à chaque collecte. La variation sur sept jours compare les relevés de la série corrigée.
 

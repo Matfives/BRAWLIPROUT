@@ -4,14 +4,24 @@ from app.presentation import PARIS, format_number
 from app.trophy_history import BrawlerTrophyPoint, TrophyPoint
 
 
-def present_trophy_chart(points: tuple[TrophyPoint, ...], *, target_trophies: int | None = None) -> dict | None:
+def present_trophy_chart(
+    points: tuple[TrophyPoint, ...], *, target_trophies: int | None = None, daily: bool = False,
+) -> dict | None:
+    if daily:
+        # Les relevés arrivent dans l’ordre chronologique. Le dernier peut être incomplet.
+        by_day = {point.recorded_at.astimezone(PARIS).date(): point for point in points}
+        points = tuple(by_day.values())
     values = [point.trophies for point in points if point.trophies is not None]
     if not values:
         return None
     width, height = 738, 244
     left, top, right, bottom = 65, 20, 673, 209
-    first_date = points[0].recorded_at
-    elapsed = (points[-1].recorded_at - first_date).total_seconds()
+    if daily:
+        offsets = [day.toordinal() for day in by_day]
+    else:
+        first_date = points[0].recorded_at
+        offsets = [(point.recorded_at - first_date).total_seconds() for point in points]
+    elapsed = offsets[-1] - offsets[0]
     low, high = min(values), max(values)
     if target_trophies is not None:
         margin = max(30, (high - low) // 10)
@@ -26,9 +36,8 @@ def present_trophy_chart(points: tuple[TrophyPoint, ...], *, target_trophies: in
 
     positions, plotted, gaps = [], [], []
     segments: list[list[str]] = [[]]
-    for point in points:
-        seconds = (point.recorded_at - first_date).total_seconds()
-        fraction = seconds / elapsed if elapsed else 0.5
+    for point, offset in zip(points, offsets):
+        fraction = (offset - offsets[0]) / elapsed if elapsed else 0.5
         x = round(left + fraction * (right - left), 2)
         position = {"x": x, "point": point}
         positions.append(position)
@@ -51,11 +60,11 @@ def present_trophy_chart(points: tuple[TrophyPoint, ...], *, target_trophies: in
         date_ticks.append(positions[-1])
 
     date_format = "%d/%m/%Y"
-    if elapsed < 2 * 86400:
+    if not daily and elapsed < 2 * 86400:
         date_format += " %H:%M:%S" if 0 < elapsed < 60 else " %H:%M"
     values = sorted({round(low + (high - low) * tick / 4) for tick in range(5)})
     return {
-        "width": width, "height": height,
+        "width": width, "height": height, "daily": daily,
         "left": left, "top": top, "right": right, "bottom": bottom,
         "points": plotted,
         "gaps": gaps,

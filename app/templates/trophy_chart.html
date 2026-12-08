@@ -3,7 +3,7 @@
   <div class="chart-scroll" role="region" aria-label="Graphique des relevés" tabindex="0">
     <svg class="trophy-chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-labelledby="trophy-chart-title" aria-describedby="trophy-chart-desc">
       <title id="trophy-chart-title">{{ chart_title }}</title>
-      <desc id="trophy-chart-desc">{{ chart.points | length }} {{ 'relevé' if chart.points | length == 1 else 'relevés' }}. Les dates et valeurs sont disponibles sous le graphique.{% if chart.gaps %} La courbe s’interrompt aux relevés non interprétables.{% endif %}</desc>
+      <desc id="trophy-chart-desc">{{ chart.points | length }} {{ 'relevé' if chart.points | length == 1 else 'relevés' }}.{% if chart.daily %} Le graphique représente le dernier relevé de chaque jour en heure de Paris.{% endif %} Les dates et valeurs sont disponibles sous le graphique.{% if chart.gaps %} La courbe s’interrompt aux relevés non interprétables.{% endif %}</desc>
       {% for y, value in chart.y_ticks %}
       <line class="chart-grid" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ y }}" y2="{{ y }}" />
       <text class="chart-axis" x="{{ chart.left - 10 }}" y="{{ y }}" text-anchor="end" dominant-baseline="middle">{{ value | format_number }}</text>

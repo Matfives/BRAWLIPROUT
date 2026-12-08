@@ -24,12 +24,8 @@
     <div class="trophy-stat">
       <span class="trophy-icon">{{ icon('star', 29) }}</span>
       <div>
-        <p>Trophées de prestige</p>
-        <a class="trophy-history-link" href="{{ history_url }}?series=prestige">
-          <strong>{{ prestige_trophies | format_number if prestige_trophies is not none else '—' }}</strong>
-          <span>Évolution du prestige</span>
-        </a>
-        {% if prestige_from_archive %}<small class="trophy-progress">Dernier total relevé</small>{% endif %}
+        <p>Niveau de prestige</p>
+        <strong>{{ prestige_level | format_number if prestige_level is not none else '—' }}</strong>
       </div>
     </div>
   </div>

@@ -14,7 +14,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
 from app.account_prestige_trophies import (
-    AccountPrestigeTrophyHistory, prestige_trophy_total, read_account_prestige_trophy_history,
+    AccountPrestigeTrophyHistory, read_account_prestige_trophy_history,
 )
 from app.accounts import read_favorites, save_primary_profile, set_favorite
 from app.battle_archive import (
@@ -55,6 +55,7 @@ from app.presentation import (
     present_brawlers,
     present_profile,
     present_trophy_progress,
+    prestige_level_total,
 )
 from app.ranked_stats import COMPARISON_SORTS, RANKED_PERIODS, RankedFilters, read_ranked_report
 from app.skin_catalog import (
@@ -150,8 +151,7 @@ async def _profile_context(collector: Collector, player_tag: str | None, result:
         "archive_count": snapshot.archive_count,
         "archive_error": snapshot.archive_error,
         "trophy_progress": None,
-        "prestige_trophies": prestige_trophy_total(snapshot.profile) if snapshot.profile is not None else None,
-        "prestige_from_archive": False,
+        "prestige_level": prestige_level_total(snapshot.profile),
         "fetched_at": None,
         "weekly_gains": WeeklyBrawlerGains(),
         "weekly_gains_error": False,
@@ -165,16 +165,6 @@ async def _profile_context(collector: Collector, player_tag: str | None, result:
         context["trophy_progress"] = present_trophy_progress(progress.delta, progress.started_at, progress.only_baseline)
     if player_tag is None:
         return context
-
-    if snapshot.profile is None:
-        try:
-            history = await asyncio.to_thread(read_account_prestige_trophy_history, collector.archive_path, player_tag)
-        except (sqlite3.Error, OSError, ValueError):
-            pass
-        else:
-            if history.latest is not None:
-                context["prestige_trophies"] = history.latest.trophies
-                context["prestige_from_archive"] = True
 
     items = snapshot.items
     if items is None:
@@ -436,7 +426,7 @@ async def account_trophy_history(request: Request, period: str = "7", series: st
             context["archive_error"] = True
         else:
             context["history"] = history
-            context["chart"] = present_trophy_chart(history.points)
+            context["chart"] = present_trophy_chart(history.points, daily=True)
 
     return templates.TemplateResponse(
         request=request,
