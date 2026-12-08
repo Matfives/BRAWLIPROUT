@@ -174,6 +174,8 @@ def test_comparison_links_change_sort_or_brawler_and_keep_the_map_mode_and_perio
     assert "Mes brawlers sur cette carte" in volume.text
     assert "<strong>60 % · 6/10</strong>" in volume.text
     assert "<strong>100 % · 1/1</strong>" in volume.text
+    assert 'aria-labelledby="ranked-comparison-title" data-sortable' in volume.text
+    assert re.search(r'data-sort-value="60\.0">\s*<strong>60 % · 6/10</strong>', volume.text)
     assert volume.text.index(">Colt</a>") < volume.text.index(">Spike</a>")
     assert volume.text.count('class="battle-row"') == 13
     sort_link = re.search(r'<a href="([^"]+)"[^>]*>Taux de victoire</a>', volume.text)
@@ -215,7 +217,7 @@ def test_comparison_prompts_for_a_map_and_handles_unknown_or_empty_results(clien
 
     with_map = client.get("/local/ranked", params={"map": "Backyard Bowl"})
     assert "Mes brawlers sur cette carte" in with_map.text
-    assert re.search(r'class="comparison-rate" role="cell">\s*<span class="muted">—</span>', with_map.text)
+    assert re.search(r'class="comparison-rate" role="cell" data-sort-value="">\s*<span class="muted">—</span>', with_map.text)
     assert '<span class="mobile-label" aria-hidden="true">Égalités</span>1' in with_map.text
     assert '<span class="mobile-label" aria-hidden="true">Inconnus</span>1' in with_map.text
 

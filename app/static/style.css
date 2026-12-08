@@ -283,6 +283,26 @@ h1 > span { color: var(--gold); }
 .roster-table th:last-child { width: 21%; }
 .roster-table thead { background: #20232b; color: var(--muted); font-size: 11px; }
 .roster-table thead th { vertical-align: bottom; }
+.table-sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.table-sort-button:hover, [aria-sort] > .table-sort-button { color: var(--gold); }
+.table-sort-button:focus-visible { outline-offset: 1px; }
+.table-sort-indicator { flex: 0 0 1em; text-align: center; }
+.table-sort-indicator::before { content: "↕"; }
+[aria-sort="ascending"] .table-sort-indicator::before { content: "↑"; }
+[aria-sort="descending"] .table-sort-indicator::before { content: "↓"; }
 .roster-table tbody tr { border-top: 1px solid var(--border); }
 .roster-table tbody tr:hover { background: #20232c; }
 .roster-table td:nth-child(2) { color: var(--gold); font-weight: 700; }
@@ -611,12 +631,15 @@ h1 > span { color: var(--gold); }
   .roster-table :is(th, td) { padding: 10px 7px; }
   .roster-table thead { font-size: 10px; }
   :is(.ranked-comparison-table, .trophy-map-table), :is(.ranked-comparison-table, .trophy-map-table) tbody { display: block; }
-  :is(.ranked-comparison-table, .trophy-map-table) thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .roster-table[data-sortable] thead { display: block; }
+  .roster-table[data-sortable] thead tr { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
+  .roster-table[data-sortable] thead th { width: auto; padding: 0; text-align: left; }
+  .table-sort-button {
+    min-height: 36px;
+    padding-inline: 8px;
+    border-color: var(--border);
+    background: var(--surface);
+    font-size: 11px;
   }
   :is(.ranked-comparison-table, .trophy-map-table) tbody tr {
     display: grid;

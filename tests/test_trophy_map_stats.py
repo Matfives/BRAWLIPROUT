@@ -216,6 +216,7 @@ def test_maps_page_shows_trophy_coverage_and_compares_other_brawlers_with_filter
         _entry(now - timedelta(minutes=2), 8, brawler=SPIKE),
         _entry(now - timedelta(minutes=3), map_name="Sans variation", result="draw"),
         _entry(now - timedelta(minutes=4), 500, map_name="Carte classée", type="soloRanked"),
+        _entry(now - timedelta(minutes=5), brawler=SPIKE),
     ])
     page = client.get("/local/cartes", params={"map": "Center Stage", "brawler": str(CROW["id"])})
     assert page.status_code == 200
@@ -226,6 +227,13 @@ def test_maps_page_shows_trophy_coverage_and_compares_other_brawlers_with_filter
     assert "Carte classée" not in page.text and ">Colt</a>" not in page.text
     assert 'aria-current="true">Corbac</a>' in page.text
     assert ">Spike</a>" in page.text
+    assert page.text.count("data-sortable") == 2
+    assert page.text.count('data-sort-type="text"') == 2
+    gain_keys = re.findall(
+        r'data-sort-value="([^"]*)"><span class="mobile-label" aria-hidden="true">Trophées nets</span>', page.text,
+    )
+    assert gain_keys == ["0", "", "0", "8"]
+    assert re.search(r'data-sort-value="50\.0">\s*<strong>50 % · 1/2</strong>', page.text)
     assert requests == []
 
 

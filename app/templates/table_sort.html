@@ -1,0 +1,11 @@
+{% macro sort_heading(label, kind='number', order=none) -%}
+<th scope="col" role="columnheader"{% if order %} aria-sort="{{ order }}"{% endif %}>
+  <button type="button" class="table-sort-button" data-sort-type="{{ kind }}">
+    {{ label }}<span class="table-sort-indicator" aria-hidden="true"></span>
+  </button>
+</th>
+{%- endmacro %}
+
+{% macro sort_key(value) -%}
+data-sort-value="{{ value if value is not none else '' }}"
+{%- endmacro %}
