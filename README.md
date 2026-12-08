@@ -69,6 +69,8 @@ Le formulaire s’affiche sans configuration, même si l’API est indisponible.
 
 Depuis la fiche, **Ses modes** ouvre les cartes à trophées et leurs bilans, et **Son classé** ouvre le bilan, les coéquipiers et le journal paginé. Les liens conservent le tag et les filtres choisis. Tu peux les ouvrir dans une fenêtre privée, y compris pendant une panne de Supercell. Ces pages lisent SQLite et affichent un état vide si aucune entrée correspondante n’est archivée.
 
+Le total du profil ouvre **Évolution des trophées** (`/joueurs/TAG/trophees`). Les séries du compte et de prestige utilisent les relevés SQLite du joueur consulté. Le changement de période ou de série conserve le tag et fonctionne sans compte Brawliprout ni nouvel appel à Supercell.
+
 ## Comptes Brawliprout et profil principal
 
 Depuis **Se connecter** en haut à droite, crée un compte avec un pseudo et un mot de passe d’au moins 12 caractères. Sur un profil recherché, clique sur **Définir comme profil principal**. Si tu es déconnecté, connecte-toi ou inscris-toi, puis confirme ton choix sur le profil. Pour le changer, confirme un autre profil.
