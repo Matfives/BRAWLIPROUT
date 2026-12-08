@@ -79,7 +79,7 @@ Les matchs, les relevés et les skins observés dans le jeu sont partagés par t
 
 Les mots de passe sont hachés avec Argon2id. Les sessions durent sept jours et la déconnexion révoque la session du navigateur. Les formulaires de compte utilisent des jetons CSRF. Sur quinze minutes, la connexion accepte cinq tentatives par pseudo et vingt par adresse IP. [Bibliothèque argon2-cffi](https://argon2-cffi.readthedocs.io/en/stable/).
 
-En production HTTPS, règle `BRAWL_SECURE_COOKIES=1`, y compris si un proxy termine TLS. Sur `http://127.0.0.1:8000/`, conserve la valeur `0`.
+La configuration Compose HTTPS active les cookies Secure. Pour un lancement direct en HTTP sur `http://127.0.0.1:8000/`, conserve `BRAWL_SECURE_COOKIES=0`.
 
 ## Mes favoris
 
@@ -117,7 +117,7 @@ Le service démarre un seul processus Uvicorn et récupère son état dans le vo
 
 Ouvre [le site sur 127.0.0.1:8001](http://127.0.0.1:8001/). Si ce port est occupé, règle `BRAWL_HTTP_PORT` sur un port libre, par exemple `$env:BRAWL_HTTP_PORT = "8002"` sous PowerShell, puis relance `docker compose up -d`. La configuration Compose ferme les routes `/local`.
 
-Pour les essais en HTTP sur 127.0.0.1, utilise `BRAWL_SECURE_COOKIES=0`. Sur le futur site HTTPS, utilise `BRAWL_SECURE_COOKIES=1`, y compris si un proxy termine TLS.
+Pour les essais en HTTP sur 127.0.0.1, utilise `BRAWL_SECURE_COOKIES=0`.
 
 Pour mettre à jour le service depuis ta branche, reconstruis l’image en conservant le volume.
 
@@ -178,6 +178,10 @@ py scripts/check_docker_beta.py
 ```
 
 Sous Linux, utilise `python3 scripts/check_docker_beta.py`. Le script utilise deux projets isolés sur des ports attribués par Docker. Il vérifie l’accueil, la fermeture de `/local`, la connexion, le favori Jade et la partie fictive après recréation du conteneur, puis après sauvegarde et restauration. Il utilise un jeton Supercell vide et supprime ses projets et volumes à la fin, même si une vérification échoue.
+
+## Déploiement HTTPS sur Oracle
+
+Le guide couvre la VM, la connexion depuis Windows, le DNS et les deux démarrages possibles avec SQLite. GitHub Actions vérifie aussi Caddy avec un certificat interne sur `brawliprout.localhost`. [Guide de déploiement HTTPS](docs/deploiement-oracle.md)
 
 ## Espace local historique
 

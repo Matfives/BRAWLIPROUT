@@ -18,3 +18,5 @@ jobs:
           persist-credentials: false
       - name: Tester la bêta avec Docker Compose
         run: python3 -u scripts/check_docker_beta.py
+      - name: Vérifier le proxy HTTPS de production
+        run: bash scripts/check_docker_https.sh
