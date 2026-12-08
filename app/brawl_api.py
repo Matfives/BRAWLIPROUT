@@ -1,5 +1,8 @@
 """Client limité aux deux routes officielles nécessaires à cette version."""
 
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from math import isfinite
 from urllib.parse import quote
 
 import httpx
@@ -9,12 +12,31 @@ from app.config import ConfigurationError, Settings, normalize_tag
 API_BASE_URL = "https://api.brawlstars.com/v1/"
 
 
+def _retry_after_seconds(value: str | None) -> float | None:
+    if value is None:
+        return None
+    value = value.strip()
+    if value.isascii() and value.isdecimal():
+        seconds = float(value)
+        return seconds if isfinite(seconds) else None
+    try:
+        retry_date = parsedate_to_datetime(value)
+    except (ValueError, OverflowError):
+        return None
+    if retry_date.tzinfo is None:
+        retry_date = retry_date.replace(tzinfo=timezone.utc)
+    return max(0.0, (retry_date - datetime.now(timezone.utc)).total_seconds())
+
+
 class BrawlAPIError(Exception):
     """Message public maîtrisé, sans corps d'erreur ni en-têtes de l'API."""
 
-    def __init__(self, message: str, *, status_code: int | None = None):
+    def __init__(
+        self, message: str, *, status_code: int | None = None, retry_after: float | None = None,
+    ):
         super().__init__(message)
         self.status_code = status_code
+        self.retry_after = retry_after
 
 
 class BrawlClient:
@@ -53,7 +75,8 @@ class BrawlClient:
             )
         if response.status_code == 429:
             raise BrawlAPIError(
-                "Trop de requêtes vers l’API Brawl Stars. Attends un peu avant d’actualiser."
+                "Trop de requêtes vers l’API Brawl Stars. Attends un peu avant d’actualiser.",
+                status_code=429, retry_after=_retry_after_seconds(response.headers.get("Retry-After")),
             )
         if response.status_code >= 500:
             raise BrawlAPIError(

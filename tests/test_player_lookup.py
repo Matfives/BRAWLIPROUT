@@ -204,7 +204,7 @@ def test_a_profile_for_another_tag_is_not_displayed_or_archived(client_factory, 
     assert "Jade" not in page.text and not archive_path.exists()
 
 
-def test_automatic_tracking_stays_on_the_configured_tag(collector_factory, lookup_profiles, monkeypatch):
+def test_search_alone_does_not_add_to_automatic_tracking(collector_factory, lookup_profiles, monkeypatch):
     monkeypatch.setenv("BRAWL_COLLECT_INTERVAL_SECONDS", "0.05")
 
     async def scenario():
@@ -212,8 +212,8 @@ def test_automatic_tracking_stays_on_the_configured_tag(collector_factory, looku
         collector, requests = collector_factory(lambda request: _reply(request, lookup_profiles))
         collect = collector.collect
 
-        async def track(settings, origin):
-            result = await collect(settings, origin)
+        async def track(settings, origin, **kwargs):
+            result = await collect(settings, origin, **kwargs)
             if origin == "automatique":
                 automatic.put_nowait(settings.player_tag)
             return result

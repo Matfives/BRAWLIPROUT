@@ -227,6 +227,21 @@ def save_primary_profile(path: Path, token: str, tag: str, name: str) -> bool:
         return updated.rowcount == 1
 
 
+def read_primary_tags(path: Path) -> set[str]:
+    """Lit les profils principaux enregistrés, indépendamment des sessions."""
+    if not path.is_file():
+        return set()
+    try:
+        with _read_accounts(path) as connection:
+            return {tag for (tag,) in connection.execute(
+                "SELECT DISTINCT primary_tag FROM brawliprout_accounts WHERE primary_tag IS NOT NULL"
+            )}
+    except sqlite3.OperationalError as error:
+        if str(error) == "no such table: brawliprout_accounts":
+            return set()
+        raise
+
+
 def read_favorites(path: Path, account_id: int, *, tag: str | None = None) -> list[FavoritePlayer]:
     if not path.is_file():
         return []

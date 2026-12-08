@@ -5,7 +5,7 @@ Tracker personnel Brawl Stars en **Python / FastAPI**, avec une page HTML/CSS en
 
 Chaque partie présente sa date et son heure, son mode, sa carte, ton brawler, le résultat
 ou le classement en Showdown, et la variation de trophées si l’API la fournit.
-Le serveur récupère le profil et l’historique auprès de l’API officielle. Si un tag de suivi automatique est configuré, la collecte démarre avec le serveur et se répète à intervalle régulier.
+Le serveur récupère le profil et l’historique auprès de l’API officielle. Il collecte les profils principaux des comptes et le tag historique éventuel dès le démarrage, puis à intervalle régulier.
 Le bouton **Actualiser** permet de demander une collecte à tout moment.
 Les heures sont converties en **Europe/Paris**, avec le changement d’heure été/hiver.
 
@@ -32,11 +32,11 @@ Ouvre ensuite `.env` dans VS Code, ou avec cette commande :
 notepad .env
 ```
 
-Renseigne ton jeton dans `.env`. Pour activer la collecte automatique sur ton PC, remplace le tag fictif par le tien.
+Renseigne ton jeton dans `.env`. Ajoute ton tag si tu utilises aussi l’espace local historique.
 
 ```dotenv
 BRAWL_API_TOKEN=
-BRAWL_PLAYER_TAG="#2ABC123"
+BRAWL_PLAYER_TAG=
 BRAWL_COLLECT_INTERVAL_SECONDS=600
 BRAWL_LOCAL_DASHBOARD_ENABLED=1
 BRAWL_SECURE_COOKIES=0
@@ -47,7 +47,7 @@ BRAWL_SECURE_COOKIES=0
   `127.0.0.1` est l’adresse du site local ; ce n’est pas l’IP à autoriser auprès de Supercell.
   Si ton IP publique change ou si tu utilises un VPN, mets l’autorisation à jour.
 - Colle uniquement le jeton dans `BRAWL_API_TOKEN`, sans le mot `Bearer`.
-- Copie ton **tag de joueur** depuis le jeu, avec ou sans `#` : `"#2ABC123"` et `2ABC123`
+- Pour le suivi historique, copie ton **tag de joueur** depuis le jeu, avec ou sans `#`. `"#2ABC123"` et `2ABC123`
   sont acceptés, y compris en minuscules. Ce n’est ni ton pseudo ni un tag de club.
   Les guillemets autour d’un tag commençant par `#` évitent toute ambiguïté avec les commentaires `.env`.
 
@@ -98,7 +98,7 @@ $env:BRAWL_SECURE_COOKIES = "0"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
 ```
 
-L’espace dans `BRAWL_PLAYER_TAG` laisse le tag de suivi vide pour ce lancement, y compris si `.env` contient déjà un tag.
+L’espace dans `BRAWL_PLAYER_TAG` désactive le suivi du tag historique pour ce lancement, y compris si `.env` contient déjà un tag. Le serveur suit les profils principaux enregistrés par les comptes.
 
 Ouvre [l’accueil sur le port 8001](http://127.0.0.1:8001/). Utilise deux navigateurs ou une fenêtre privée pour tester deux comptes. Choisis des tags différents, puis visite le profil public de l’autre joueur et ouvre **Mon profil** depuis le menu. Vérifie que le tableau de bord retrouve ton tag principal. Avec un compte neuf, ouvre **Mon profil** pour vérifier l’invitation à choisir un joueur.
 
@@ -110,8 +110,19 @@ Avant un déploiement public, règle `BRAWL_LOCAL_DASHBOARD_ENABLED=0` dans `.en
 
 ## Collecte automatique
 
-La première collecte du tag `BRAWL_PLAYER_TAG` démarre en arrière-plan avec le serveur quand ce tag est configuré. Les suivantes continuent même
-si le navigateur est fermé. Le serveur attend **10 minutes** par défaut après chaque collecte.
+Le premier cycle démarre en arrière-plan avec le serveur. À chaque cycle, celui-ci relit dans SQLite
+les tags principaux des comptes Brawliprout et ajoute `BRAWL_PLAYER_TAG` s’il est renseigné.
+Un tag partagé entre plusieurs comptes ou aussi présent dans `.env` est collecté une seule fois.
+Avec un jeton `BRAWL_API_TOKEN` valide, le suivi des comptes fonctionne aussi sans tag historique.
+La recherche et les favoris servent à consulter des profils. Seuls les profils principaux et le tag
+historique rejoignent les cycles automatiques.
+
+Fermer le navigateur ou se déconnecter laisse la préférence en base. Si tu changes de profil principal,
+le serveur suit le nouveau tag au cycle suivant. L’archive de l’ancien tag reste disponible et sa collecte
+continue tant qu’un autre compte ou le réglage historique le suit. La collecte met à jour les objectifs
+des comptes pour les joueurs suivis et réserve la mise à jour des anciens objectifs locaux au tag historique.
+
+Les joueurs sont collectés successivement. Le serveur attend **10 minutes** par défaut après chaque cycle.
 Dans `.env`, `BRAWL_COLLECT_INTERVAL_SECONDS` règle cette attente en secondes. Utilise un nombre
 strictement positif, puis redémarre le serveur pour appliquer la modification. Une valeur absente
 ou invalide utilise l’intervalle par défaut. Les variables déjà définies dans l’environnement
@@ -119,13 +130,16 @@ PowerShell ont priorité sur `.env`.
 
 Le tableau de bord affiche les dernières données disponibles. **Actualiser** lance une collecte ou rejoint
 celle déjà en cours pour le même joueur. Chaque collecte fait au plus un appel au profil et un
-appel au journal. Le serveur relit le jeton et le tag avant chaque collecte. Après une partie,
+appel au journal. Le serveur relit le jeton et le tag historique à chaque cycle. Après une partie,
 attends qu’elle soit visible dans l’API, puis actualise pour l’afficher.
 
-Le terminal indique en UTC l’heure, l’origine et le résultat de chaque collecte, par exemple
-`2026-12-05T12:15:30+00:00 collecte automatique | profil=OK | journal=OK (7 reçues)`.
-Si une route échoue, l’autre peut encore être enregistrée dans SQLite. Le serveur réessaie au
-cycle suivant. Avec `--reload`, le processus qui sert le site arrête sa tâche avant que le
+Le terminal indique en UTC l’heure, l’origine, le résultat et le tag de chaque collecte, par exemple
+`2026-12-08T12:15:30+00:00 collecte automatique | profil=OK | journal=OK (7 reçues) | joueur=#2ABC123`.
+Si une route échoue, l’autre peut encore être enregistrée dans SQLite. Un joueur introuvable laisse
+la collecte passer au suivant. Après une réponse 429, elle attend au moins le délai `Retry-After` indiqué
+par Supercell avant de reprendre, ou l’intervalle habituel quand aucun délai positif n’est fourni.
+Le serveur réessaie le joueur en erreur au cycle suivant tant qu’il est suivi.
+Avec `--reload`, le processus qui sert le site arrête sa tâche avant que le
 nouveau processus démarre sa propre collecte. **Ctrl+C** arrête le serveur et les collectes.
 
 ## Utilisation et erreurs

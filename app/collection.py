@@ -14,9 +14,10 @@ from typing import Literal
 import httpx
 
 from app.account_prestige_trophies import save_account_prestige_trophies
+from app.accounts import read_primary_tags
 from app.battle_archive import save_battles
 from app.brawl_api import BrawlAPIError, BrawlClient
-from app.config import ConfigurationError, Settings
+from app.config import ConfigurationError, Settings, load_automatic_config
 from app.prestige_goals import mark_reached_goals
 from app.skin_collection import save_profile_skins
 from app.trophy_history import TrophyProgress, save_trophy_points
@@ -39,15 +40,17 @@ class CollectionResult:
     archive_error: bool = False
     profile_not_found: bool = False
     cached_at: float | None = None
+    retry_after: float | None = None  # None sans 429, zéro sans délai exploitable.
 
 
-def log_collection(origin: Origin, profile_status: str, journal_status: str) -> None:
+def log_collection(origin: Origin, profile_status: str, journal_status: str, *, player_tag: str = "") -> None:
     LOGGER.info(
-        "%s collecte %s | profil=%s | journal=%s",
+        "%s collecte %s | profil=%s | journal=%s%s",
         datetime.now(timezone.utc).isoformat(timespec="seconds"),
         origin,
         profile_status,
         journal_status,
+        f" | joueur={player_tag}" if player_tag else "",
     )
 
 
@@ -143,6 +146,11 @@ class Collector:
                 profile=profile, profile_error=str(profile_error) if profile_error else None,
                 items=items, battles_error=str(battles_error) if battles_error else None,
                 profile_not_found=profile_error is not None and profile_error.status_code == 404,
+                retry_after=max(
+                    (error.retry_after or 0.0 for error in (profile_error, battles_error)
+                     if error is not None and error.status_code == 429),
+                    default=None,
+                ),
             )
             if profile is not None or items is not None:
                 result.fetched_at = datetime.now(timezone.utc)
@@ -150,7 +158,7 @@ class Collector:
                 # La collecte personnelle peut avoir rejoint une recherche en cours.
                 if profile is not None and settings.player_tag in self._personal_requests:
                     await _finish_archive_write(self._save_personal, settings.player_tag, profile)
-            self._log_result(origin, result)
+            self._log_result(origin, settings.player_tag, result)
             result.cached_at = monotonic()
             self._latest[settings.player_tag] = result
             return result
@@ -192,7 +200,7 @@ class Collector:
             LOGGER.warning("L’archive des objectifs de prestige n’a pas pu être mise à jour.")
 
     @staticmethod
-    def _log_result(origin: Origin, result: CollectionResult) -> None:
+    def _log_result(origin: Origin, player_tag: str, result: CollectionResult) -> None:
         profile_status = "erreur API"
         if result.profile is not None:
             if result.trophy_error:
@@ -204,15 +212,42 @@ class Collector:
         journal_status = "erreur API"
         if result.items is not None:
             journal_status = "reçu, archive indisponible" if result.archive_error else f"OK ({len(result.items)} reçues)"
-        log_collection(origin, profile_status, journal_status)
+        log_collection(origin, profile_status, journal_status, player_tag=player_tag)
+
+
+async def _collect_cycle(collector: Collector, interval_seconds: float) -> float:
+    token, legacy_tag = await asyncio.to_thread(load_automatic_config)
+    try:
+        tags = await asyncio.to_thread(read_primary_tags, collector.archive_path)
+    except sqlite3.Error:
+        LOGGER.warning("Les profils principaux n’ont pas pu être lus dans SQLite.")
+        tags = set()
+    if legacy_tag is not None:
+        tags.add(legacy_tag)
+
+    pause = 0.0
+    for tag in sorted(tags):
+        if pause:
+            await asyncio.sleep(pause)
+            pause = 0.0
+        try:
+            result = await collector.collect(Settings(token, tag), "automatique", update_legacy=(tag == legacy_tag))
+        except Exception:
+            log_collection("automatique", "collecte interrompue", "collecte interrompue", player_tag=tag)
+            continue
+        if result.retry_after is not None:
+            pause = result.retry_after or interval_seconds
+            LOGGER.info("Limite Supercell pour %s | attente d’au moins %g s", tag, pause)
+    return max(interval_seconds, pause)
 
 
 async def collect_periodically(collector: Collector, interval_seconds: float) -> None:
     while True:
+        delay = interval_seconds
         try:
-            await collector.collect(Settings.load(), "automatique")
+            delay = await _collect_cycle(collector, interval_seconds)
         except ConfigurationError:
             log_collection("automatique", "ignoré (configuration)", "ignoré (configuration)")
         except Exception:
             log_collection("automatique", "collecte interrompue", "collecte interrompue")
-        await asyncio.sleep(interval_seconds)
+        await asyncio.sleep(delay)
