@@ -7,17 +7,30 @@
       <p class="player-tag">{{ searched_tag or (profile.tag if profile else (player_tag or 'Ton tag apparaîtra ici')) }}</p>
     </div>
   </div>
-  <div class="trophy-stat">
-    <span class="trophy-icon">{{ icon('trophy', 29) }}</span>
-    <div>
-      <p>{{ 'DERNIER TOTAL RELEVÉ' if archived_profile else 'TROPHÉES ACTUELS' }}</p>
-      {% set history_url = url_for('public_account_trophy_history', tag=searched_tag[1:]).path
-          if searched_tag else player_url('account_trophy_history') %}
-      <a class="trophy-history-link" href="{{ history_url }}">
-        <strong>{{ profile.trophies if profile else '—' }}</strong>
-        <span>{{ 'Évolution des trophées' if searched_tag else 'Évolution du compte' }}</span>
-      </a>
-      {% if trophy_progress %}<small class="trophy-progress">{{ trophy_progress }}</small>{% endif %}
+  {% set history_url = url_for('public_account_trophy_history', tag=searched_tag[1:]).path
+      if searched_tag else player_url('account_trophy_history') %}
+  <div class="trophy-stats">
+    <div class="trophy-stat">
+      <span class="trophy-icon">{{ icon('trophy', 29) }}</span>
+      <div>
+        <p>{{ 'DERNIER TOTAL RELEVÉ' if archived_profile else 'TROPHÉES ACTUELS' }}</p>
+        <a class="trophy-history-link" href="{{ history_url }}">
+          <strong>{{ profile.trophies if profile else '—' }}</strong>
+          <span>{{ 'Évolution des trophées' if searched_tag else 'Évolution du compte' }}</span>
+        </a>
+        {% if trophy_progress %}<small class="trophy-progress">{{ trophy_progress }}</small>{% endif %}
+      </div>
+    </div>
+    <div class="trophy-stat">
+      <span class="trophy-icon">{{ icon('star', 29) }}</span>
+      <div>
+        <p>Trophées de prestige</p>
+        <a class="trophy-history-link" href="{{ history_url }}?series=prestige">
+          <strong>{{ prestige_trophies | format_number if prestige_trophies is not none else '—' }}</strong>
+          <span>Évolution du prestige</span>
+        </a>
+        {% if prestige_from_archive %}<small class="trophy-progress">Dernier total relevé</small>{% endif %}
+      </div>
     </div>
   </div>
 </section>

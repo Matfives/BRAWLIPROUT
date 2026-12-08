@@ -1,3 +1,4 @@
+import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -5,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.account_prestige_trophies import (
+    prestige_trophy_total,
     read_account_prestige_trophy_history,
     save_account_prestige_trophies,
 )
@@ -39,9 +41,19 @@ def test_uses_the_cumulative_count_once_and_records_a_real_zero(archive_path):
     assert history.latest == history.last_observation == TrophyPoint(NOW, 1600)
 
 
+@pytest.mark.parametrize("second_prestige_trophies", [300, 1300, 2300])
+def test_sums_the_same_prestige_total_from_each_counter_format(second_prestige_trophies):
+    profile = {"brawlers": _brawlers((0, 950), (1, 420), (2, second_prestige_trophies), (None, 600))}
+    assert prestige_trophy_total(profile) == 1720
+
+
+def test_a_career_counter_uses_the_first_threshold_once_even_above_the_last_prestige():
+    assert prestige_trophy_total({"brawlers": _brawlers((1, 1000), (3, 5116))}) == 4116
+
+
 @pytest.mark.parametrize("profile", [
     {}, {"brawlers": None}, {"brawlers": [{}]}, {"brawlers": [None]},
-    {"brawlers": _brawlers((None, 300))}, {"brawlers": _brawlers((1, 1000))},
+    {"brawlers": _brawlers((None, 300))}, {"brawlers": _brawlers((1, None))},
     {"brawlers": _brawlers((0, 800)) * 2},
 ])
 def test_incomplete_profiles_cannot_supply_a_total(archive_path, profile):
@@ -51,29 +63,6 @@ def test_incomplete_profiles_cannot_supply_a_total(archive_path, profile):
     assert history.latest is None
     assert history.first_complete_at is None
     assert history.last_observation == TrophyPoint(NOW, None)
-
-
-def test_an_ambiguous_pair_uses_only_earlier_distinct_readings_of_the_same_player(archive_path):
-    save_trophy_points(archive_path, PLAYER, {"trophies": 5000})
-    with closing(sqlite3.connect(archive_path)) as connection, connection:
-        connection.executemany(
-            """INSERT INTO brawler_trophy_points (player_tag, brawler_id, recorded_at, trophies, prestige)
-            VALUES (?, 16000000, ?, ?, 1)""",
-            [
-                (PLAYER, (NOW - timedelta(days=2)).isoformat(), 950),
-                (PLAYER, (NOW - timedelta(days=1)).isoformat(), 1000),
-                (PLAYER, (NOW + timedelta(days=1)).isoformat(), 1300),
-                ("#OTHER", (NOW + timedelta(days=1)).isoformat(), 950),
-            ],
-        )
-
-    _save(archive_path, NOW, (1, 1000))
-    _save(archive_path, NOW, (1, 1000), tag="#OTHER")
-    history = read_account_prestige_trophy_history(archive_path, " 2abc123 ", now=NOW)
-    assert history.latest == TrophyPoint(NOW, 1000)
-    other = read_account_prestige_trophy_history(archive_path, "#OTHER", now=NOW)
-    assert other.latest is None
-    assert other.last_observation == TrophyPoint(NOW, None)
 
 
 def test_keeps_the_date_of_each_successful_collection_even_if_the_total_is_unchanged(archive_path):
@@ -113,6 +102,12 @@ def test_starts_at_the_first_complete_profile_without_rewriting_a_legacy_archive
     assert archive_path.read_bytes() == before
 
     save_trophy_points(archive_path, PLAYER, {"trophies": 42000, "brawlers": _brawlers(*REFERENCE)})
+    with closing(sqlite3.connect(archive_path)) as connection, connection:
+        connection.execute("CREATE TABLE account_prestige_trophy_points (player_tag TEXT, recorded_at TEXT, trophies INTEGER)")
+        connection.execute(
+            "INSERT INTO account_prestige_trophy_points VALUES (?, ?, ?)",
+            (PLAYER, (NOW - timedelta(days=8)).isoformat(), 1300),
+        )
 
     def legacy_rows():
         with closing(sqlite3.connect(archive_path)) as connection:
@@ -120,38 +115,52 @@ def test_starts_at_the_first_complete_profile_without_rewriting_a_legacy_archive
                 connection.execute("SELECT * FROM battles ORDER BY battle_key").fetchall(),
                 connection.execute("SELECT * FROM account_trophy_points ORDER BY id").fetchall(),
                 connection.execute("SELECT * FROM brawler_trophy_points ORDER BY id").fetchall(),
+                connection.execute("SELECT * FROM account_prestige_trophy_points").fetchall(),
             )
 
     before = legacy_rows()
     assert read_account_prestige_trophy_history(archive_path, PLAYER, days=None, now=NOW).points == ()
-    save_account_prestige_trophies(archive_path, PLAYER, {}, recorded_at=NOW - timedelta(days=1))
-    _save(archive_path, NOW, *REFERENCE)
+    first = NOW - timedelta(days=1)
+    save_account_prestige_trophies(archive_path, PLAYER, {}, recorded_at=NOW - timedelta(days=2))
+    _save(archive_path, first, *REFERENCE)
     history = read_account_prestige_trophy_history(archive_path, PLAYER, days=None, now=NOW)
-    assert history.points == (TrophyPoint(NOW, 1600),)
-    assert history.first_complete_at == NOW
+    assert history.points == (TrophyPoint(first, 1600),)
+    assert history.first_complete_at == first
     assert history.variation == TrophyVariation(first_reading=True)
+    _save(archive_path, NOW, *REFERENCE[:-1], (2, 320))
+    recent = read_account_prestige_trophy_history(archive_path, PLAYER, now=NOW)
+    assert recent.points == (TrophyPoint(first, 1600), TrophyPoint(NOW, 1620))
+    assert recent.variation == TrophyVariation(delta=20, since=first)
     assert legacy_rows() == before
 
 
 def test_collector_archives_complete_and_incomplete_profiles_without_extra_requests(archive_path, client_factory, profile):
-    profile["brawlers"] = _brawlers(*REFERENCE)
+    profile["brawlers"] = _brawlers((0, 950), (1, 420), (2, 300), (None, 600))
+    profile["brawlers"][-1].pop("prestigeLevel")
     client, requests = client_factory()
-    assert client.get("/local/tableau-de-bord").status_code == 200
+    home = client.get("/local/tableau-de-bord")
+    assert home.status_code == 200
+    assert "Trophées de prestige" in home.text
+    link = re.search(r'href="/local/trophees\?series=prestige">(.*?)</a>', home.text, re.S)
+    assert link is not None and "<strong>1\u202f720</strong>" in link[1]
     first = read_account_prestige_trophy_history(archive_path, PLAYER, days=None)
-    assert first.latest.trophies == 1600
+    assert first.latest.trophies == 1720
 
-    last_brawler = profile["brawlers"][-1]
-    last_brawler.pop("prestigeLevel")
-    assert client.get("/local/tableau-de-bord?refresh=1").status_code == 200
+    brawler = profile["brawlers"][2]
+    brawler.pop("trophies")
+    refreshed = client.get("/local/tableau-de-bord?refresh=1")
+    assert refreshed.status_code == 200
+    link = re.search(r'href="/local/trophees\?series=prestige">(.*?)</a>', refreshed.text, re.S)
+    assert link is not None and "<strong>—</strong>" in link[1]
     incomplete = read_account_prestige_trophy_history(archive_path, PLAYER, days=None)
     assert incomplete.last_observation.trophies is None
     assert incomplete.latest == first.latest
 
-    last_brawler.update(prestigeLevel=2, trophies=320)
+    brawler["trophies"] = 320
     profile.pop("trophies")
     assert client.get("/local/tableau-de-bord?refresh=1").status_code == 200
     complete = read_account_prestige_trophy_history(archive_path, PLAYER, days=None)
-    assert [point.trophies for point in complete.points] == [1600, None, 1620]
+    assert [point.trophies for point in complete.points] == [1720, None, 1740]
     assert complete.variation == TrophyVariation(delta=20, since=first.latest.recorded_at)
     assert len(requests) == 6
 
@@ -191,12 +200,18 @@ def test_prestige_view_keeps_the_period_and_displays_only_complete_totals_as_poi
     assert requests == []
 
 
-def test_prestige_view_keeps_the_dated_last_complete_zero_after_an_incomplete_reading(archive_path, client_factory):
+def test_prestige_view_keeps_the_dated_last_complete_zero_after_an_incomplete_reading(
+    archive_path, client_factory, monkeypatch,
+):
     first = datetime.now(timezone.utc) - timedelta(days=3)
     last = first + timedelta(days=1)
     _save(archive_path, first, (0, 900))
     _save(archive_path, last, (None, 300))
+    monkeypatch.delenv("BRAWL_API_TOKEN")
     client, requests = client_factory()
+    home = client.get("/local/tableau-de-bord")
+    link = re.search(r'href="/local/trophees\?series=prestige">(.*?)</a>', home.text, re.S)
+    assert link is not None and "<strong>0</strong>" in link[1] and "Dernier total relevé" in home.text
     response = client.get("/local/trophees?series=prestige")
     assert response.status_code == 200
     assert "Dernier relevé incomplet" in response.text
@@ -213,6 +228,6 @@ def test_prestige_history_waits_for_a_complete_profile_when_only_legacy_data_is_
     response = client.get("/local/trophees?series=prestige")
     assert response.status_code == 200
     assert "Aucun relevé complet de trophées de prestige" in response.text
-    assert "La courbe commencera au premier profil complet." in response.text
+    assert "La courbe corrigée commencera au premier relevé exploitable." in response.text
     assert '<svg class="trophy-chart"' not in response.text
     assert requests == []

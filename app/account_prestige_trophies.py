@@ -1,4 +1,4 @@
-"""Relevés du total de trophées de prestige du joueur configuré."""
+"""Calcul et relevés des trophées gagnés après le premier prestige."""
 
 import sqlite3
 from contextlib import closing
@@ -7,16 +7,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.config import normalize_tag
-from app.prestige_goals import SQLITE_MAX_INTEGER, TROPHIES_PER_PRESTIGE, cumulative_trophies
 from app.trophy_history import (
     AccountTrophyHistory,
-    BrawlerTrophyObservation,
     TrophyPoint,
     select_account_trophy_period,
 )
 
+SQLITE_MAX_INTEGER = 2**63 - 1
+TROPHIES_PER_PRESTIGE = 1_000
+
 CREATE_PRESTIGE_POINTS = """
-    CREATE TABLE IF NOT EXISTS account_prestige_trophy_points (
+    CREATE TABLE IF NOT EXISTS account_prestige_trophy_points_v2 (
         player_tag TEXT NOT NULL,
         recorded_at TEXT NOT NULL,
         trophies INTEGER CHECK (trophies >= 0),
@@ -31,34 +32,14 @@ class AccountPrestigeTrophyHistory(AccountTrophyHistory):
     last_observation: TrophyPoint | None = None
 
 
-def _previous_observation(
-    connection: sqlite3.Connection, player_tag: str, brawler_id: int, recorded_at: str,
-    observation: BrawlerTrophyObservation,
-) -> BrawlerTrophyObservation | None:
-    try:
-        row = connection.execute(
-            """
-            SELECT trophies, prestige FROM brawler_trophy_points
-            WHERE player_tag = ? AND brawler_id = ? AND recorded_at < ? AND prestige IS NOT NULL
-                AND (trophies != ? OR prestige != ?)
-            ORDER BY recorded_at DESC, id DESC LIMIT 1
-            """,
-            (player_tag, brawler_id, recorded_at, observation.trophies, observation.prestige),
-        ).fetchone()
-    except sqlite3.OperationalError as error:
-        if str(error) == "no such table: brawler_trophy_points":
-            return None
-        raise
-    return BrawlerTrophyObservation(*row) if row is not None else None
-
-
-def _prestige_trophy_total(
-    connection: sqlite3.Connection, player_tag: str, recorded_at: str, brawlers: object
-) -> int | None:
+def prestige_trophy_total(profile: dict) -> int | None:
+    """Additionne les compteurs de prestige confirmés du profil."""
+    brawlers = profile.get("brawlers")
     if not isinstance(brawlers, list):
         return None
 
     total = 0
+    has_observation = not brawlers
     seen = set()
     for brawler in brawlers:
         if not isinstance(brawler, dict):
@@ -67,19 +48,27 @@ def _prestige_trophy_total(
         if type(brawler_id) is not int or not 1 <= brawler_id <= SQLITE_MAX_INTEGER or brawler_id in seen:
             return None
         seen.add(brawler_id)
-        trophies, prestige = brawler.get("trophies"), brawler.get("prestigeLevel")
-        if not all(type(value) is int and 0 <= value <= SQLITE_MAX_INTEGER for value in (trophies, prestige)):
+        prestige = brawler.get("prestigeLevel")
+        if prestige is None:
+            continue
+        if type(prestige) is not int or not 0 <= prestige <= SQLITE_MAX_INTEGER:
+            return None
+        has_observation = True
+        if prestige == 0:
+            continue
+
+        trophies = brawler.get("trophies")
+        if type(trophies) is not int or not 0 <= trophies <= SQLITE_MAX_INTEGER:
             return None
 
-        observation = BrawlerTrophyObservation(trophies, prestige)
-        cumulative = cumulative_trophies(observation)
-        if cumulative is None:
-            previous = _previous_observation(connection, player_tag, brawler_id, recorded_at, observation)
-            cumulative = cumulative_trophies(observation, previous)
-        if cumulative is None:
-            return None
-        total += max(0, cumulative - TROPHIES_PER_PRESTIGE)
-    return total if total <= SQLITE_MAX_INTEGER else None
+        # Ramène le compteur du palier et le cumul de carrière au cumul de prestige.
+        career_floor = prestige * TROPHIES_PER_PRESTIGE
+        if trophies < TROPHIES_PER_PRESTIGE:
+            trophies += career_floor - TROPHIES_PER_PRESTIGE
+        elif trophies >= career_floor:
+            trophies -= TROPHIES_PER_PRESTIGE
+        total += trophies
+    return total if has_observation and total <= SQLITE_MAX_INTEGER else None
 
 
 def save_account_prestige_trophies(
@@ -87,13 +76,13 @@ def save_account_prestige_trophies(
 ) -> None:
     date = recorded_at.astimezone(timezone.utc).isoformat(timespec="microseconds")
     player_tag = normalize_tag(player_tag)
+    total = prestige_trophy_total(profile)
     with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
         connection.execute(CREATE_PRESTIGE_POINTS)
-        total = _prestige_trophy_total(connection, player_tag, date, profile.get("brawlers"))
         connection.execute(
             """
-            INSERT INTO account_prestige_trophy_points (player_tag, recorded_at, trophies) VALUES (?, ?, ?)
+            INSERT INTO account_prestige_trophy_points_v2 (player_tag, recorded_at, trophies) VALUES (?, ?, ?)
             ON CONFLICT (player_tag, recorded_at) DO NOTHING
             """,
             (player_tag, date, total),
@@ -110,14 +99,14 @@ def read_account_prestige_trophy_history(
         try:
             rows = connection.execute(
                 """
-                SELECT recorded_at, trophies FROM account_prestige_trophy_points
+                SELECT recorded_at, trophies FROM account_prestige_trophy_points_v2
                 WHERE player_tag = ? ORDER BY recorded_at
                 """,
                 (normalize_tag(player_tag),),
             ).fetchall()
         except sqlite3.OperationalError as error:
-            # L'ancien suivi ne conservait que les changements, sans la liste complète du profil.
-            if str(error) == "no such table: account_prestige_trophy_points":
+            # Les anciens totaux n'ont pas la liste complète du profil à leur date.
+            if str(error) == "no such table: account_prestige_trophy_points_v2":
                 return AccountPrestigeTrophyHistory()
             raise
 
