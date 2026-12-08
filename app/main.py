@@ -13,7 +13,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
-from app.account_prestige_trophies import AccountPrestigeTrophyHistory, read_account_prestige_trophy_history
+from app.account_prestige_trophies import (
+    AccountPrestigeTrophyHistory, prestige_trophy_total, read_account_prestige_trophy_history,
+)
 from app.accounts import read_favorites, save_primary_profile, set_favorite
 from app.battle_archive import (
     BRAWLER_HISTORY_LIMIT,
@@ -148,6 +150,8 @@ async def _profile_context(collector: Collector, player_tag: str | None, result:
         "archive_count": snapshot.archive_count,
         "archive_error": snapshot.archive_error,
         "trophy_progress": None,
+        "prestige_trophies": prestige_trophy_total(snapshot.profile) if snapshot.profile is not None else None,
+        "prestige_from_archive": False,
         "fetched_at": None,
         "weekly_gains": WeeklyBrawlerGains(),
         "weekly_gains_error": False,
@@ -161,6 +165,16 @@ async def _profile_context(collector: Collector, player_tag: str | None, result:
         context["trophy_progress"] = present_trophy_progress(progress.delta, progress.started_at, progress.only_baseline)
     if player_tag is None:
         return context
+
+    if snapshot.profile is None:
+        try:
+            history = await asyncio.to_thread(read_account_prestige_trophy_history, collector.archive_path, player_tag)
+        except (sqlite3.Error, OSError, ValueError):
+            pass
+        else:
+            if history.latest is not None:
+                context["prestige_trophies"] = history.latest.trophies
+                context["prestige_from_archive"] = True
 
     items = snapshot.items
     if items is None:

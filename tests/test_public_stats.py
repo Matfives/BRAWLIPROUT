@@ -16,6 +16,7 @@ from test_account_trophy_history import _seed as _seed_account_trophy_history
 JADE, MATFIVES = "#8JADE", "#MATFIVES"
 JADE_PROFILE, MATFIVES_PROFILE = "/joueurs/8JADE", "/joueurs/MATFIVES"
 COLT = {"id": 16000001, "name": "COLT"}
+BULL = {"id": 16000002, "name": "BULL"}
 SPIKE = {"id": 16000005, "name": "SPIKE"}
 MAYA = {"tag": "#TEAM1", "name": "Maya"}
 
@@ -74,12 +75,12 @@ def shared_trophy_histories(archive_path):
         (JADE, first, 40000), (JADE, middle, 40080), (JADE, last, 40050),
     ])
     save_account_prestige_trophies(
-        archive_path, MATFIVES, {"brawlers": [{**COLT, "trophies": 140, "prestigeLevel": 1}]}, recorded_at=last,
+        archive_path, MATFIVES, {"brawlers": [{**COLT, "trophies": 950, "prestigeLevel": 0}]}, recorded_at=last,
     )
     for date, brawler in (
-        (first, {**COLT, "trophies": 600, "prestigeLevel": 2}),
-        (middle, {**COLT, "trophies": 300}),
-        (last, {**COLT, "trophies": 620, "prestigeLevel": 2}),
+        (first, {**BULL, "trophies": 700, "prestigeLevel": 2}),
+        (middle, {**BULL, "trophies": 300}),
+        (last, {**BULL, "trophies": 720, "prestigeLevel": 2}),
     ):
         save_account_prestige_trophies(archive_path, JADE, {"brawlers": [brawler]}, recorded_at=date)
 
@@ -199,9 +200,14 @@ def test_trophy_history_stays_on_the_searched_player_while_signed_in(
             return response
         profile = response.json()
         if profile["tag"] == JADE:
-            profile.update(trophies=40050, brawlers=[{**COLT, "trophies": 300}])
+            profile.update(trophies=40050, brawlers=[
+                {**COLT, "trophies": 950, "prestigeLevel": 0},
+                {**SPIKE, "trophies": 420, "prestigeLevel": 1},
+                {**BULL, "trophies": 300, "prestigeLevel": 2},
+                {"id": 16000000, "name": "SHELLY", "trophies": 600},
+            ])
         else:
-            profile.update(trophies=31200, brawlers=[{**COLT, "trophies": 140, "prestigeLevel": 1}])
+            profile.update(trophies=31200, brawlers=[{**COLT, "trophies": 950, "prestigeLevel": 0}])
         return httpx.Response(200, json=profile)
 
     mathis, requests = client_factory(reply)
@@ -215,8 +221,12 @@ def test_trophy_history_stays_on_the_searched_player_while_signed_in(
     link = re.search(r'<a class="trophy-history-link" href="([^"]+)">(.*?)</a>', profile.text, re.S)
     assert link is not None and link[1] == public_history
     assert "<strong>40\u202f050</strong>" in link[2] and "Évolution des trophées" in link[2]
+    prestige_link = re.search(r'<a class="trophy-history-link" href="([^"]+\?series=prestige)">(.*?)</a>', profile.text, re.S)
+    assert prestige_link is not None and prestige_link[1] == public_history + "?series=prestige"
+    assert "<strong>1\u202f720</strong>" in prestige_link[2] and "Trophées de prestige" in profile.text
     archive_before = archive_path.read_bytes()
 
+    assert mathis.get(prestige_link[1]).context["history"].latest.trophies == 1720
     recent = mathis.get(link[1])
     assert '<strong class="negative">−30 trophées</strong>' in recent.text
     monthly = mathis.get(recent.url.join(_link(recent, "30 jours")))
@@ -226,8 +236,8 @@ def test_trophy_history_stays_on_the_searched_player_while_signed_in(
 
     prestige = mathis.get(monthly.url.join(_link(monthly, "Trophées de prestige")))
     assert dict(prestige.url.params) == {"series": "prestige", "period": "30"}
-    assert "Dernier relevé incomplet" in prestige.text and '<td>Relevé incomplet</td>' in prestige.text
-    assert '<line class="chart-gap"' in prestige.text and "<dd>1\u202f620</dd>" in prestige.text
+    assert '<td>Relevé incomplet</td>' in prestige.text
+    assert '<line class="chart-gap"' in prestige.text and "<dd>1\u202f720</dd>" in prestige.text
     assert '<strong class="positive">+20 trophées</strong>' in prestige.text
     full_prestige = mathis.get(prestige.url.join(_link(prestige, "Tout le suivi")))
     assert dict(full_prestige.url.params) == {"series": "prestige", "period": "all"}
@@ -250,6 +260,9 @@ def test_trophy_history_stays_on_the_searched_player_while_signed_in(
     own_history = mathis.get(own_link[1])
     assert own_history.context["history"].latest.trophies == 31200
     assert _link(own_history, "Retour au tableau de bord") == "/tableau-de-bord"
+    own_prestige_link = re.search(r'href="/trophees\?series=prestige">(.*?)</a>', dashboard.text, re.S)
+    assert own_prestige_link is not None and "<strong>0</strong>" in own_prestige_link[1]
+    assert mathis.get("/trophees?series=prestige").context["history"].latest.trophies == 0
     assert archive_path.read_bytes() == archive_before
     assert len(requests) == 2 and all(request.url.path.split("/")[3] == JADE for request in requests)
 
@@ -267,7 +280,7 @@ def test_public_stats_are_read_only_with_a_clear_empty_archive(client_factory, a
     assert trophies.status_code == prestige.status_code == 200
     assert "Aucun relevé de trophées" in trophies.text and "à partir du début du suivi" in trophies.text
     assert "Joueur <strong>#8VIDE</strong>" in trophies.text and _link(trophies, "Retour au profil") == "/joueurs/8VIDE"
-    assert "La courbe commencera au premier profil complet." in prestige.text
+    assert "La courbe corrigée commencera au premier relevé exploitable." in prestige.text
     assert 'class="trophy-chart"' not in trophies.text + prestige.text
     assert client.get("/joueurs/invalide!/modes").status_code == 400
     assert client.post("/joueurs/8VIDE/ranked").status_code == 405
