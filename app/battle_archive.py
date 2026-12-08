@@ -14,9 +14,8 @@ from app.battle_stats import BattleResults, battle_outcome
 from app.battle_time import parse_battle_time
 from app.battle_types import is_trophy_battle
 from app.brawler_catalog import brawler_name_key, catalog_names
-from app.config import ROOT_DIR, normalize_tag
+from app.config import normalize_tag
 
-ARCHIVE_DB = ROOT_DIR / "battles.sqlite3"
 BRAWLER_HISTORY_LIMIT = 10
 RANKED_HISTORY_LIMIT = 20
 RANKED_BATTLE_TYPES = ("soloRanked", "teamRanked")

@@ -102,6 +102,73 @@ L’espace dans `BRAWL_PLAYER_TAG` désactive le suivi du tag historique pour ce
 
 Ouvre [l’accueil sur le port 8001](http://127.0.0.1:8001/). Utilise deux navigateurs ou une fenêtre privée pour tester deux comptes. Choisis des tags différents, puis visite le profil public de l’autre joueur et ouvre **Mon profil** depuis le menu. Vérifie que le tableau de bord retrouve ton tag principal. Avec un compte neuf, ouvre **Mon profil** pour vérifier l’invitation à choisir un joueur.
 
+## Bêta locale avec Docker Compose
+
+Pour un lancement direct avec Uvicorn, le site, les comptes et le collecteur partagent par défaut le fichier `battles.sqlite3` à la racine du dépôt. Le port utilisé ne change pas ce chemin. Pour choisir une autre base, règle `BRAWL_DB_PATH` dans `.env` ou dans l’environnement du processus et redémarre le serveur. Un chemin relatif part de la racine du dépôt.
+
+Depuis la racine du dépôt, avec Docker en mode conteneurs Linux et Docker Compose, déclare ton jeton dans `.env` ou dans l’environnement de ton terminal. Compose le transmet à l’exécution. Le fichier `.env` et les bases locales sont exclus de la construction de l’image.
+
+```shell
+docker compose up -d --build
+docker compose logs -f app
+```
+
+Le service démarre un seul processus Uvicorn et récupère son état dans le volume nommé `data`, à partir de `/data/battles.sqlite3`. Docker relance le service au démarrage du moteur si tu l’avais laissé tourner. Les comptes et l’archive de ce volume survivent à la recréation du conteneur. [Volumes Docker](https://docs.docker.com/engine/storage/volumes/) · [Politique de redémarrage](https://docs.docker.com/engine/containers/start-containers-automatically/)
+
+Ouvre [le site sur 127.0.0.1:8001](http://127.0.0.1:8001/). Si ce port est occupé, règle `BRAWL_HTTP_PORT` sur un port libre, par exemple `$env:BRAWL_HTTP_PORT = "8002"` sous PowerShell, puis relance `docker compose up -d`. La configuration Compose ferme les routes `/local`.
+
+Pour les essais en HTTP sur 127.0.0.1, utilise `BRAWL_SECURE_COOKIES=0`. Sur le futur site HTTPS, utilise `BRAWL_SECURE_COOKIES=1`, y compris si un proxy termine TLS.
+
+Pour mettre à jour le service depuis ta branche, reconstruis l’image en conservant le volume.
+
+```shell
+git pull --ff-only
+docker compose build --pull
+docker compose up -d
+```
+
+### Sauvegarder la base
+
+La commande `app.sqlite_backup` prend un instantané cohérent avec l’API de sauvegarde SQLite pendant que le site tourne. Le fichier obtenu contient l’ensemble des données, dont les comptes, les favoris et les matchs. [API de sauvegarde SQLite dans Python](https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.backup)
+
+Sous PowerShell, crée une sauvegarde dans `backups/` sur ta machine.
+
+```powershell
+New-Item -ItemType Directory -Force ./backups | Out-Null
+$backupName = "brawliprout-$(Get-Date -Format 'yyyyMMdd-HHmmss').sqlite3"
+docker compose exec -T app python -m app.sqlite_backup /data/battles.sqlite3 "/tmp/$backupName"
+if ($LASTEXITCODE -eq 0) {
+    docker compose cp "app:/tmp/$backupName" "./backups/$backupName"
+}
+```
+
+Sous Linux, les mêmes commandes avec un nom daté s’écrivent ainsi.
+
+```bash
+mkdir -p ./backups
+backup_name="brawliprout-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
+docker compose exec -T app python -m app.sqlite_backup /data/battles.sqlite3 "/tmp/$backup_name" &&
+    docker compose cp "app:/tmp/$backup_name" "./backups/$backup_name"
+```
+
+### Restaurer sur un volume de test
+
+Choisis un nouveau nom de projet Compose pour avoir un volume distinct. La copie refuse d’écraser une base existante. Dans un terminal PowerShell dédié, indique le nom de la sauvegarde et choisis un port libre. Le conteneur temporaire lit la sauvegarde protégée et donne la copie à l’utilisateur du service. Le jeton vide suspend les collectes dans le serveur de test.
+
+```powershell
+$backupName = "brawliprout-20261208-120000.sqlite3"
+$backupPath = (Resolve-Path -LiteralPath "./backups/$backupName" -ErrorAction Stop).Path
+$env:BRAWL_HTTP_PORT = "8003"
+$env:BRAWL_API_TOKEN = " "
+$env:BRAWL_SECURE_COOKIES = "0"
+docker compose -p brawliprout-restauration run --rm --build --no-deps -T --user 0:0 -v "${backupPath}:/backup.sqlite3:ro" app sh -c 'python -m app.sqlite_backup /backup.sqlite3 /data/battles.sqlite3 && chown 10001:10001 /data/battles.sqlite3'
+if ($LASTEXITCODE -eq 0) {
+    docker compose -p brawliprout-restauration up -d
+}
+```
+
+Sur [le site de restauration](http://127.0.0.1:8003/), reconnecte-toi et vérifie tes favoris. Depuis son tableau de bord, retrouve les parties archivées du profil principal. Arrête cette instance avec `docker compose -p brawliprout-restauration down`. Cette commande conserve son volume de test.
+
 ## Espace local historique
 
 Avec `BRAWL_LOCAL_DASHBOARD_ENABLED=1`, l’adresse `/local/tableau-de-bord` ouvre l’espace historique du tag `BRAWL_PLAYER_TAG`. Tes anciens objectifs et déclarations de skins y restent accessibles et conservent leur rattachement au tag historique.

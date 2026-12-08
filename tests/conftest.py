@@ -23,6 +23,7 @@ def isolated_config(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setenv("BRAWL_API_TOKEN", TEST_TOKEN)
     monkeypatch.setenv("BRAWL_PLAYER_TAG", "2abc123")
+    monkeypatch.delenv("BRAWL_DB_PATH", raising=False)
     monkeypatch.delenv("BRAWL_COLLECT_INTERVAL_SECONDS", raising=False)
     monkeypatch.delenv("BRAWL_LOCAL_DASHBOARD_ENABLED", raising=False)
     monkeypatch.delenv("BRAWL_SECURE_COOKIES", raising=False)

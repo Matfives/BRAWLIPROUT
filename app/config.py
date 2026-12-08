@@ -28,6 +28,18 @@ def _read_local_env() -> dict[str, str | None]:
         ) from None
 
 
+def load_database_path() -> Path:
+    """Résout le chemin SQLite au démarrage, à partir de la racine du dépôt."""
+    raw = os.environ.get("BRAWL_DB_PATH")
+    if raw is None:
+        try:
+            raw = _read_local_env().get("BRAWL_DB_PATH")
+        except ConfigurationError:
+            pass
+    value = (raw or "").strip()
+    return ROOT_DIR / (Path(value).expanduser() if value else "battles.sqlite3")
+
+
 def load_collect_interval() -> float:
     try:
         values = _read_local_env()
