@@ -1,0 +1,168 @@
+# Déployer BRAWLIPROUT sur un VPS OVHcloud
+
+Ce guide suit un **VPS-1 sous Ubuntu 24.04 LTS** depuis un PC Windows. Remplace l’IPv4 `203.0.113.10` et le nom `brawliprout.example.net` par les tiens.
+
+## 1. PowerShell — préparer ta clé SSH
+
+Si `Get-Command ssh, scp, ssh-keygen` ne trouve pas les commandes, ajoute **Client OpenSSH** dans les fonctionnalités facultatives de Windows. [OpenSSH pour Windows](https://learn.microsoft.com/fr-fr/windows-server/administration/openssh/openssh_install_firstuse)
+
+```powershell
+$sshKey = Join-Path $env:USERPROFILE '.ssh\brawliprout-ovh'
+New-Item -ItemType Directory -Force (Split-Path -Parent $sshKey) | Out-Null
+if (-not (Test-Path -LiteralPath $sshKey)) {
+    ssh-keygen -t ed25519 -f $sshKey
+    if ($LASTEXITCODE -ne 0) { throw 'La création de la clé SSH a échoué.' }
+}
+Get-Content -LiteralPath "$sshKey.pub"
+```
+
+Utilise la ligne du fichier `.pub` pour installer la clé. Garde la clé privée sur ton PC.
+
+## 2. Espace client OVHcloud — préparer le VPS
+
+Dans **Bare Metal Cloud › VPS**, sélectionne le VPS-1 et son image **Ubuntu 24.04 LTS**. Si l’installation propose une clé SSH, colle la clé publique. Une fois le serveur livré, relève son IPv4 publique dans la fiche du VPS. La console KVM de cette fiche permet d’accéder au serveur si SSH est indisponible. [Offres VPS OVHcloud](https://www.ovhcloud.com/fr/vps/) · [Premiers pas sur un VPS](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/starting-with-a-vps)
+
+Pour le contrôle privé, garde les ports web fermés. Si le pare-feu OVHcloud est actif, autorise **TCP 22** depuis l’IPv4 publique de ton PC et conserve la règle du trafic TCP établi. [Pare-feu réseau OVHcloud](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/dedicated-servers/firewall-network)
+
+## 3. PowerShell — ouvrir la première session SSH
+
+```powershell
+$vps = 'ubuntu@203.0.113.10'
+ssh -i $sshKey -o IdentitiesOnly=yes $vps
+```
+
+À la première connexion, vérifie l’empreinte du serveur avant de l’accepter. La commande `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` dans la console KVM affiche l’empreinte ED25519. Si OVHcloud a fourni un mot de passe temporaire, utilise celui du lien de livraison puis reconnecte-toi après le changement demandé par Ubuntu. [Première connexion et console KVM](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/starting-with-a-vps)
+
+Si la clé publique reste à installer après cette connexion, reviens dans PowerShell avec `exit` puis lance ces commandes.
+
+```powershell
+Get-Content -LiteralPath "$sshKey.pub" | ssh $vps 'umask 077 && mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys'
+ssh -i $sshKey -o IdentitiesOnly=yes -o PreferredAuthentications=publickey $vps
+```
+
+## 4. Terminal SSH — installer Docker et configurer le site
+
+Sur l’Ubuntu neuf, installe Docker Engine et le plugin Compose depuis le dépôt officiel. [Installation Docker sur Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git nano
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fLsS -o /etc/apt/keyrings/docker.asc https://download.docker.com/linux/ubuntu/gpg
+sudo chmod 0644 /etc/apt/keyrings/docker.asc
+docker_codename="$(. /etc/os-release && printf '%s' "$VERSION_CODENAME")"
+printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' \
+    "$(dpkg --print-architecture)" "$docker_codename" | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo docker compose version
+```
+
+Relève **l’IPv4 de sortie du VPS** avec la première commande ci-dessous. Autorise cette adresse lorsque tu crées le jeton sur le portail Supercell. Saisis le jeton dans `BRAWL_API_TOKEN` uniquement dans le `.env` du serveur. Donne à `BRAWL_HOSTNAME` le nom DNS du site, par exemple `brawliprout.example.net`, et renseigne `BRAWL_PLAYER_TAG` si tu veux suivre un tag historique. [Portail officiel Brawl Stars](https://developer.brawlstars.com/) · [Service IPv4 utilisé](https://www.ipify.org/)
+
+```bash
+curl -4fsS https://api.ipify.org
+printf '\n'
+git clone --branch main https://github.com/Matfives/BRAWLIPROUT.git
+cd BRAWLIPROUT
+if [ ! -e .env ]; then
+    install -m 0600 .env.example .env
+fi
+chmod 600 .env
+nano .env
+```
+
+Définis les deux commandes dans ce terminal SSH, à la racine du dépôt. Elles utilisent le volume `brawliprout-prod_data`. `config --quiet` valide la configuration sans afficher le jeton.
+
+```bash
+compose_prod() {
+    sudo docker compose -p brawliprout-prod -f compose.yaml -f compose.prod.yaml "$@"
+}
+compose_prive() {
+    sudo env BRAWL_API_TOKEN= BRAWL_SECURE_COOKIES=0 BRAWL_HTTP_PORT=8001 \
+        docker compose -p brawliprout-prod -f compose.yaml "$@"
+}
+compose_prod config --quiet
+compose_prive config --quiet
+```
+
+## 5. PowerShell et terminal SSH — reprendre l’historique SQLite
+
+Pour une base neuve, passe au contrôle privé. Pour reprendre l’historique, restaure-le avant le premier démarrage sur le VPS.
+
+**Terminal SSH du serveur.** Prépare un dossier accessible uniquement à ton utilisateur.
+
+```bash
+install -d -m 0700 "$HOME/brawliprout-import"
+```
+
+**PowerShell sur le PC.** Depuis le dépôt et l’environnement du lancement local, récupère le chemin utilisé par le projet. Il peut être défini par `BRAWL_DB_PATH`. `app.sqlite_backup` crée un instantané cohérent, même si le serveur Windows tourne.
+
+```powershell
+$sshKey = Join-Path $env:USERPROFILE '.ssh\brawliprout-ovh'
+$vps = 'ubuntu@203.0.113.10'
+$sourceDb = .\.venv\Scripts\python.exe -c 'from app.config import load_database_path; print(load_database_path())'
+if ($LASTEXITCODE -ne 0) { throw 'Impossible de déterminer le chemin de la base locale.' }
+$transfer = "brawliprout-transfert-$(Get-Date -Format 'yyyyMMdd-HHmmss').sqlite3"
+.\.venv\Scripts\python.exe -m app.sqlite_backup $sourceDb $transfer
+if ($LASTEXITCODE -ne 0) { throw 'La sauvegarde locale a échoué.' }
+scp -i $sshKey $transfer "${vps}:brawliprout-import/battles.sqlite3"
+if ($LASTEXITCODE -ne 0) { throw "Transfert SSH échoué. La sauvegarde reste disponible dans $transfer." }
+```
+
+**Terminal SSH du serveur.** Restaure l’instantané dans un volume vide. La commande refuse d’écraser une base existante. Attends son succès avant de continuer.
+
+```bash
+chmod 600 "$HOME/brawliprout-import/battles.sqlite3"
+compose_prod run --rm --build --no-deps -T --user 0:0 \
+    -v "$HOME/brawliprout-import/battles.sqlite3:/backup.sqlite3:ro" \
+    app sh -c 'python -m app.sqlite_backup /backup.sqlite3 /data/battles.sqlite3 && chown 10001:10001 /data/battles.sqlite3'
+```
+
+## 6. Terminal SSH et PowerShell — vérifier la base en privé
+
+**Terminal SSH du serveur.** Démarre uniquement l’application avec la collecte désactivée. Le port affiché doit être `127.0.0.1:8001`.
+
+```bash
+compose_prive up -d --build app
+compose_prive port app 8000
+```
+
+**PowerShell sur le PC.** Dans un second terminal, utilise les mêmes valeurs `$sshKey` et `$vps` et laisse le tunnel ouvert pendant le contrôle.
+
+```powershell
+ssh -i $sshKey -o ExitOnForwardFailure=yes -N -L 127.0.0.1:8002:127.0.0.1:8001 $vps
+```
+
+Ouvre [le site privé sur le port 8002](http://127.0.0.1:8002/). Si tu as repris une base avec un compte, connecte-toi et vérifie ton profil principal, tes favoris et tes parties archivées. Tu peux aussi ouvrir `/joueurs/TAG/trophees?period=all`, `/joueurs/TAG/modes` et `/joueurs/TAG/ranked` avec le tag archivé sans `#`. Une fois le site publié, ces statistiques sont accessibles par tag.
+
+Ferme le tunnel avec **Ctrl+C**. Dans le terminal SSH du serveur, arrête l’instance privée avec `compose_prive down`. Cette commande conserve le volume SQLite pour la mise en ligne.
+
+## 7. Espace client OVHcloud, SSH et PowerShell — publier en HTTPS
+
+1. **DNS.** Dans la zone faisant autorité pour ton domaine, ajoute un enregistrement **A** pour le nom configuré dans `BRAWL_HOSTNAME` vers l’IPv4 du VPS. Tout enregistrement **AAAA** pour ce même nom doit pointer vers une IPv6 du VPS joignable par le Web. [Modification de la zone DNS OVHcloud](https://docs.ovhcloud.com/en/guides/web-cloud/domains/dns-zone-edit)
+2. **Pare-feu.** Autorise **TCP 80 et 443** depuis Internet et garde l’accès SSH sur TCP 22. Si le pare-feu réseau OVHcloud est actif, ajoute les ouvertures avant le refus final et conserve les règles du trafic établi. Applique aussi le filtrage hôte nécessaire pour IPv6. Compose publie les ports web de Caddy et garde Uvicorn sur le réseau interne. [Pare-feu réseau OVHcloud](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/dedicated-servers/firewall-network) · [Publication de ports avec Docker](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
+3. **PowerShell.** Vérifie que le DNS renvoie l’IPv4 du VPS.
+
+```powershell
+$site = 'brawliprout.example.net'
+Resolve-DnsName $site -Type A
+```
+
+**Terminal SSH du serveur.** Lance la production. Caddy obtient et renouvelle le certificat. La production force les cookies Secure, ferme les routes `/local` et réutilise la base contrôlée. Garde les volumes SQLite et Caddy lors des mises à jour. [HTTPS automatique de Caddy](https://caddyserver.com/docs/automatic-https)
+
+```bash
+compose_prod config --quiet && compose_prod up -d --build
+compose_prod ps
+compose_prod logs --tail=80 caddy app
+```
+
+**PowerShell.** Vérifie la réponse HTTPS `200`, puis `404` pour l’espace local. Recherche ensuite un tag réel et vérifie dans les logs du serveur que le profil et le journal ont été reçus.
+
+```powershell
+curl.exe -fsS -o NUL -w "HTTP %{http_code}\n" "https://$site/"
+curl.exe -sS -o NUL -w "HTTP %{http_code}\n" "https://$site/local/tableau-de-bord"
+```
+
+Pour sauvegarder la base en production, utilise les commandes Linux du README dans le terminal SSH en remplaçant `docker compose` par `compose_prod`. Si la copie appartient à `root`, change son propriétaire avec `sudo chown "$USER"` suivi du chemin de la sauvegarde avant de la rapatrier. [Sauvegarder la base](../README.md#sauvegarder-la-base)

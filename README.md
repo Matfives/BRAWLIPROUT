@@ -133,24 +133,40 @@ docker compose up -d
 
 La commande `app.sqlite_backup` prend un instantané cohérent avec l’API de sauvegarde SQLite pendant que le site tourne. Le fichier obtenu contient l’ensemble des données, dont les comptes, les favoris et les matchs. [API de sauvegarde SQLite dans Python](https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.backup)
 
-Sous PowerShell, crée une sauvegarde dans `backups/` sur ta machine.
+Les commandes placent l’instantané dans le volume `data` avant de le copier vers `backups/`. Après une copie réussie, elles retirent cet instantané du volume. Si la copie échoue, le message indique le chemin à reprendre avec `docker compose cp`, même après recréation du conteneur.
+
+Sous PowerShell, depuis le dépôt.
 
 ```powershell
-New-Item -ItemType Directory -Force ./backups | Out-Null
+New-Item -ItemType Directory -Force ./backups -ErrorAction Stop | Out-Null
 $backupName = "brawliprout-$(Get-Date -Format 'yyyyMMdd-HHmmss').sqlite3"
-docker compose exec -T app python -m app.sqlite_backup /data/battles.sqlite3 "/tmp/$backupName"
-if ($LASTEXITCODE -eq 0) {
-    docker compose cp "app:/tmp/$backupName" "./backups/$backupName"
+$pendingBackup = "/data/$backupName"
+docker compose exec -T app python -m app.sqlite_backup /data/battles.sqlite3 $pendingBackup
+if ($LASTEXITCODE -ne 0) { throw 'La création de la sauvegarde a échoué.' }
+docker compose cp "app:$pendingBackup" "./backups/$backupName"
+if ($LASTEXITCODE -ne 0) {
+    throw "Copie échouée. Réessaie depuis app:$pendingBackup. La sauvegarde reste dans le volume data."
 }
+docker compose exec -T app rm '--' $pendingBackup
+if ($LASTEXITCODE -ne 0) { throw "Copie réussie. Nettoyage à reprendre dans le conteneur pour $pendingBackup." }
 ```
 
 Sous Linux, les mêmes commandes avec un nom daté s’écrivent ainsi.
 
 ```bash
-mkdir -p ./backups
-backup_name="brawliprout-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
-docker compose exec -T app python -m app.sqlite_backup /data/battles.sqlite3 "/tmp/$backup_name" &&
-    docker compose cp "app:/tmp/$backup_name" "./backups/$backup_name"
+(
+    set -e
+    umask 077
+    mkdir -p ./backups
+    backup_name="brawliprout-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
+    pending_backup="/data/$backup_name"
+    docker compose exec -T app python -m app.sqlite_backup /data/battles.sqlite3 "$pending_backup"
+    if ! docker compose cp "app:$pending_backup" "./backups/$backup_name"; then
+        printf 'Copie échouée. Réessaie depuis app:%s. La sauvegarde reste dans le volume data.\n' "$pending_backup" >&2
+        exit 1
+    fi
+    docker compose exec -T app rm -- "$pending_backup"
+)
 ```
 
 ### Restaurer sur un volume de test
@@ -181,9 +197,11 @@ py scripts/check_docker_beta.py
 
 Sous Linux, utilise `python3 scripts/check_docker_beta.py`. Le script utilise deux projets isolés sur des ports attribués par Docker. Il vérifie l’accueil, la fermeture de `/local`, la connexion, le favori Jade et la partie fictive après recréation du conteneur, puis après sauvegarde et restauration. Il utilise un jeton Supercell vide et supprime ses projets et volumes à la fin, même si une vérification échoue.
 
-## Déploiement HTTPS sur Oracle
+## Déploiement HTTPS sur OVHcloud
 
-Le guide couvre la VM, la connexion depuis Windows, le DNS et les deux démarrages possibles avec SQLite. GitHub Actions vérifie aussi Caddy avec un certificat interne sur `brawliprout.localhost`. [Guide de déploiement HTTPS](docs/deploiement-oracle.md)
+Le parcours principal utilise un VPS-1 sous Ubuntu. Le guide couvre la connexion depuis Windows, la restauration et son contrôle via un tunnel SSH, puis le DNS et le démarrage HTTPS. GitHub Actions vérifie Caddy avec un certificat interne sur `brawliprout.localhost`. [Guide OVHcloud](docs/deploiement-ovh.md)
+
+Pour une VM Oracle, suis le [guide Oracle](docs/deploiement-oracle.md).
 
 ## Espace local historique
 
