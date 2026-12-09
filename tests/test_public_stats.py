@@ -204,7 +204,7 @@ def test_trophy_history_stays_on_the_searched_player_while_signed_in(
                 {**COLT, "trophies": 950, "prestigeLevel": 0},
                 {**SPIKE, "trophies": 420, "prestigeLevel": 1},
                 {**BULL, "trophies": 300, "prestigeLevel": 2},
-                {"id": 16000000, "name": "SHELLY", "trophies": 600},
+                {"id": 16000000, "name": "SHELLY", "trophies": 600, "prestigeLevel": 0},
             ])
         else:
             profile.update(trophies=31200, brawlers=[{**COLT, "trophies": 950, "prestigeLevel": 0}])
@@ -221,12 +221,9 @@ def test_trophy_history_stays_on_the_searched_player_while_signed_in(
     link = re.search(r'<a class="trophy-history-link" href="([^"]+)">(.*?)</a>', profile.text, re.S)
     assert link is not None and link[1] == public_history
     assert "<strong>40\u202f050</strong>" in link[2] and "Évolution des trophées" in link[2]
-    prestige_link = re.search(r'<a class="trophy-history-link" href="([^"]+\?series=prestige)">(.*?)</a>', profile.text, re.S)
-    assert prestige_link is not None and prestige_link[1] == public_history + "?series=prestige"
-    assert "<strong>1\u202f720</strong>" in prestige_link[2] and "Trophées de prestige" in profile.text
+    assert re.search(r"<p>Niveau de prestige</p>\s*<strong>3</strong>", profile.text)
     archive_before = archive_path.read_bytes()
 
-    assert mathis.get(prestige_link[1]).context["history"].latest.trophies == 1720
     recent = mathis.get(link[1])
     assert '<strong class="negative">−30 trophées</strong>' in recent.text
     monthly = mathis.get(recent.url.join(_link(recent, "30 jours")))
@@ -260,8 +257,7 @@ def test_trophy_history_stays_on_the_searched_player_while_signed_in(
     own_history = mathis.get(own_link[1])
     assert own_history.context["history"].latest.trophies == 31200
     assert _link(own_history, "Retour au tableau de bord") == "/tableau-de-bord"
-    own_prestige_link = re.search(r'href="/trophees\?series=prestige">(.*?)</a>', dashboard.text, re.S)
-    assert own_prestige_link is not None and "<strong>0</strong>" in own_prestige_link[1]
+    assert re.search(r"<p>Niveau de prestige</p>\s*<strong>0</strong>", dashboard.text)
     assert mathis.get("/trophees?series=prestige").context["history"].latest.trophies == 0
     assert archive_path.read_bytes() == archive_before
     assert len(requests) == 2 and all(request.url.path.split("/")[3] == JADE for request in requests)

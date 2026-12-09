@@ -1,5 +1,6 @@
 {% from 'trophy_map_components.html' import trophy_gain, winrate, map_preview_figure with context %}
 {% from 'brawler_portrait.html' import portrait with context %}
+{% from 'table_sort.html' import sort_heading, sort_key %}
 
 <section class="history map-comparison" id="comparaison-carte" aria-labelledby="map-comparison-title">
   <div class="section-heading">
@@ -15,15 +16,17 @@
   {% if report.comparison %}
   {% set show_results = report.comparison | map(attribute='totals.results.total') | sum > 0 %}
   <div class="roster-panel">
-    <table class="roster-table ranked-comparison-table trophy-brawler-table{% if not show_results %} trophy-brawler-volume{% endif %}" role="table" aria-labelledby="map-comparison-title">
+    <table class="roster-table ranked-comparison-table trophy-brawler-table{% if not show_results %} trophy-brawler-volume{% endif %}" role="table" aria-labelledby="map-comparison-title" data-sortable>
       <thead role="rowgroup"><tr role="row">
-        <th scope="col" role="columnheader">Brawler</th>
-        {% if show_results %}<th scope="col" role="columnheader">Taux de victoire</th>{% endif %}
-        <th scope="col" role="columnheader" aria-sort="descending">Entrées</th>
-        <th scope="col" role="columnheader">Trophées nets</th>
+        {{ sort_heading('Brawler', 'text') }}
+        {% if show_results %}{{ sort_heading('Taux de victoire') }}{% endif %}
+        {{ sort_heading('Entrées', order='descending') }}
+        {{ sort_heading('Trophées nets') }}
         {% if show_results %}
-        <th scope="col" role="columnheader">Victoires</th><th scope="col" role="columnheader">Défaites</th>
-        <th scope="col" role="columnheader">Égalités</th><th scope="col" role="columnheader">Résultats inconnus</th>
+        {{ sort_heading('Victoires') }}
+        {{ sort_heading('Défaites') }}
+        {{ sort_heading('Égalités') }}
+        {{ sort_heading('Résultats inconnus') }}
         {% endif %}
       </tr></thead>
       <tbody role="rowgroup">
@@ -31,21 +34,21 @@
         {% set selected = row.key == report.selected_brawler %}
         {% set results = row.totals.results %}
         <tr role="row"{% if selected %} class="comparison-selected"{% endif %}>
-          <th scope="row" role="rowheader">
+          <th scope="row" role="rowheader" {{ sort_key(row.name) }}>
             <div class="brawler-identity">
               {{ portrait(row.key | int(default=none)) }}
               <a class="brawler-link" href="{{ filter_url }}?{{ dict(params, map=report.selected_map, brawler=row.key) | urlencode }}#comparaison-carte"{% if selected %} aria-current="true"{% endif %}>{{ row.name }}</a>
             </div>
             {% if selected %}<span class="comparison-current">Filtré</span>{% endif %}
           </th>
-          {% if show_results %}<td class="comparison-rate" role="cell">{{ winrate(results) }}</td>{% endif %}
-          <td class="trophy-brawler-stat" role="cell"><span class="mobile-label" aria-hidden="true">Entrées</span>{{ row.totals.entries | format_number }}</td>
-          <td class="trophy-brawler-stat" role="cell"><span class="mobile-label" aria-hidden="true">Trophées nets</span>{{ trophy_gain(row.totals, 'Aucune variation attribuée' if report.comparison_has_duels else 'Variation inconnue') }}</td>
+          {% if show_results %}<td class="comparison-rate" role="cell" {{ sort_key(results.winrate) }}>{{ winrate(results) }}</td>{% endif %}
+          <td class="trophy-brawler-stat" role="cell" {{ sort_key(row.totals.entries) }}><span class="mobile-label" aria-hidden="true">Entrées</span>{{ row.totals.entries | format_number }}</td>
+          <td class="trophy-brawler-stat" role="cell" {{ sort_key(row.totals.net_trophies) }}><span class="mobile-label" aria-hidden="true">Trophées nets</span>{{ trophy_gain(row.totals, 'Aucune variation attribuée' if report.comparison_has_duels else 'Variation inconnue') }}</td>
           {% if show_results %}
-          <td role="cell" class="positive"><span class="mobile-label" aria-hidden="true">Victoires</span>{{ results.victories | format_number if results.total else '—' }}</td>
-          <td role="cell" class="negative"><span class="mobile-label" aria-hidden="true">Défaites</span>{{ results.defeats | format_number if results.total else '—' }}</td>
-          <td role="cell"><span class="mobile-label" aria-hidden="true">Égalités</span>{{ results.draws | format_number if results.total else '—' }}</td>
-          <td role="cell"><span class="mobile-label" aria-hidden="true">Inconnus</span>{{ results.unknown | format_number if results.total else '—' }}</td>
+          <td role="cell" class="positive" {{ sort_key(results.victories if results.total else none) }}><span class="mobile-label" aria-hidden="true">Victoires</span>{{ results.victories | format_number if results.total else '—' }}</td>
+          <td role="cell" class="negative" {{ sort_key(results.defeats if results.total else none) }}><span class="mobile-label" aria-hidden="true">Défaites</span>{{ results.defeats | format_number if results.total else '—' }}</td>
+          <td role="cell" {{ sort_key(results.draws if results.total else none) }}><span class="mobile-label" aria-hidden="true">Égalités</span>{{ results.draws | format_number if results.total else '—' }}</td>
+          <td role="cell" {{ sort_key(results.unknown if results.total else none) }}><span class="mobile-label" aria-hidden="true">Inconnus</span>{{ results.unknown | format_number if results.total else '—' }}</td>
           {% endif %}
         </tr>
         {% endfor %}

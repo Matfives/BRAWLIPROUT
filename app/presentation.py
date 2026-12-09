@@ -101,6 +101,20 @@ def present_profile(data: dict) -> dict:
     }
 
 
+def prestige_level_total(profile: dict | None) -> int | None:
+    brawlers = as_dict(profile).get("brawlers")
+    if not isinstance(brawlers, list):
+        return None
+
+    total = 0
+    for brawler in brawlers:
+        level = integer_or_none(as_dict(brawler).get("prestigeLevel"))
+        if level is None or level < 0:
+            return None
+        total += level
+    return total
+
+
 def present_brawlers(
     profile: dict,
     *,

@@ -140,18 +140,16 @@ def test_collector_archives_complete_and_incomplete_profiles_without_extra_reque
     client, requests = client_factory()
     home = client.get("/local/tableau-de-bord")
     assert home.status_code == 200
-    assert "Trophées de prestige" in home.text
-    link = re.search(r'href="/local/trophees\?series=prestige">(.*?)</a>', home.text, re.S)
-    assert link is not None and "<strong>1\u202f720</strong>" in link[1]
+    assert re.search(r"<p>Niveau de prestige</p>\s*<strong>—</strong>", home.text)
     first = read_account_prestige_trophy_history(archive_path, PLAYER, days=None)
     assert first.latest.trophies == 1720
 
     brawler = profile["brawlers"][2]
     brawler.pop("trophies")
+    profile["brawlers"][-1]["prestigeLevel"] = 0
     refreshed = client.get("/local/tableau-de-bord?refresh=1")
     assert refreshed.status_code == 200
-    link = re.search(r'href="/local/trophees\?series=prestige">(.*?)</a>', refreshed.text, re.S)
-    assert link is not None and "<strong>—</strong>" in link[1]
+    assert re.search(r"<p>Niveau de prestige</p>\s*<strong>3</strong>", refreshed.text)
     incomplete = read_account_prestige_trophy_history(archive_path, PLAYER, days=None)
     assert incomplete.last_observation.trophies is None
     assert incomplete.latest == first.latest
@@ -169,9 +167,11 @@ def test_prestige_view_keeps_the_period_and_displays_only_complete_totals_as_poi
     archive_path, client_factory, monkeypatch
 ):
     now = datetime.now(timezone.utc)
-    first, missing, last = (now - timedelta(days=age) for age in (38, 17, 1))
+    first, missing, last = (now.replace(hour=12) - timedelta(days=age) for age in (38, 17, 1))
     save_trophy_points(archive_path, PLAYER, {"trophies": 42000})
     _save(archive_path, first, *REFERENCE)
+    earlier = missing - timedelta(hours=2)
+    _save(archive_path, earlier, *REFERENCE[:-1], (2, 340))
     _save(archive_path, missing, (None, 300))
     _save(archive_path, last, *REFERENCE[:-1], (2, 320))
     monkeypatch.delenv("BRAWL_API_TOKEN")
@@ -197,6 +197,9 @@ def test_prestige_view_keeps_the_period_and_displays_only_complete_totals_as_poi
     assert '<line class="chart-gap"' in response.text
     assert response.text.count('<circle class="chart-point"') == 2
     assert '<polyline class="chart-line"' not in response.text
+    assert f'<time datetime="{earlier.isoformat()}">' in response.text
+    assert "<td>1\u202f640</td>" in response.text
+    assert "Voir les relevés (4)" in response.text
     assert requests == []
 
 
@@ -210,8 +213,7 @@ def test_prestige_view_keeps_the_dated_last_complete_zero_after_an_incomplete_re
     monkeypatch.delenv("BRAWL_API_TOKEN")
     client, requests = client_factory()
     home = client.get("/local/tableau-de-bord")
-    link = re.search(r'href="/local/trophees\?series=prestige">(.*?)</a>', home.text, re.S)
-    assert link is not None and "<strong>0</strong>" in link[1] and "Dernier total relevé" in home.text
+    assert re.search(r"<p>Niveau de prestige</p>\s*<strong>—</strong>", home.text)
     response = client.get("/local/trophees?series=prestige")
     assert response.status_code == 200
     assert "Dernier relevé incomplet" in response.text

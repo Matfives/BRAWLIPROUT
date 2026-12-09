@@ -1,4 +1,5 @@
 {% from 'brawler_portrait.html' import portrait with context %}
+{% from 'table_sort.html' import sort_heading, sort_key %}
 {% if not filters.map_name %}
 <p class="comparison-hint">{{ 'Sélectionne une carte pour comparer les brawlers joués.' if public_stats_tag else 'Sélectionne une carte pour comparer tes brawlers.' }}</p>
 {% else %}
@@ -15,16 +16,16 @@
   </div>
   {% if report.comparison %}
   <div class="roster-panel">
-    <table class="roster-table ranked-comparison-table" role="table" aria-labelledby="ranked-comparison-title">
+    <table class="roster-table ranked-comparison-table" role="table" aria-labelledby="ranked-comparison-title" data-sortable>
       <thead role="rowgroup">
         <tr role="row">
-          <th scope="col" role="columnheader">Brawler</th>
-          <th scope="col" role="columnheader"{% if comparison_sort == 'winrate' %} aria-sort="descending"{% endif %}>Taux de victoire</th>
-          <th scope="col" role="columnheader">Entrées classées</th>
-          <th scope="col" role="columnheader">Victoires</th>
-          <th scope="col" role="columnheader">Défaites</th>
-          <th scope="col" role="columnheader">Égalités</th>
-          <th scope="col" role="columnheader">Résultats inconnus</th>
+          {{ sort_heading('Brawler', 'text') }}
+          {{ sort_heading('Taux de victoire', order='descending' if comparison_sort == 'winrate' else none) }}
+          {{ sort_heading('Entrées classées') }}
+          {{ sort_heading('Victoires') }}
+          {{ sort_heading('Défaites') }}
+          {{ sort_heading('Égalités') }}
+          {{ sort_heading('Résultats inconnus') }}
         </tr>
       </thead>
       <tbody role="rowgroup">
@@ -33,23 +34,23 @@
         {% set totals = brawler.totals %}
         {% set winrate = totals.winrate %}
         <tr role="row"{% if selected %} class="comparison-selected"{% endif %}>
-          <th scope="row" role="rowheader">
+          <th scope="row" role="rowheader" {{ sort_key(brawler.name) }}>
             <div class="brawler-identity">
               {{ portrait(brawler.key | int(default=none)) }}
               <a class="brawler-link" href="{{ ranked_url }}?{{ dict(ranked_query, brawler=brawler.key) | urlencode }}#ranked-summary-title"{% if selected %} aria-current="true"{% endif %}>{{ brawler.name }}</a>
             </div>
             {% if selected %}<span class="comparison-current">Filtré</span>{% endif %}
           </th>
-          <td class="comparison-rate" role="cell">
+          <td class="comparison-rate" role="cell" {{ sort_key(winrate) }}>
             {% if winrate is none %}<span class="muted">—</span>{% else %}
             <strong>{{ winrate | format_percent }} · {{ totals.victories | format_number }}/{{ totals.decisive | format_number }}</strong>
             {% endif %}
           </td>
-          <td role="cell"><span class="mobile-label" aria-hidden="true">Entrées</span>{{ totals.total | format_number }}</td>
-          <td role="cell" class="positive"><span class="mobile-label" aria-hidden="true">Victoires</span>{{ totals.victories | format_number }}</td>
-          <td role="cell" class="negative"><span class="mobile-label" aria-hidden="true">Défaites</span>{{ totals.defeats | format_number }}</td>
-          <td role="cell"><span class="mobile-label" aria-hidden="true">Égalités</span>{{ totals.draws | format_number }}</td>
-          <td role="cell"><span class="mobile-label" aria-hidden="true">Inconnus</span>{{ totals.unknown | format_number }}</td>
+          <td role="cell" {{ sort_key(totals.total) }}><span class="mobile-label" aria-hidden="true">Entrées</span>{{ totals.total | format_number }}</td>
+          <td role="cell" class="positive" {{ sort_key(totals.victories) }}><span class="mobile-label" aria-hidden="true">Victoires</span>{{ totals.victories | format_number }}</td>
+          <td role="cell" class="negative" {{ sort_key(totals.defeats) }}><span class="mobile-label" aria-hidden="true">Défaites</span>{{ totals.defeats | format_number }}</td>
+          <td role="cell" {{ sort_key(totals.draws) }}><span class="mobile-label" aria-hidden="true">Égalités</span>{{ totals.draws | format_number }}</td>
+          <td role="cell" {{ sort_key(totals.unknown) }}><span class="mobile-label" aria-hidden="true">Inconnus</span>{{ totals.unknown | format_number }}</td>
         </tr>
         {% endfor %}
       </tbody>

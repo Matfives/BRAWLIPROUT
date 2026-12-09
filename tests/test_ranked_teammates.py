@@ -97,6 +97,9 @@ def test_teammate_links_preserve_filters_and_open_only_the_selected_tags_entries
     response = client.get("/local/ranked", params=filters)
     assert response.status_code == 200 and "Mes coéquipiers" in response.text
     assert "66,7 % · 2/3" in response.text and "100 % · 1/1" in response.text
+    assert 'aria-labelledby="ranked-teammates-title" data-sortable' in response.text
+    assert response.text.count('data-sort-value="Maya"') == 2
+    assert re.search(r'data-sort-value="66\.666[^"]+">\s*<strong>66,7 % · 2/3</strong>', response.text)
     links = {
         tag: unescape(link)
         for link, tag in re.findall(

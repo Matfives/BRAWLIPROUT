@@ -4,7 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.presentation import PARIS
+from app.account_prestige_trophies import save_account_prestige_trophies
+from app.presentation import PARIS, prestige_level_total
 from app.trophy_history import (
     AccountTrophyHistory,
     TrophyPoint,
@@ -125,6 +126,49 @@ def test_account_page_renders_real_points_and_periods_without_the_api_token(arch
         assert "Passage de prestige" not in response.text
     assert f"depuis le {first.astimezone(PARIS):%d/%m/%Y}" in response.text
     assert requests == []
+
+
+@pytest.mark.parametrize("series", ["account", "prestige"])
+def test_account_charts_plot_the_last_observation_per_paris_day(archive_path, client_factory, series):
+    # Minuit à Paris, puis passage à l’heure d’été et deux jours sans relevé.
+    first = datetime(2026, 3, 28, 15, tzinfo=timezone.utc)
+    last_on_saturday = first.replace(hour=22, minute=55)
+    sunday = last_on_saturday + timedelta(minutes=10)
+    wednesday = datetime(2026, 3, 31, 22, 5, tzinfo=timezone.utc)
+    points = [(first, 210), (last_on_saturday, 230), (sunday, 220), (wednesday, 250)]
+    if series == "prestige":
+        for date, trophies in points:
+            profile = {"brawlers": [{"id": 16000001, "prestigeLevel": 1, "trophies": trophies}]}
+            save_account_prestige_trophies(archive_path, PLAYER, profile, recorded_at=date)
+    else:
+        _seed(archive_path, [(PLAYER, date, trophies) for date, trophies in points])
+    stored = archive_path.read_bytes()
+    client, requests = client_factory()
+
+    response = client.get("/local/trophees", params={"series": series, "period": "all"})
+    assert response.status_code == 200
+    chart = response.context["chart"]
+    assert [entry["point"] for entry in chart["points"]] == [TrophyPoint(*point) for point in points[1:]]
+    left, middle, right = [entry["x"] for entry in chart["points"]]
+    assert (right - middle) == pytest.approx(3 * (middle - left))
+    assert [label for _, label in chart["x_ticks"]] == ["28/03/2026", "29/03/2026", "01/04/2026"]
+    assert "Voir les relevés (4)" in response.text
+    assert f'<time datetime="{first.isoformat()}">' in response.text
+    assert "<td>210</td>" in response.text
+    assert response.context["history"].variation.delta == 40
+    assert archive_path.read_bytes() == stored
+    assert requests == []
+
+
+@pytest.mark.parametrize(("profile", "expected"), [
+    (None, None), ({}, None), ({"brawlers": []}, 0),
+    ({"brawlers": [{"prestigeLevel": 0}, {"prestigeLevel": 0}]}, 0),
+    ({"brawlers": [{"prestigeLevel": 2}, {"prestigeLevel": 4}]}, 6),
+    ({"brawlers": [{"prestigeLevel": 2}, {}]}, None),
+    ({"brawlers": [{"prestigeLevel": True}]}, None),
+])
+def test_profile_prestige_level_requires_known_levels(profile, expected):
+    assert prestige_level_total(profile) == expected
 
 
 def test_account_page_handles_an_empty_archive_then_a_first_reading(archive_path, client_factory):
