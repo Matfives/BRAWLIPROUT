@@ -17,8 +17,27 @@
     <ul class="mode-index" role="list" aria-labelledby="page-title">
       {% for row in report.mode_rows %}
       <li><a class="mode-index-link" href="{{ player_url('trophy_mode', mode=row.key) }}">
-        <strong>{{ row.name }}</strong>
-        <span>{{ row.entries | format_number }} {{ 'partie' if row.entries == 1 else 'parties' }} · {{ row.map_count | format_number }} {{ 'carte' if row.map_count == 1 else 'cartes' }}</span>
+        <span class="mode-index-heading"><span class="mode-rank">#{{ loop.index }}</span><strong>{{ row.name }}</strong></span>
+        <span class="mode-index-art">
+          {% if row.has_icon %}
+          <img src="{{ url_for('static', path='mode-icons/' ~ row.key ~ '.webp').path }}" alt="" width="128" height="128" decoding="async"{% if loop.index > 3 %} loading="lazy"{% endif %}>
+          {% else %}
+          <span>Visuel indisponible</span>
+          {% endif %}
+        </span>
+        <span class="mode-index-footer">
+          <span>{{ row.entries | format_number }} {{ 'partie' if row.entries == 1 else 'parties' }} · {{ row.map_count | format_number }} {{ 'carte' if row.map_count == 1 else 'cartes' }}</span>
+          <span class="mode-record">
+            {% if row.key == 'showdown' %}
+            <span>Top 1 <b>{{ row.first_places | format_number }}</b></span>
+            {% else %}
+            <abbr class="positive" title="Victoires">V <b>{{ row.results.victories | format_number }}</b></abbr>
+            <abbr class="negative" title="Défaites">D <b>{{ row.results.defeats | format_number }}</b></abbr>
+            {% if row.results.draws %}<abbr title="Égalités">N <b>{{ row.results.draws | format_number }}</b></abbr>{% endif %}
+            {% if row.results.unknown %}<abbr title="Résultats inconnus">? <b>{{ row.results.unknown | format_number }}</b></abbr>{% endif %}
+            {% endif %}
+          </span>
+        </span>
       </a></li>
       {% endfor %}
     </ul>

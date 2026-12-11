@@ -16,6 +16,7 @@ from app.showdown_placements import ShowdownPlacements, showdown_rank, summarize
 
 TROPHY_MAP_PERIODS = {"7": ("7 jours", 7), "30": ("30 jours", 30), "all": ("Tout le suivi", None)}
 SURVIVOR_FORMATS = {"": "Tous", "solo": "Solo", "duo": "Duo", "trio": "Trio"}
+MODE_ICONS = {path.stem for path in (Path(__file__).parent / "static" / "mode-icons").glob("*.webp")}
 MODE_LABELS = {
     "showdown": "Survivant",
     "airHockey": "Hockey Brawl",
@@ -79,6 +80,12 @@ class TrophyModeRow:
     name: str
     entries: int
     map_count: int
+    results: BattleResults
+    first_places: int
+
+    @property
+    def has_icon(self) -> bool:
+        return self.key in MODE_ICONS
 
 
 @dataclass(frozen=True)
@@ -135,14 +142,21 @@ def _trophy_battles(path: Path, player_tag: str) -> list[_TrophyBattle]:
 
 
 def _mode_rows(entries: list[_TrophyBattle]) -> list[TrophyModeRow]:
-    counts = Counter(entry.mode for entry in entries)
+    outcomes: dict[str, Counter[str]] = defaultdict(Counter)
+    first_places = Counter()
     map_names: dict[str, set[str]] = defaultdict(set)
     for entry in entries:
+        outcomes[entry.mode][entry.outcome] += 1
+        if entry.mode == "showdown" and entry.rank == 1:
+            first_places[entry.mode] += 1
         if entry.name:
             map_names[entry.mode].add(entry.name.casefold())
     rows = [
-        TrophyModeRow(mode, MODE_LABELS.get(mode) or present_mode(mode), count, len(map_names[mode]))
-        for mode, count in counts.items()
+        TrophyModeRow(
+            mode, MODE_LABELS.get(mode) or present_mode(mode), counts.total(), len(map_names[mode]),
+            BattleResults.from_counts(counts), first_places[mode],
+        )
+        for mode, counts in outcomes.items()
     ]
     return sorted(rows, key=lambda row: (-row.entries, brawler_name_key(row.name), row.key))
 

@@ -440,12 +440,26 @@ h1 > span { color: var(--gold); }
 .mode-breadcrumb a { display: inline-flex; align-items: center; min-height: 44px; }
 .mode-scoped-intro { padding-top: 0; }
 .roster-grid, .mode-index, .mode-map-list { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
-.mode-index, .mode-map-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
+.mode-map-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
 .roster-card, .mode-index-link, .mode-map-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-.mode-index-link { display: grid; gap: 5px; padding: 16px 18px; }
-.mode-index-link:hover { border-color: var(--gold); }
-.mode-index-link strong { font-size: 18px; overflow-wrap: anywhere; }
-.mode-index-link span { color: var(--muted); font-size: 13px; }
+.mode-index { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mode-index-link { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.mode-index-link:hover, .mode-index-link:focus-visible { border-color: var(--gold); }
+.mode-index-heading, .mode-index-footer { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.mode-index-heading strong { font-size: 19px; line-height: 1.2; overflow-wrap: anywhere; }
+.mode-rank { color: var(--gold); font-weight: 750; font-variant-numeric: tabular-nums; }
+.mode-index-art {
+  display: grid; place-items: center; flex: 1; min-height: 154px; padding: 16px;
+  border-block: 1px solid var(--border); color: var(--muted);
+  background: radial-gradient(ellipse at center, #394458, transparent 68%),
+    repeating-linear-gradient(-40deg, #212631 0 14px, #242a36 14px 28px);
+}
+.mode-index-art img { width: 116px; height: 116px; object-fit: contain; filter: drop-shadow(0 5px 5px #0005); }
+.mode-index-footer { justify-content: space-between; flex-wrap: wrap; gap: 5px 10px; font-size: 13px; color: var(--muted); }
+.mode-record { display: flex; flex-wrap: wrap; gap: 9px; font-variant-numeric: tabular-nums; }
+.mode-record abbr { text-decoration: none; }
+@media (max-width: 850px) { .mode-index { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 570px) { .mode-index { grid-template-columns: 1fr; } }
 .mode-map-card { min-width: 0; padding: 10px; }
 .mode-map-link { display: block; border-radius: 8px; }
 .mode-map-link:hover h3, .mode-index-link:hover strong { color: var(--gold); }
