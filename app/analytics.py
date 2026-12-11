@@ -1,0 +1,30 @@
+"""Mesure d’audience facultative, sans identifiant de compte ni tag de joueur."""
+
+import os
+import re
+from uuid import UUID
+
+from fastapi import Request
+
+from app.config import ConfigurationError, _read_local_env
+
+
+def analytics_context(request: Request) -> dict:
+    try:
+        local = _read_local_env()
+    except ConfigurationError:
+        local = {}
+    website = os.environ.get('BRAWL_UMAMI_WEBSITE_ID', local.get('BRAWL_UMAMI_WEBSITE_ID')) or ''
+    domains = os.environ.get('BRAWL_UMAMI_DOMAINS', local.get('BRAWL_UMAMI_DOMAINS')) or ''
+    allowed = {domain.strip().lower() for domain in domains.split(',') if domain.strip()}
+    route = getattr(request.scope.get('route'), 'path', '')
+    if (request.method != 'GET' or request.url.hostname not in allowed
+            or not route or route.startswith(('/admin', '/local', '/connexion', '/inscription'))):
+        return {'umami': None}
+    try:
+        website = str(UUID(website))
+    except (ValueError, AttributeError):
+        return {'umami': None}
+    # Le patron de route contient {tag}/{brawler_id}, jamais leurs valeurs ni la query string.
+    safe_path = re.sub(r'\{[^}]+\}', 'detail', route)
+    return {'umami': {'website': website, 'path': safe_path, 'domains': ','.join(sorted(allowed))}}

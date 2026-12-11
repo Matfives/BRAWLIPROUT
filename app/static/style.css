@@ -670,3 +670,19 @@ h1 > span { color: var(--gold); }
   .site-footer { flex-direction: column; gap: 7px; margin-top: 22px; padding-block: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+
+/* Administration */
+.admin-dashboard { padding: 40px 0; }
+.admin-dashboard h2 { margin: 30px 0 12px; }
+.admin-dashboard p { color: var(--muted, #a5a8b8); margin: 12px 0; }
+.admin-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; margin: 28px 0 16px; }
+.admin-metrics > div { background: #ffffff06; border: 1px solid #ffffff18; border-radius: 12px; padding: 20px; }
+.admin-metrics dt { font-size: 13px; }
+.admin-metrics dd { font-size: 28px; font-weight: 700; margin: 10px 0 0; }
+.admin-audience { margin: 28px 0; padding: 20px; border: 1px solid #ffffff18; border-radius: 12px; }
+.admin-audience h2 { margin-top: 0; }
+.admin-link { display: inline-block; padding: 10px 0; text-decoration: underline; }
+.admin-table-wrap { overflow-x: auto; }
+.admin-table { width: 100%; border-collapse: collapse; }
+.admin-table th, .admin-table td { text-align: left; padding: 14px; border-bottom: 1px solid #ffffff18; }
+.admin-pagination { display: flex; gap: 20px; justify-content: center; margin: 24px 0; }
