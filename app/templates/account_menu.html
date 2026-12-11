@@ -6,6 +6,7 @@
   <div class="account-menu-panel">
     <p class="account-menu-name">{{ signed_in_account.username }}</p>
     <a href="{{ url_for('dashboard').path }}">Mon profil</a>
+    {% if is_site_admin %}<a href="/admin">Administration</a>{% endif %}
     <form method="post" action="{{ url_for('account_logout').path }}">
       <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
       <button type="submit">Se déconnecter</button>

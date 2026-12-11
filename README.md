@@ -477,3 +477,13 @@ app/
   static/             # CSS et icône locales
 tests/                # Tests isolés et réponses API simulées
 ```
+
+
+## Audience et administration
+
+Le suivi Umami Cloud est facultatif (`BRAWL_UMAMI_WEBSITE_ID` et `BRAWL_UMAMI_DOMAINS`).
+Les pages sont regroupées par type sans transmettre les tags, les pseudos ou les paramètres de recherche.
+L’espace `/admin` présente les comptes, les archives et les derniers résultats de collecte disponibles.
+Ses droits sont accordés à un compte existant uniquement depuis le serveur.
+
+Voir [le guide de déploiement, d’activation et de vérification](docs/statistiques-admin.md).

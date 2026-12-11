@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}Administration — BRAWLIPROUT{% endblock %}
+{% block navigation %}<a href="/">Accueil</a>{% endblock %}
+{% block content %}
+<section class="admin-dashboard" aria-labelledby="admin-title">
+  <h1 id="admin-title">Administration</h1>
+  <p class="intro-text">L’activité de Brawliprout et le suivi de ses joueurs.</p>
+  <dl class="admin-metrics">
+    <div><dt>Comptes</dt><dd>{{ account_count | format_number }}</dd></div>
+    <div><dt>Profils principaux distincts</dt><dd>{{ tracked_count | format_number }}</dd></div>
+    <div><dt>Favoris enregistrés</dt><dd>{{ favorite_count | format_number }}</dd></div>
+    <div><dt>Parties archivées par joueur</dt><dd>{{ battle_count | format_number }}</dd></div>
+    <div><dt>Joueurs avec une archive</dt><dd>{{ archived_player_count | format_number }}</dd></div>
+  </dl>
+  <p>Une partie partagée par plusieurs joueurs peut apparaître dans plusieurs archives.</p>
+  <section class="admin-audience" aria-labelledby="audience-title">
+    <h2 id="audience-title">Fréquentation du site</h2>
+    <p>Consulte les visites, les pages et les sources de trafic dans ton compte Umami.</p>
+    <a class="admin-link" href="https://cloud.umami.is/" target="_blank" rel="noopener noreferrer">Ouvrir Umami ↗</a>
+    <p>Les visites sont mesurées depuis l’activation du suivi. Les bloqueurs et les préférences de confidentialité peuvent limiter la mesure.</p>
+  </section>
+  <h2>Comptes et collectes</h2>
+  <p>État du dernier résultat en mémoire pour chaque profil principal, depuis le dernier redémarrage. Une recherche manuelle peut aussi actualiser ce résultat.</p>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Pseudo</th><th>Profil principal</th><th>État de la collecte</th><th>Dernier résultat</th></tr></thead>
+      <tbody>{% for account in accounts %}
+        <tr><td>{{ account.username }}</td><td>{{ account.primary_tag or '—' }}</td><td>{{ account.collection_status }}</td><td>{{ account.collected_at | paris_datetime if account.collected_at else '—' }}</td></tr>
+      {% else %}<tr><td colspan="4">Aucun compte.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <nav class="admin-pagination" aria-label="Pages des comptes">
+    {% if page > 1 %}<a href="/admin?page={{ page - 1 }}">← Précédente</a>{% endif %}
+    <span>Page {{ page }} sur {{ pages }}</span>
+    {% if page < pages %}<a href="/admin?page={{ page + 1 }}">Suivante →</a>{% endif %}
+  </nav>
+</section>
+{% endblock %}

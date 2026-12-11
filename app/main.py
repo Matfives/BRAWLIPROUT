@@ -16,6 +16,8 @@ from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, cur
 from app.account_prestige_trophies import (
     AccountPrestigeTrophyHistory, read_account_prestige_trophy_history,
 )
+from app.admin_pages import admin_page_context, admin_router
+from app.analytics import analytics_context
 from app.accounts import read_favorites, save_primary_profile, set_favorite
 from app.battle_archive import (
     BRAWLER_HISTORY_LIMIT,
@@ -108,7 +110,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="BRAWLIPROUT", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.state.collector = Collector(load_database_path())
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="static")
-templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context])
+templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context])
 templates.env.globals.update(
     brawler_display_name=brawler_display_name, brawler_portrait_path=brawler_portrait_path, player_url=player_url,
 )
@@ -1131,3 +1133,5 @@ app.include_router(local_pages)
 app.include_router(player_pages)
 app.include_router(public_stats)
 app.include_router(account_router(templates))
+
+app.include_router(admin_router(templates))

@@ -9,6 +9,10 @@
   <link rel="stylesheet" href="{{ url_for('static', path='style.css').path }}">
   <script src="{{ url_for('static', path='table-sort.js').path }}" defer></script>
   {% if signed_in_account %}<script src="{{ url_for('static', path='account-menu.js').path }}" defer></script>{% endif %}
+  {% if umami %}
+  <script id="brawl-analytics" src="{{ url_for('static', path='analytics.js').path }}" defer
+          data-website="{{ umami.website }}" data-path="{{ umami.path }}" data-domains="{{ umami.domains }}"></script>
+  {% endif %}
 </head>
 <body>
   {% macro icon(name, size=20) -%}
