@@ -137,12 +137,17 @@ def _add_session(connection: sqlite3.Connection, account_id: int) -> str:
     return token
 
 
-def create_account(path: Path, username: str, password: str) -> str:
+def validate_registration(username: str, password: str) -> str:
     username = _username(username)
     if not re.fullmatch(r"[\w.-]{3,32}", username):
         raise AccountError("Choisis un pseudo de 3 à 32 caractères parmi les lettres, chiffres, points, tirets et tirets bas.")
     if not PASSWORD_MIN <= len(password) <= PASSWORD_MAX:
         raise AccountError(f"Choisis un mot de passe de {PASSWORD_MIN} à {PASSWORD_MAX} caractères.")
+    return username
+
+
+def create_account(path: Path, username: str, password: str) -> str:
+    username = validate_registration(username, password)
     password_hash = PASSWORDS.hash(password)
     with _write_accounts(path) as connection:
         created = connection.execute(
