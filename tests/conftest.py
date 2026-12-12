@@ -86,6 +86,9 @@ def registration_mailer(monkeypatch, isolated_config):
             self.email_notifications = []
             self.settings_failure = None
             self.password_notifications = []
+            self.deletion_codes = []
+            self.deletion_notifications = []
+            self.deletion_failure = None
 
         def send_code(self, email, code):
             self.messages.append((email, code))
@@ -110,6 +113,16 @@ def registration_mailer(monkeypatch, isolated_config):
 
         def send_email_changed(self, email):
             self.email_notifications.append(email)
+            if self.notification_failure is not None:
+                raise self.notification_failure
+
+        def send_account_deletion_code(self, email, code):
+            self.deletion_codes.append((email, code))
+            if self.deletion_failure is not None:
+                raise self.deletion_failure
+
+        def send_account_deleted(self, email):
+            self.deletion_notifications.append(email)
             if self.notification_failure is not None:
                 raise self.notification_failure
 

@@ -57,7 +57,7 @@
         <p class="settings-copy">Adresse email non renseignée</p>
       {% endif %}
 
-      {% if changing_email and edit != 'mot-de-passe' %}
+      {% if changing_email and edit not in ('mot-de-passe', 'suppression', 'appareils') %}
         <div class="settings-change">
           {% if old_step %}
             <h3>Confirme l’adresse actuelle</h3>
@@ -146,6 +146,8 @@
         <a class="ranked-reset settings-link" href="{{ form_path }}?modifier=mot-de-passe#securite">Modifier mon mot de passe</a>
       {% endif %}
     </section>
+    {% include 'account_devices.html' %}
+    {% include 'account_deletion.html' %}
   </div>
 </section>
 {% endblock %}

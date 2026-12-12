@@ -6,6 +6,7 @@
 {% block content %}
   <section class="search-home" aria-labelledby="page-title">
     <h1 id="page-title">Rechercher <span>un joueur</span></h1>
+    {% if account_deleted %}<p class="registration-status settings-success" role="status">Ton compte Brawliprout a été supprimé.</p>{% endif %}
     <p class="intro-text" id="player-search-help">Colle le tag du joueur, avec ou sans #, pour consulter son profil et ses brawlers.</p>
     {% include 'player_search.html' %}
     {% if favorites %}

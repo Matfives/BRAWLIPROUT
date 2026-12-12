@@ -111,6 +111,27 @@ def test_sends_account_security_emails_in_html_and_text(configured, caplog):
     assert all(value not in caplog.text for value in (API_KEY, CODE, RECIPIENT))
 
 
+def test_sends_account_deletion_code_and_confirmation_in_html_and_text(configured, caplog):
+    payloads = []
+
+    def handle(request):
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json=ACK)
+
+    sender = _sender(handle)
+    with caplog.at_level(logging.DEBUG):
+        sender.send_account_deletion_code(RECIPIENT, CODE)
+        sender.send_account_deleted(RECIPIENT)
+    code_mail, notification = payloads
+    assert code_mail["to"] == notification["to"] == [RECIPIENT]
+    assert "suppression" in code_mail["subject"] and "supprimé" in notification["subject"]
+    assert f">{CODE}</strong>" in code_mail["html"] and f"\n{CODE}\n" in code_mail["text"]
+    for template in ("html", "text"):
+        assert "5 minutes" in code_mail[template]
+        assert "sessions ont été fermées" in notification[template] and CODE not in notification[template]
+    assert all(value not in caplog.text for value in (API_KEY, CODE, RECIPIENT))
+
+
 @pytest.mark.parametrize(("name", "value"), [
     ("RESEND_API_KEY", None),
     ("RESEND_API_KEY", "cle-invalide"),

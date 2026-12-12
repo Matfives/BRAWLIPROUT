@@ -45,9 +45,9 @@ def _complete(client, page, code, **fields):
     })
 
 
-def _snapshot(path, query):
+def _snapshot(path, query, parameters=()):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
-        return connection.execute(query).fetchall()
+        return connection.execute(query, parameters).fetchall()
 
 
 def _other_browser(client, *, include_challenge=True):

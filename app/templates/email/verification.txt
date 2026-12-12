@@ -2,7 +2,11 @@
 Message de test. Le code est fictif et aucune inscription n’est créée par cet envoi.
 
 {% endif -%}
-{% if email_action == 'changed' -%}
+{% if email_action == 'deleted' -%}
+Ton compte Brawliprout a été supprimé.
+
+Tes données personnelles de compte ont été supprimées et tes sessions ont été fermées. Ton compte Brawl Stars reste indépendant de cette opération.
+{% elif email_action == 'changed' -%}
 Ton adresse email Brawliprout a été modifiée.
 
 L’adresse email de ton compte a été mise à jour. Tes autres sessions ont été fermées.
@@ -24,7 +28,10 @@ Confirme le changement d’adresse sur Brawliprout.
 Saisis ce code pour confirmer l’accès à ton adresse actuelle.{% elif email_action == 'new' -%}
 Vérifie ta nouvelle adresse email Brawliprout.
 
-Saisis ce code pour vérifier cette adresse email sur ton compte.{% else -%}
+Saisis ce code pour vérifier cette adresse email sur ton compte.{% elif email_action == 'delete' -%}
+Confirme la suppression de ton compte Brawliprout.
+
+Saisis ce code dans les paramètres si tu veux confirmer la suppression définitive de ton compte Brawliprout.{% else -%}
 Bienvenue sur Brawliprout !
 
 Pour terminer la création de ton compte, saisis le code suivant.{% endif %}

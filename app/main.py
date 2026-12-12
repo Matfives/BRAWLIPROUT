@@ -19,7 +19,7 @@ from app.account_prestige_trophies import (
 from app.admin_pages import admin_page_context, admin_router
 from app.settings_pages import settings_router
 from app.analytics import analytics_context
-from app.accounts import read_favorites, save_primary_profile, set_favorite
+from app.accounts import AccountScopeExpired, read_favorites, save_primary_profile, set_favorite
 from app.battle_archive import (
     BRAWLER_HISTORY_LIMIT,
     RANKED_HISTORY_LIMIT,
@@ -138,7 +138,10 @@ def home(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="home.html",
-        context={"favorites": favorites, "favorites_error": favorites_error},
+        context={
+            "favorites": favorites, "favorites_error": favorites_error,
+            "account_deleted": session is None and request.query_params.get("compte") == "supprime",
+        },
         headers=NO_STORE,
     )
 
@@ -719,11 +722,14 @@ async def update_skin_collection(
     if action not in ("add", "remove"):
         raise HTTPException(status_code=422, detail="Action de collection inconnue.")
 
+    session_token = current_session(request).token if scope.account_id is not None else None
     try:
         await asyncio.to_thread(
             set_manual_skin, request.app.state.collector.archive_path, scope.tag, skin_id,
-            owned=action == "add", account_id=scope.account_id,
+            owned=action == "add", account_id=scope.account_id, session_token=session_token,
         )
+    except AccountScopeExpired as error:
+        raise HTTPException(409, str(error), headers=NO_STORE) from None
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="La collection locale de skins est indisponible.") from None
 
@@ -895,9 +901,12 @@ async def update_prestige_goal(request: Request, brawler_id: int):
         player_path(request, "prestige_goals"), status_code=303, headers={"Cache-Control": "no-store"}
     )
 
+    session_token = current_session(request).token if scope.account_id is not None else None
     try:
         if action == "remove":
-            await asyncio.to_thread(remove_prestige_goal, path, player_tag, brawler_id, account_id=scope.account_id)
+            await asyncio.to_thread(
+                remove_prestige_goal, path, player_tag, brawler_id, account_id=scope.account_id, session_token=session_token,
+            )
             return saved
         if action != "save":
             return _goal_error(request, brawler_id, "Action inconnue.", 422)
@@ -921,7 +930,12 @@ async def update_prestige_goal(request: Request, brawler_id: int):
             return _goal_error(request, brawler_id, f"Choisis le prestige {current + 1} ou un palier supérieur.", 422)
 
         name = brawler["name"] if brawler and brawler["name"] != "—" else (goal.brawler_name if goal else "")
-        await asyncio.to_thread(save_prestige_goal, path, player_tag, brawler_id, name, target, account_id=scope.account_id)
+        await asyncio.to_thread(
+            save_prestige_goal, path, player_tag, brawler_id, name, target,
+            account_id=scope.account_id, session_token=session_token,
+        )
+    except AccountScopeExpired as error:
+        raise HTTPException(409, str(error), headers=NO_STORE) from None
     except sqlite3.Error:
         return _goal_error(request, brawler_id, "L’archive des objectifs n’est pas accessible.", 503)
     return saved

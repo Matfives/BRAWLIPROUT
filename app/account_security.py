@@ -55,9 +55,9 @@ class _Credentials:
     def verified_email(self) -> str | None:
         return self.email if self.verified_at is not None else None
 
-    def binding(self, secret: bytes) -> bytes:
+    def binding(self, secret: bytes, purpose: str = "account-email-change") -> bytes:
         return codes._mac(
-            secret, "account-email-change", str(self.account_id), self.password_hash,
+            secret, purpose, str(self.account_id), self.password_hash,
             self.email or "", self.email_key or "", str(self.verified_at),
         )
 
@@ -215,6 +215,7 @@ class AccountSecurity:
             raise SecurityError("Attends avant de demander un autre code.", 429, retry_after=delay)
         pending = codes._insert_code(
             connection, secret, now, change.purpose, change.context_hash, email, context_expires_at=change.expires_at,
+            owner_account_id=credentials.account_id,
         )
         connection.execute(
             "UPDATE brawliprout_account_email_changes SET code_hash = ? WHERE account_id = ?",
@@ -293,7 +294,9 @@ class AccountSecurity:
             current, _ = self._pending(connection, secret, now, token, csrf)
             _discard_change(connection, current.account_id)
 
-    def confirm_email(self, token: str, csrf: str, code: str, *, ip: str) -> SecurityUpdate:
+    def confirm_email(
+        self, token: str, csrf: str, code: str, *, ip: str, device: accounts.SessionDevice | None = None,
+    ) -> SecurityUpdate:
         secret = load_email_code_secret()
         ip = codes._normalized_ip(ip)
         with self._transaction() as (connection, now):
@@ -321,16 +324,19 @@ class AccountSecurity:
                     (change.new_email, email_key, now, current.account_id),
                 )
                 _discard_change(connection, current.account_id)
-                codes._revoke_password_resets(connection, current.account_id, current.email_key, email_key)
+                previous_key = current.email_key if current.verified_email is not None else None
+                codes._revoke_password_resets(connection, current.account_id, previous_key, email_key)
                 if current.verified_email is not None:
-                    session = accounts._rotate_session(connection, current.account_id)
+                    session = accounts._rotate_session(connection, current.account_id, device)
                     return SecurityUpdate("email-modifie", session, (current.verified_email, change.new_email))
                 return SecurityUpdate("email-ajoute")
         if delay:
             raise SecurityError("Trop de tentatives de vérification. Réessaie plus tard.", 429, retry_after=delay)
         raise SecurityError("Le code est incorrect ou n’est plus actif.", 422)
 
-    def change_password(self, token: str, current_password: str, password: str, *, ip: str) -> SecurityUpdate:
+    def change_password(
+        self, token: str, current_password: str, password: str, *, ip: str, device: accounts.SessionDevice | None = None,
+    ) -> SecurityUpdate:
         accounts.validate_password(password)
         checked = self._reauthenticate(token, current_password, codes._normalized_ip(ip))
         if password == current_password:
@@ -344,6 +350,7 @@ class AccountSecurity:
                 "UPDATE brawliprout_accounts SET password_hash = ? WHERE id = ?", (password_hash, current.account_id),
             )
             _discard_change(connection, current.account_id)
-            codes._revoke_password_resets(connection, current.account_id, current.email_key)
-            session = accounts._rotate_session(connection, current.account_id)
+            email_key = current.email_key if current.verified_email is not None else None
+            codes._revoke_password_resets(connection, current.account_id, email_key)
+            session = accounts._rotate_session(connection, current.account_id, device)
             return SecurityUpdate("mot-de-passe-modifie", session, (current.verified_email,) if current.verified_email else ())

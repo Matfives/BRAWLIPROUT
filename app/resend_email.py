@@ -21,6 +21,8 @@ PASSWORD_CHANGED_SUBJECT = "Ton mot de passe Brawliprout a été modifié"
 VERIFY_ADDRESS_SUBJECT = "Vérifie ta nouvelle adresse email Brawliprout"
 CONFIRM_ADDRESS_CHANGE_SUBJECT = "Confirme le changement de ton adresse email Brawliprout"
 ADDRESS_CHANGED_SUBJECT = "Ton adresse email Brawliprout a été modifiée"
+DELETION_CODE_SUBJECT = "Confirme la suppression de ton compte Brawliprout"
+ACCOUNT_DELETED_SUBJECT = "Ton compte Brawliprout a été supprimé"
 TEST_CODE = "000123"
 TEMPLATES = Environment(
     loader=FileSystemLoader(ROOT_DIR / "app" / "templates" / "email"),
@@ -118,6 +120,13 @@ class ResendEmailSender:
 
     def send_email_changed(self, email: str) -> None:
         self._send_message(email, ADDRESS_CHANGED_SUBJECT, code=None, email_action="changed")
+
+    def send_account_deletion_code(self, email: str, code: str) -> None:
+        _validate_code(code)
+        self._send_message(email, DELETION_CODE_SUBJECT, code=code, email_action="delete")
+
+    def send_account_deleted(self, email: str) -> None:
+        self._send_message(email, ACCOUNT_DELETED_SUBJECT, code=None, email_action="deleted")
 
     def _send(self, email: str, code: str, *, test: bool, reset: bool = False) -> None:
         _validate_code(code)

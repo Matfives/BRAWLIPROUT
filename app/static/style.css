@@ -342,9 +342,60 @@ h1 > span { color: var(--gold); }
 .settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .settings-change .settings-actions { margin-top: 10px; }
 .settings-card .account-form { background: var(--background); }
+.account-settings :where(button.ranked-reset) { background: transparent; cursor: pointer; }
+.settings-devices, .settings-danger { grid-column: 1 / -1; }
+.device-list { display: grid; gap: 8px; padding: 0; margin: 14px 0 0; list-style: none; }
+.device-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+}
+.device-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--gold);
+}
+.device-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.device-name span, .device-dates { color: var(--muted); font-size: 13px; }
+.device-dates { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 4px 0 0; }
+.device-dates div { display: flex; flex-wrap: wrap; gap: 4px; }
+.device-dates dt { font-weight: 650; }
+.device-dates dd { margin: 0; }
+.settings-danger { border-color: #f599a64d; }
+.settings-danger h2 { display: flex; align-items: center; gap: 8px; color: var(--red); }
+.deletion-consequences { display: grid; gap: 5px; padding-inline-start: 20px; margin-block: 12px; color: var(--muted); }
+.danger-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #f599a66b;
+  border-radius: 8px;
+  background: #f599a615;
+  color: var(--red);
+  font-size: 13px;
+  font-weight: 750;
+  text-align: center;
+  cursor: pointer;
+}
+.danger-button:hover { border-color: var(--red); }
+.danger-primary { background: var(--red); color: var(--background); }
 @media (max-width: 680px) {
   .settings-grid, .settings-identity { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .settings-primary { padding: 12px 0 0; border-inline-start: 0; border-top: 1px solid var(--border); }
+  .device-row { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .device-row > :is(form, .settings-badge) { grid-column: 2; justify-self: start; }
+  .device-dates { display: grid; }
 }
 .ranked-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ranked-reset, .goal-remove {

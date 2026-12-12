@@ -29,6 +29,7 @@ IP_SEND_LIMIT = 20
 IP_CHECK_LIMIT = 50
 REGISTRATION = "registration"
 PASSWORD_RESET = "password_reset"
+ACCOUNT_DELETION = "account_deletion"
 logger = logging.getLogger(__name__)
 
 _EMAIL_COLUMNS = (
@@ -95,6 +96,7 @@ _REQUEST_COLUMNS = (
     ("return_tag", "TEXT"),
     ("reset_account_id", "INTEGER REFERENCES brawliprout_accounts(id) ON DELETE CASCADE"),
     ("reset_email_binding", "BLOB"),
+    ("owner_account_id", "INTEGER REFERENCES brawliprout_accounts(id) ON DELETE CASCADE"),
 )
 
 
@@ -173,11 +175,41 @@ class _VerifiedCode:
     email_binding: bytes | None = field(repr=False)
 
 
-def _add_columns(connection: sqlite3.Connection, table: str, definitions: tuple[tuple[str, str], ...]) -> None:
+def _add_columns(connection: sqlite3.Connection, table: str, definitions: tuple[tuple[str, str], ...]) -> set[str]:
     columns = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+    added = set()
     for column, definition in definitions:
         if column not in columns:
             connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+            added.add(column)
+    return added
+
+
+def _link_existing_requests(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS brawliprout_email_verification_owner ON brawliprout_email_verifications(owner_account_id)",
+    )
+    connection.execute(
+        "UPDATE brawliprout_email_verifications SET owner_account_id = reset_account_id WHERE reset_account_id IS NOT NULL",
+    )
+    if connection.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'brawliprout_account_email_changes'",
+    ).fetchone():
+        connection.execute(
+            """
+            UPDATE brawliprout_email_verifications AS v SET owner_account_id = (
+                SELECT c.account_id FROM brawliprout_account_email_changes c WHERE c.context_hash = v.context_hash
+            )
+            WHERE v.purpose IN ('account_email_add', 'account_email_old', 'account_email_new')
+            """,
+        )
+    # Sans la demande parente, ces anciens codes de changement ne peuvent plus servir.
+    connection.execute(
+        """
+        DELETE FROM brawliprout_email_verifications
+        WHERE owner_account_id IS NULL AND purpose IN ('account_email_add', 'account_email_old', 'account_email_new')
+        """,
+    )
 
 
 @contextmanager
@@ -187,7 +219,8 @@ def _transaction(path: Path):
         _add_columns(connection, "brawliprout_accounts", _EMAIL_COLUMNS)
         for statement in _EMAIL_SCHEMA:
             connection.execute(statement)
-        _add_columns(connection, "brawliprout_email_verifications", _REQUEST_COLUMNS)
+        if "owner_account_id" in _add_columns(connection, "brawliprout_email_verifications", _REQUEST_COLUMNS):
+            _link_existing_requests(connection)
         yield connection
 
 
@@ -302,6 +335,7 @@ def _send_code(send: Callable[[str, str], None], email: str, code: str) -> tuple
 def _insert_code(
     connection: sqlite3.Connection, secret: bytes, now: int, purpose: str, context_hash: bytes, email: str,
     *, context_expires_at: int | None = None, return_tag: str | None = None,
+    owner_account_id: int | None = None,
 ) -> PendingEmailCode:
     email_key = email.casefold()
     token = accounts.new_token()
@@ -340,6 +374,11 @@ def _insert_code(
          _code_mac(secret, purpose, token_hash, context_hash, email_key, code), expires_at,
          context_expires_at, return_tag),
     )
+    if owner_account_id is not None:
+        connection.execute(
+            "UPDATE brawliprout_email_verifications SET owner_account_id = ? WHERE token_hash = ?",
+            (owner_account_id, token_hash),
+        )
     return PendingEmailCode(EmailCodeRequest(token, expires_at), email, code)
 
 
@@ -407,10 +446,11 @@ def _revoke_password_resets(
     connection.execute(
         """
         UPDATE brawliprout_email_verifications
-        SET state = 'retired', reset_account_id = NULL, reset_email_binding = NULL
+        SET state = 'retired', reset_account_id = NULL, reset_email_binding = NULL,
+            owner_account_id = coalesce(owner_account_id, ?)
         WHERE purpose = ? AND (reset_account_id = ? OR email_key IN (?, ?))
         """,
-        (PASSWORD_RESET, account_id, email_key, new_email_key),
+        (account_id, PASSWORD_RESET, account_id, email_key, new_email_key),
     )
 
 
@@ -543,6 +583,7 @@ class RegistrationEmailVerification(_EmailVerification):
 
     def confirm_registration(
         self, token: str, code: str, *, context: str, ip: str, username: str, password: str,
+        device: accounts.SessionDevice | None = None,
     ) -> RegistrationCompletion:
         """Crée le compte vérifié et sa session après preuve, dans la même transaction."""
         secret = load_email_code_secret()
@@ -579,7 +620,7 @@ class RegistrationEmailVerification(_EmailVerification):
                 """,
                 (proof.token_hash, _mac(secret, "context", context), REGISTRATION),
             )
-            return RegistrationCompletion(session_token=accounts._add_session(connection, created.lastrowid))
+            return RegistrationCompletion(session_token=accounts._add_session(connection, created.lastrowid, device))
 
 
 class PasswordResetVerification(_EmailVerification):
@@ -617,10 +658,10 @@ class PasswordResetVerification(_EmailVerification):
             account_id, email, verified_at = account
             connection.execute(
                 """
-                UPDATE brawliprout_email_verifications SET reset_account_id = ?, reset_email_binding = ?
+                UPDATE brawliprout_email_verifications SET owner_account_id = ?, reset_account_id = ?, reset_email_binding = ?
                 WHERE token_hash = ?
                 """,
-                (account_id, _email_binding(secret, account_id, email, verified_at), token_hash),
+                (account_id, account_id, _email_binding(secret, account_id, email, verified_at), token_hash),
             )
             return email
 

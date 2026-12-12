@@ -37,7 +37,10 @@
                 <strong>Message de test.</strong> Le code est fictif et aucune inscription n’est créée par cet envoi.
               </p>
               {% endif %}
-              {% if email_action == 'changed' %}
+              {% if email_action == 'deleted' %}
+              <h1 style="margin:26px 0 12px;font-size:25px;line-height:32px;font-weight:bold;">Ton compte Brawliprout a été supprimé</h1>
+              <p style="margin:0 0 20px;font-size:15px;line-height:23px;">Tes données personnelles de compte ont été supprimées et tes sessions ont été fermées. Ton compte Brawl Stars reste indépendant de cette opération.</p>
+              {% elif email_action == 'changed' %}
               <h1 style="margin:26px 0 12px;font-size:25px;line-height:32px;font-weight:bold;">Ton adresse email a été modifiée</h1>
               <p style="margin:0 0 18px;font-size:16px;line-height:25px;">L’adresse email de ton compte Brawliprout a été mise à jour. Tes autres sessions ont été fermées.</p>
               <p style="margin:0 0 20px;font-size:15px;line-height:23px;">Si tu n’es pas à l’origine du changement, vérifie la sécurité de ton compte.</p>
@@ -46,8 +49,8 @@
               <p style="margin:0 0 18px;font-size:16px;line-height:25px;">{% if keep_current_session %}Tes autres sessions Brawliprout ont été fermées. Ta session actuelle a été renouvelée.{% else %}Les sessions de ton compte Brawliprout ont été fermées. Tu peux te reconnecter avec ton nouveau mot de passe.{% endif %}</p>
               <p style="margin:0 0 20px;font-size:15px;line-height:23px;">Si tu n’es pas à l’origine du changement, utilise « Mot de passe oublié ? » depuis la page de connexion pour récupérer ton compte.</p>
               {% else %}
-              <h1 style="margin:26px 0 12px;font-size:25px;line-height:32px;font-weight:bold;">{% if reset %}Réinitialise ton mot de passe{% elif email_action == 'old' %}Confirme le changement d’adresse{% elif email_action == 'new' %}Vérifie ta nouvelle adresse{% else %}Bienvenue sur Brawliprout&nbsp;!{% endif %}</h1>
-              <p style="margin:0 0 18px;font-size:16px;line-height:25px;">{% if reset %}Tu as demandé à réinitialiser ton mot de passe. Voici ton code de récupération.{% elif email_action == 'old' %}Saisis ce code pour confirmer l’accès à ton adresse actuelle.{% elif email_action == 'new' %}Saisis ce code pour vérifier cette adresse email sur ton compte.{% else %}Pour terminer la création de ton compte, saisis le code suivant.{% endif %}</p>
+              <h1 style="margin:26px 0 12px;font-size:25px;line-height:32px;font-weight:bold;">{% if reset %}Réinitialise ton mot de passe{% elif email_action == 'old' %}Confirme le changement d’adresse{% elif email_action == 'new' %}Vérifie ta nouvelle adresse{% elif email_action == 'delete' %}Confirme la suppression du compte{% else %}Bienvenue sur Brawliprout&nbsp;!{% endif %}</h1>
+              <p style="margin:0 0 18px;font-size:16px;line-height:25px;">{% if reset %}Tu as demandé à réinitialiser ton mot de passe. Voici ton code de récupération.{% elif email_action == 'old' %}Saisis ce code pour confirmer l’accès à ton adresse actuelle.{% elif email_action == 'new' %}Saisis ce code pour vérifier cette adresse email sur ton compte.{% elif email_action == 'delete' %}Saisis ce code dans les paramètres si tu veux confirmer la suppression définitive de ton compte Brawliprout.{% else %}Pour terminer la création de ton compte, saisis le code suivant.{% endif %}</p>
               <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
                 <tr>
                   <td align="center" bgcolor="#111318" style="padding:16px 8px;border:1px solid #51452b;border-radius:10px;">

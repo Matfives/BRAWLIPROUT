@@ -218,6 +218,56 @@ finally {
 
 Pour lancer la suite avec des fournisseurs email simulés, exécute `.\.venv\Scripts\python.exe -m pytest -q`.
 
+#### Appareils connectés et suppression du compte
+
+Dans **Paramètres**, la session actuelle apparaît en premier. Les autres sont classées par dernière activité. Chaque accès depuis une session valide actualise cette date au plus toutes les cinq minutes, sans prolonger l’expiration de la session. Les anciennes sessions restent utilisables. Leur date de connexion et leur appareil peuvent être inconnus. Le navigateur et le système sont déduits de l’en-tête du navigateur et restent indicatifs. **Déconnecter tous les autres appareils** ouvre une confirmation.
+
+Dans la **Zone de danger**, confirme ton mot de passe puis saisis `SUPPRIMER`. Si ton adresse est vérifiée, tu dois aussi saisir le code reçu par email. Le code expire après cinq minutes et peut être renvoyé après 60 secondes. Le parcours de suppression peut être annulé depuis cette page. Le dernier compte administrateur doit d’abord attribuer les droits à un autre compte.
+
+La suppression retire le compte, ses sessions, son profil principal, ses favoris, ses objectifs personnels, ses déclarations de skins, ses éventuels droits administrateur et ses vérifications associées. Les statistiques partagées par tag, dont les parties, les relevés de trophées et les skins observés, restent disponibles. Les quotas de sécurité suivent leur durée de conservation habituelle. Le collecteur cesse de suivre le tag au cycle suivant si aucun autre compte ni la configuration historique ne le suit encore. Pour un compte avec une adresse vérifiée, une notification est envoyée après la suppression.
+
+#### Tester les appareils et la suppression sous PowerShell
+
+Depuis la racine du dépôt, lance ce bloc dans un terminal dédié. Il démarre le site avec une base temporaire, deux comptes administrateurs fictifs et une configuration vide. Choisis un mot de passe de test différent de tes mots de passe habituels.
+
+```powershell
+$env:BRAWL_DB_PATH = Join-Path $env:TEMP "brawliprout-appareils-$([guid]::NewGuid()).sqlite3"
+$env:BRAWL_SECURE_COOKIES = '0'
+$env:BRAWL_API_TOKEN = ' '
+$env:BRAWL_PLAYER_TAG = ' '
+$env:BRAWL_LOCAL_DASHBOARD_ENABLED = '0'
+$env:BRAWL_UMAMI_WEBSITE_ID = ' '
+$env:BRAWL_EMAIL_PROVIDER = ' '
+
+$previewScript = @'
+from getpass import getpass
+from os import environ
+from pathlib import Path
+
+import uvicorn
+
+from app import accounts, config
+from app.admin_access import set_admin
+
+archive = Path(environ['BRAWL_DB_PATH'])
+config.ENV_FILE = archive.with_suffix('.env-de-test-absent')
+password = getpass('Mot de passe fictif (12 caractères ou plus) ')
+for username in ('DemoA', 'DemoB'):
+    session = accounts.create_account(archive, username, password)
+    accounts.save_primary_profile(archive, session, '#8JADE', 'Jade de test')
+    set_admin(archive, username, enabled=True)
+    accounts.end_session(archive, session)
+
+uvicorn.run('app.main:app', host='127.0.0.1', port=8002, proxy_headers=False)
+'@
+.\.venv\Scripts\python.exe -c $previewScript
+```
+
+1. Connecte `DemoA` dans un navigateur et dans une fenêtre privée, puis ouvre [les paramètres de test](http://127.0.0.1:8002/parametres) dans les deux. Chaque fenêtre doit identifier sa propre **Session actuelle**. Essaie **Déconnecter**, puis recharge les paramètres dans la fenêtre privée.
+2. Reconnecte la deuxième fenêtre et vérifie que **Annuler** préserve les deux sessions. Ouvre de nouveau **Déconnecter tous les autres appareils**, puis confirme. La première session reste ouverte et la seconde doit se reconnecter. Refais le parcours en désactivant JavaScript dans le navigateur.
+3. Ouvre **Supprimer mon compte** pour `DemoA`. Essaie d’abord **Annuler**. Rouvre le formulaire, saisis le mot de passe fictif et `SUPPRIMER`, puis confirme. L’accueil confirme la suppression. Connecte ensuite `DemoB` et vérifie qu’il peut toujours utiliser les paramètres et que la suppression lui est bloquée en tant que dernier administrateur.
+4. Pour vérifier le parcours avec email, exécute `.\.venv\Scripts\python.exe -m pytest -q tests/test_account_deletion.py tests/test_resend_email.py`. Les tests simulent l’envoi du code, les pannes et la notification finale.
+
 ## Mes favoris
 
 Sur le profil public d’un joueur, clique sur **Ajouter aux favoris**. Si tu es déconnecté, connecte-toi puis confirme ton choix sur la fiche. Une fois le joueur ajouté, **Mes favoris** affiche son pseudo et son tag sous le formulaire de recherche de l’accueil. **Retirer des favoris** sur sa fiche supprime le raccourci.

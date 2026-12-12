@@ -98,10 +98,17 @@ def _read_session(request: Request) -> AccountSession | None:
     if not token:
         return None
     try:
-        account = accounts.read_account(_archive_path(request), token)
+        path = _archive_path(request)
+        account = accounts.read_account(path, token)
     except sqlite3.Error:
         return None  # Les pages publiques restent accessibles si la base est indisponible.
-    return AccountSession(account, token) if account is not None else None
+    if account is None:
+        return None
+    try:
+        accounts.record_session_activity(path, token)
+    except sqlite3.Error:
+        pass  # Une difficulté à enregistrer l'activité n'annule pas la session.
+    return AccountSession(account, token)
 
 
 async def read_account_form(request: Request) -> dict[str, str]:
@@ -151,6 +158,12 @@ def _sign_in(request: Request, response: Response, token: str) -> None:
     for name in (FORM_COOKIE, REGISTRATION_COOKIE, CHALLENGE_COOKIE):
         if _read_cookie(request, name):
             _set_cookie(request, response, name, "", 0)
+
+
+def _clear_account_cookies(request: Request, response: Response) -> None:
+    for name in (SESSION_COOKIE, FORM_COOKIE, REGISTRATION_COOKIE, CHALLENGE_COOKIE,
+                 RESET_CONTEXT_COOKIE, RESET_REQUEST_COOKIE):
+        _set_cookie(request, response, name, "", 0)
 
 
 def _email_code_form(
@@ -293,6 +306,7 @@ def _email_code_form(
         result = service.confirm_registration(
             request_token, fields.get("code", ""), context=context, ip=ip,
             username=fields.get("username", ""), password=password,
+            device=accounts.session_device(request.headers.get("user-agent", "")),
         )
         if result.session_token is not None:
             response = _after_auth(request, return_tag, dashboard=True)
@@ -356,7 +370,9 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
                         status, error = 429, "Trop de tentatives. Réessaie dans quelques minutes."
                     else:
                         password = fields.get("password", "")
-                        token = accounts.authenticate(path, username, password)
+                        token = accounts.authenticate(
+                            path, username, password, device=accounts.session_device(request.headers.get("user-agent", "")),
+                        )
                         if token:
                             response = _after_auth(request, return_tag, dashboard=return_dashboard, settings=return_settings)
                             _sign_in(request, response, token)
