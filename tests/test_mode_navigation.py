@@ -54,6 +54,15 @@ def test_modes_group_all_showdown_formats_and_count_only_distinct_played_maps(cl
         ("brawlBall", "Brawlball", 3, 2),
     ]
 
+    survivor, ball = response.context["report"].mode_rows
+    assert survivor.first_places == 1
+    assert (ball.results.victories, ball.results.defeats, ball.results.unknown) == (1, 1, 1)
+    assert 'Top 1 <b>1</b>' in response.text
+    for row in (survivor, ball):
+        src = f"/static/mode-icons/{row.key}.webp"
+        assert f'src="{src}"' in response.text
+        assert client.get(src).headers["content-type"] == "image/webp"
+
     showdown = client.get("/local/modes/showdown").context["report"]
     assert (showdown.totals.entries, showdown.totals.net_trophies) == (5, 21)
     assert showdown.totals.results.winrate is None

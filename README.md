@@ -312,6 +312,8 @@ Une variation entière non nulle est un indice fort pour le type `ranked`. Un z�
 
 Le taux de victoire divise les victoires par les victoires plus les défaites. Solo, Duo et Trio partagent la même ligne par nom de carte et affichent leur volume et leurs trophées. En Duels, `battle.trophyChange` compte une fois pour la carte. Chaque sélection participe à la comparaison des résultats du match.
 
+La page Modes classe les modes du joueur par nombre de parties archivées. Chaque carte affiche le symbole du mode, le volume joué et les résultats connus. En Survivant, le compteur Top 1 indique les premières places observées en Solo, Duo et Trio. [Source des icônes de mode](https://github.com/Brawlify/CDN/tree/b97ef0c5e578bf10750f2f39255703143b869af0/game-modes/regular)
+
 Les distributions Survivant utilisent `battle.rank` pour le joueur en Solo et pour son équipe en Duo ou Trio. Les places valides vont de 1 à 10 en Solo, de 1 à 5 en Duo et de 1 à 4 en Trio standard. Une place manquante ou invalide compte dans le volume, et seuls les classements exploitables entrent dans les fractions et les pourcentages. Le Trio standard applique ta règle des places 1 à 3 comme victoires et de la 4e place comme défaite.
 [Modes Survivant de Supercell](https://support.supercell.com/brawl-stars/fr/articles/game-modes-13.html) · [Exemple d’une partie Trio à quatre équipes](https://brawlify.com/player/R0G2YLUL8/battles)
 
