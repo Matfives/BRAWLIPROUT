@@ -5,20 +5,33 @@ import hmac
 import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import parse_qs
+from time import time
+from urllib.parse import parse_qs, urlencode
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from app import accounts
-from app.config import ConfigurationError, force_secure_cookies, normalize_tag
+from app.config import ConfigurationError, force_secure_cookies, load_email_code_secret, normalize_tag
+from app.email_verification import (
+    REGISTRATION_CONTEXT_SECONDS,
+    EmailCodeDeliveryError,
+    EmailCodeRateLimited,
+    EmailVerificationError,
+    RegistrationEmailVerification,
+)
+from app.resend_email import ResendEmailSender
 
 SESSION_COOKIE = "brawliprout_session"
 FORM_COOKIE = "brawliprout_csrf"
+REGISTRATION_COOKIE = "brawliprout_registration"
+CHALLENGE_COOKIE = "brawliprout_email_request"
 NO_STORE = {"Cache-Control": "no-store"}
+REGISTRATION_HEADERS = {**NO_STORE, "Referrer-Policy": "no-referrer"}
 FORM_EXPIRED = "Ce formulaire a expiré. Recharge la page et réessaie."
 ACCOUNT_UNAVAILABLE = "Les comptes Brawliprout sont momentanément indisponibles."
+EMAIL_UNAVAILABLE = "L’inscription par email est momentanément indisponible. Tu peux toujours te connecter à un compte existant."
 
 
 @dataclass(frozen=True)
@@ -33,6 +46,10 @@ class AccountSession:
 
 def _session_csrf(token: str) -> str:
     return hmac.digest(token.encode("ascii"), b"brawliprout:csrf", "sha256").hex()
+
+
+def _registration_csrf(context: str) -> str:
+    return hmac.digest(context.encode("ascii"), b"brawliprout:registration:csrf", "sha256").hex() if context else ""
 
 
 def _secure(request: Request) -> bool:
@@ -120,10 +137,158 @@ def _after_auth(request: Request, tag: str | None = None, *, dashboard: bool = F
     return RedirectResponse(path, status_code=303, headers=NO_STORE)
 
 
+def _sign_in(request: Request, response: Response, token: str) -> None:
+    _set_cookie(request, response, SESSION_COOKIE, token, accounts.SESSION_SECONDS)
+    for name in (FORM_COOKIE, REGISTRATION_COOKIE, CHALLENGE_COOKIE):
+        if _read_cookie(request, name):
+            _set_cookie(request, response, name, "", 0)
+
+
+def _registration_form(templates: Jinja2Templates, request: Request, fields: dict[str, str]) -> Response:
+    context_cookie = _read_cookie(request, REGISTRATION_COOKIE)
+    context = context_cookie or accounts.new_token()
+    request_token = _read_cookie(request, CHALLENGE_COOKIE)
+    return_tag = _return_tag(fields.get("joueur", request.query_params.get("joueur", "")))
+    challenge = None
+    delivery_retry_at = 0
+
+    def render(
+        *, status: int = 200, error: str | None = None, retry_after: int = 0,
+        send_delay: int = 0, email_available: bool = True,
+    ) -> Response:
+        now = int(time())
+        masked_email = None
+        if challenge is not None:
+            local, _, domain = challenge.email.rpartition("@")
+            masked_email = f"{local[:1]}••••@{domain}"
+        headers = dict(REGISTRATION_HEADERS)
+        if retry_after:
+            headers["Retry-After"] = str(retry_after)
+        response = templates.TemplateResponse(
+            request=request,
+            name="registration.html",
+            context={
+                "csrf_token": _registration_csrf(context), "return_tag": return_tag,
+                "masked_email": masked_email, "error": error, "email_available": email_available,
+                "server_now": now, "expires_at": challenge.expires_at if challenge else 0,
+                "resend_at": max(challenge.resend_at if challenge else 0, delivery_retry_at, now + send_delay),
+                "code_available": bool(challenge and challenge.state == "sent" and challenge.expires_at > now),
+                "username": fields.get("username", "")[:32],
+                "password_min": accounts.PASSWORD_MIN, "password_max": accounts.PASSWORD_MAX,
+            },
+            status_code=status,
+            headers=headers,
+        )
+        if not context_cookie:
+            _set_cookie(request, response, REGISTRATION_COOKIE, context, REGISTRATION_CONTEXT_SECONDS)
+        return response
+
+    if request.method == "POST" and not _csrf_matches(fields, _registration_csrf(context_cookie)):
+        return render(status=403, error=FORM_EXPIRED)
+    if current_session(request) is not None:
+        return _after_auth(request, return_tag, dashboard=True)
+
+    action = fields.get("action", "")
+    if request.method == "POST" and action not in {"send", "resend", "change", "complete"}:
+        return render(status=400, error="Commence par demander un code de vérification.")
+
+    try:
+        load_email_code_secret()
+        service = RegistrationEmailVerification(_archive_path(request), ResendEmailSender(), clock=time)
+        challenge = service.registration_challenge(request_token, context=context)
+        delivery_retry_at = int(time()) + service.delivery_retry_after()
+    except ConfigurationError:
+        return render(
+            status=503 if request.method == "POST" else 200, error=EMAIL_UNAVAILABLE, email_available=False,
+        )
+    except (sqlite3.Error, OSError):
+        return render(status=503, error=ACCOUNT_UNAVAILABLE, email_available=False)
+    if challenge is not None:
+        return_tag = challenge.return_tag
+    if request.method == "GET":
+        if request_token and challenge is None:
+            response = render(error="Ta demande a expiré. Saisis ton adresse pour recevoir un nouveau code.")
+            _set_cookie(request, response, CHALLENGE_COOKIE, "", 0)
+            return response
+        return render()
+
+    # L'adresse vient de l'ASGI, après traitement des en-têtes par le proxy de confiance.
+    ip = request.client.host if request.client is not None else ""
+    try:
+        if action == "change":
+            service.cancel_registration(context)
+            path = request.url_for("account_register").path
+            if return_tag:
+                path += "?" + urlencode({"joueur": return_tag[1:]})
+            response = RedirectResponse(path, status_code=303, headers=REGISTRATION_HEADERS)
+            _set_cookie(request, response, REGISTRATION_COOKIE, accounts.new_token(), REGISTRATION_CONTEXT_SECONDS)
+            _set_cookie(request, response, CHALLENGE_COOKIE, "", 0)
+            return response
+
+        if action in {"send", "resend"}:
+            if action == "send" and challenge is not None:
+                return render(status=409, error="Pour utiliser une autre adresse, choisis Modifier l’adresse.")
+            if action == "resend" and challenge is None:
+                return render(status=409, error="Ta demande a expiré. Saisis ton adresse pour recevoir un nouveau code.")
+            address = challenge.email if challenge is not None else fields.get("email", "")
+            issued = service.request_code(address, context=context, ip=ip, keep_context=True, return_tag=return_tag)
+            response = RedirectResponse(request.url_for("account_register").path, status_code=303, headers=REGISTRATION_HEADERS)
+            _set_cookie(request, response, REGISTRATION_COOKIE, context, REGISTRATION_CONTEXT_SECONDS)
+            _set_cookie(request, response, CHALLENGE_COOKIE, issued.token, REGISTRATION_CONTEXT_SECONDS)
+            return response
+
+        if challenge is None:
+            return render(status=409, error="Ta demande a expiré. Saisis ton adresse pour recevoir un nouveau code.")
+        if challenge.expires_at <= time():
+            return render(status=410, error="Ce code a expiré. Demande un nouveau code.")
+        if challenge.state != "sent":
+            return render(status=422, error="Ce code n’est plus actif. Demande un nouveau code.")
+        password = fields.get("password", "")
+        if password != fields.get("password_confirmation", ""):
+            return render(status=400, error="Les mots de passe doivent être identiques.")
+        result = service.confirm_registration(
+            request_token, fields.get("code", ""), context=context, ip=ip,
+            username=fields.get("username", ""), password=password,
+        )
+        if result.session_token is not None:
+            response = _after_auth(request, return_tag, dashboard=True)
+            response.headers["Referrer-Policy"] = REGISTRATION_HEADERS["Referrer-Policy"]
+            _sign_in(request, response, result.session_token)
+            return response
+        if result.retry_after:
+            return render(status=429, error="Trop de tentatives de vérification. Réessaie plus tard.", retry_after=result.retry_after)
+        if result.error == "username":
+            return render(status=409, error="Ce pseudo est déjà utilisé.")
+        if result.error == "unavailable":
+            return render(status=409, error="Cette inscription n’a pas pu aboutir. Connecte-toi si tu as déjà un compte.")
+        return render(status=422, error="Le code est incorrect ou n’est plus actif.")
+    except EmailCodeRateLimited as error:
+        return render(
+            status=429, error="Attends avant de demander un autre code.", retry_after=error.retry_after,
+            send_delay=error.retry_after,
+        )
+    except EmailCodeDeliveryError as error:
+        if action == "resend":
+            try:
+                challenge = service.registration_challenge(request_token, context=context)
+            except (sqlite3.Error, OSError, ConfigurationError):
+                return render(status=503, error=ACCOUNT_UNAVAILABLE)
+        if error.retry_after is not None:
+            return render(
+                status=429, error="L’envoi est momentanément limité. Réessaie après le délai indiqué.",
+                retry_after=error.retry_after, send_delay=error.retry_after,
+            )
+        return render(status=503, error="L’envoi du code a échoué. Réessaie dans un instant.")
+    except (EmailVerificationError, accounts.AccountError) as error:
+        return render(status=400, error=str(error))
+    except (sqlite3.Error, OSError, ConfigurationError):
+        return render(status=503, error=ACCOUNT_UNAVAILABLE)
+
+
 def account_router(templates: Jinja2Templates) -> APIRouter:
     router = APIRouter()
 
-    def account_form(request: Request, fields: dict[str, str], *, register: bool) -> Response:
+    def login_form(request: Request, fields: dict[str, str]) -> Response:
         return_tag = _return_tag(fields.get("joueur", request.query_params.get("joueur", "")))
         return_dashboard = fields.get("retour", request.query_params.get("retour")) == "profil"
         if current_session(request) is not None:
@@ -140,17 +305,15 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
                 try:
                     ip = request.client.host if request.client is not None else "local"
                     path = _archive_path(request)
-                    retry_after = accounts.reserve_attempt(path, ip, username=None if register else username)
+                    retry_after = accounts.reserve_attempt(path, ip, username=username)
                     if retry_after:
                         status, error = 429, "Trop de tentatives. Réessaie dans quelques minutes."
                     else:
                         password = fields.get("password", "")
-                        action = accounts.create_account if register else accounts.authenticate
-                        token = action(path, username, password)
+                        token = accounts.authenticate(path, username, password)
                         if token:
                             response = _after_auth(request, return_tag, dashboard=return_dashboard)
-                            _set_cookie(request, response, SESSION_COOKIE, token, accounts.SESSION_SECONDS)
-                            _set_cookie(request, response, FORM_COOKIE, "", 0)
+                            _sign_in(request, response, token)
                             return response
                         status, error = 401, "Pseudo ou mot de passe incorrect."
                 except accounts.AccountError as invalid:
@@ -165,7 +328,7 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
             request=request,
             name="account_form.html",
             context={
-                "register": register, "return_tag": return_tag, "return_dashboard": return_dashboard,
+                "return_tag": return_tag, "return_dashboard": return_dashboard,
                 "csrf_token": csrf_token, "username": username[:32],
                 "password_min": accounts.PASSWORD_MIN, "password_max": accounts.PASSWORD_MAX, "error": error,
             },
@@ -179,12 +342,12 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
     @router.api_route("/connexion", methods=["GET", "POST"], response_class=HTMLResponse)
     async def account_login(request: Request) -> Response:
         fields = await read_account_form(request) if request.method == "POST" else {}
-        return await asyncio.to_thread(account_form, request, fields, register=False)
+        return await asyncio.to_thread(login_form, request, fields)
 
     @router.api_route("/inscription", methods=["GET", "POST"], response_class=HTMLResponse)
     async def account_register(request: Request) -> Response:
         fields = await read_account_form(request) if request.method == "POST" else {}
-        return await asyncio.to_thread(account_form, request, fields, register=True)
+        return await asyncio.to_thread(_registration_form, templates, request, fields)
 
     @router.post("/deconnexion")
     async def account_logout(request: Request) -> Response:

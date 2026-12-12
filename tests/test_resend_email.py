@@ -90,11 +90,14 @@ def test_resend_and_code_secrets_must_be_distinct(configured, monkeypatch):
     assert API_KEY not in str(error.value)
 
 
-def test_application_starts_and_keeps_registration_available_without_email_config(client_factory):
+def test_application_starts_without_email_config(client_factory, monkeypatch):
+    monkeypatch.delenv("BRAWL_EMAIL_CODE_SECRET")
     client, _ = client_factory()
     with client:
         assert client.get("/").status_code == 200
-        assert client.get("/inscription").status_code == 200
+        registration = client.get("/inscription")
+        assert registration.status_code == 200
+        assert "L’inscription par email est momentanément indisponible" in registration.text
 
 
 @pytest.mark.parametrize(("email", "code"), [

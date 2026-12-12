@@ -11,7 +11,7 @@ from email_validator import validate_email
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from app.config import ROOT_DIR, ConfigurationError
-from app.email_verification import EmailCodeDeliveryError, EmailVerificationError, normalize_email
+from app.email_verification import EmailCodeDeliveryError, EmailVerificationError, RESEND_SECONDS, normalize_email
 
 RESEND_URL = "https://api.resend.com/emails"
 RESEND_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
@@ -26,9 +26,8 @@ TEMPLATES = Environment(
 
 class ResendDeliveryError(EmailCodeDeliveryError):
     def __init__(self, message: str, *, status_code: int | None = None, retry_after: int | None = None):
-        super().__init__(message)
+        super().__init__(message, retry_after=retry_after)
         self.status_code = status_code
-        self.retry_after = retry_after
 
 
 class _TestCommandParser(argparse.ArgumentParser):
@@ -53,11 +52,10 @@ def _http_error(response: httpx.Response) -> ResendDeliveryError:
     status = response.status_code
     if status == 429:
         retry = response.headers.get("retry-after") or response.headers.get("ratelimit-reset", "")
-        delay = int(retry) if re.fullmatch(r"[0-9]{1,9}", retry) else None
-        message = "Resend limite les envois."
-        if delay is not None:
-            message += f" Réessaie dans {delay} s."
-        return ResendDeliveryError(message, status_code=status, retry_after=delay)
+        delay = int(retry) if re.fullmatch(r"[0-9]{1,9}", retry) else RESEND_SECONDS
+        return ResendDeliveryError(
+            f"Resend limite les envois. Réessaie dans {delay} s.", status_code=status, retry_after=delay,
+        )
     if status in {401, 403}:
         message = "Resend a refusé la clé d’envoi ou ses permissions."
     elif status == 422:

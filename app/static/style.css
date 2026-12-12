@@ -237,6 +237,58 @@ h1 > span { color: var(--gold); }
 .roster-filters.player-search-form { grid-template-columns: minmax(0, 1fr) auto; max-width: 32rem; }
 .roster-filters.account-form { grid-template-columns: minmax(0, 1fr); margin-top: 18px; }
 .account-form .refresh-button { justify-self: start; }
+.registration-page { width: min(100%, 34rem); margin-block: clamp(24px, 5vw, 64px); }
+.registration-page h1 { margin-bottom: 8px; }
+.registration-steps { display: flex; padding: 0; margin: 0 0 18px; gap: 14px; list-style: none; }
+.registration-steps li { flex: 1; padding-bottom: 6px; border-bottom: 2px solid var(--border); color: var(--muted); font-size: 13px; font-weight: 650; }
+.registration-steps [aria-current] { border-color: var(--gold); color: var(--gold); }
+.registration-email { overflow-wrap: anywhere; }
+.registration-email strong { color: var(--text); }
+.registration-status {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+.registration-status strong, .registration-delay strong { color: var(--gold); font-variant-numeric: tabular-nums; }
+.registration-notice { margin-top: 14px; }
+.registration-delay { margin-top: 10px; color: var(--muted); font-size: 13px; }
+.registration-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.registration-actions button { min-height: 44px; border: 1px solid var(--border); }
+.registration-actions .roster-clear { padding-inline: 10px; }
+.registration-form .refresh-button { justify-self: stretch; min-height: 46px; }
+.registration-page button:disabled { opacity: .58; cursor: not-allowed; box-shadow: none; }
+.registration-login { margin-top: 18px; color: var(--muted); font-size: 14px; }
+.registration-login a { color: var(--gold); }
+.registration-otp { width: min(100%, 20rem); }
+.registration-otp input { font: 700 22px Consolas, monospace; letter-spacing: .16em; }
+.registration-otp-enhanced { position: relative; padding-inline: 0; border: 0; background: transparent; }
+.registration-otp-enhanced input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: transparent;
+  caret-color: transparent;
+}
+.registration-otp-cells:not([hidden]) { display: grid; width: 100%; gap: clamp(4px, 1.5vw, 8px); grid-template-columns: repeat(6, minmax(0, 1fr)); pointer-events: none; }
+.registration-otp-cells span { display: grid; min-height: 48px; place-content: center; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--gold); font: 700 22px Consolas, monospace; }
+.registration-password-toggle { padding-inline: 8px; min-height: 44px; border: 0; border-radius: 7px; color: var(--gold); background: transparent; cursor: pointer; }
+.registration-password-toggle:hover { text-decoration: underline; }
+.registration-strength:not([hidden]) { display: grid; gap: 3px; }
+.registration-strength meter { width: 100%; }
+.registration-strength meter::-webkit-meter-optimum-value { background: var(--gold); }
+@media (forced-colors: active) {
+  .registration-otp-enhanced input { position: static; color: CanvasText; caret-color: auto; }
+  .registration-otp-cells:not([hidden]) { display: none; }
+}
 .ranked-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ranked-reset, .goal-remove {
   display: inline-flex;

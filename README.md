@@ -73,7 +73,7 @@ Le total du profil ouvre **Évolution des trophées** (`/joueurs/TAG/trophees`).
 
 ## Comptes Brawliprout et profil principal
 
-Depuis **Se connecter** en haut à droite, crée un compte avec un pseudo et un mot de passe d’au moins 12 caractères. Sur un profil recherché, clique sur **Définir comme profil principal**. Si tu es déconnecté, connecte-toi ou inscris-toi, puis confirme ton choix sur le profil. Pour le changer, confirme un autre profil.
+Depuis **Se connecter** en haut à droite, ouvre **Créer un compte**. Demande un code par email, puis renseigne le code, ton pseudo et un mot de passe d’au moins 12 caractères. Sur un profil recherché, clique sur **Définir comme profil principal**. Si tu es déconnecté, connecte-toi ou inscris-toi, puis confirme ton choix sur le profil. Pour le changer, confirme un autre profil.
 
 Ouvre le menu de compte avec l’initiale de ton pseudo, puis choisis **Mon profil** (`/tableau-de-bord`). Ce tableau de bord charge le tag principal du compte connecté et retrouve ce choix après reconnexion. Si tu viens de créer ton compte, il te guide vers la recherche. Les liens **Mes brawlers**, **Modes**, **Classé** et **Évolution du compte** utilisent le même joueur.
 
@@ -85,15 +85,43 @@ La configuration Compose HTTPS active les cookies Secure. Pour un lancement dire
 
 ### Vérification email
 
-Le service interne `RegistrationEmailVerification` prépare l’inscription par code. Le premier appel initialise le schéma SQLite. La migration ajoute `email`, `email_key` et `email_verified_at` aux comptes, un index unique pour les emails vérifiés et deux tables pour les demandes et les limites. Les comptes existants ont des valeurs nulles pour les champs email et continuent de se connecter avec leur pseudo.
+L’inscription sur `/inscription` utilise `RegistrationEmailVerification`. Le premier envoi initialise le schéma SQLite. La migration ajoute les champs d’email aux comptes, un index unique pour les emails vérifiés et les tables de demandes, de quotas et de délai du fournisseur. Elle ajoute aussi l’expiration du contexte et le tag de retour aux demandes du sprint 14.1. Les comptes historiques continuent de se connecter avec leur pseudo et leur mot de passe.
 
 `BRAWL_EMAIL_CODE_SECRET` doit contenir 32 octets aléatoires encodés en 64 caractères hexadécimaux. Utilise `secrets.token_hex(32)` pour générer cette clé, distincte de celle de Resend. Une clé absente ou invalide bloque la vérification. Une rotation invalide les codes en cours et laisse les quotas récents du nouveau format en place. Conserve la clé du sprint 14.1 au moins une heure après la mise à jour si des quotas de cet ancien format existent encore.
 
 Les codes à six chiffres expirent après cinq minutes. SQLite stocke uniquement leur empreinte HMAC-SHA256. Le service autorise un envoi toutes les 60 secondes et, sur une heure glissante, cinq envois et cinq essais par email, ainsi que vingt envois et cinquante essais par IP. Une demande qui atteint le fournisseur reste comptée si l’envoi échoue. Le renvoi remplace le code dans le même contexte et conserve les compteurs. La comparaison ignore la casse après normalisation du domaine, en conservant les points et les suffixes `+` de l’adresse. [Normalisation avec email-validator](https://github.com/JoshData/python-email-validator)
 
-`ResendEmailSender` implémente `EmailCodeSender`. Il envoie une version HTML et une version texte à un seul destinataire. Une erreur réseau ou HTTP 5xx déclenche une relance avec la même clé d’idempotence et le même contenu. Une réponse 429 arrête cet envoi et prend en compte le délai de reprise indiqué par Resend. [Envoi avec Resend](https://resend.com/docs/api-reference/emails/send-email) · [Clés d’idempotence](https://resend.com/docs/dashboard/emails/idempotency-keys)
+`ResendEmailSender` implémente `EmailCodeSender`. Il envoie une version HTML et une version texte à un seul destinataire. Une erreur réseau ou HTTP 5xx déclenche une relance avec la même clé d’idempotence et le même contenu. Après une réponse 429, l’application conserve en SQLite le délai de reprise indiqué par Resend. [Envoi avec Resend](https://resend.com/docs/api-reference/emails/send-email) · [Clés d’idempotence](https://resend.com/docs/dashboard/emails/idempotency-keys) · [Limites de l’API Resend](https://resend.com/changelog/api-rate-limit)
 
-Les futures routes d’inscription fourniront un contexte aléatoire lu depuis un cookie sécurisé. Elles vérifieront le CSRF des actions POST et utiliseront l’IP déterminée par le serveur derrière le proxy. Le pseudo et le mot de passe sont fournis avec le code au moment de la création atomique du compte. Les échecs de validation renvoient le même résultat générique. [Vérification d’email et prévention de l’énumération](https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html)
+Deux cookies temporaires HttpOnly et SameSite=Lax lient le formulaire à sa demande. Ils expirent après 15 minutes et sont supprimés à la connexion. Le serveur vérifie le CSRF à chaque action, même sans JavaScript. Le pseudo et le mot de passe sont fournis avec le code lors de la création atomique du compte et de sa session. La réponse à la demande de code est identique pour une adresse déjà vérifiée. [Vérification d’email et prévention de l’énumération](https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html)
+
+En production, Caddy fournit l’IP client à Uvicorn sur le réseau privé de Compose. Vérifie que le port Uvicorn reste privé et que `BRAWL_SECURE_COOKIES=1` avant d’activer l’inscription. [En-têtes transmis par Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults) · [Proxy et Uvicorn](https://uvicorn.dev/settings/#http)
+
+#### Tester une inscription avec Resend sous PowerShell
+
+Depuis le dépôt, dans un terminal dédié avec les dépendances installées, lance Uvicorn sur le port 8002. Le test utilise une nouvelle base dans le dossier temporaire Windows et laisse la collecte Supercell désactivée. Utilise une clé Resend autorisée pour le domaine de l’adresse d’envoi.
+
+```powershell
+$env:BRAWL_EMAIL_PROVIDER = 'resend'
+$env:BRAWL_EMAIL_FROM = 'Brawliprout <noreply@mail.brawliprout.fr>'
+$env:BRAWL_EMAIL_CODE_SECRET = .\.venv\Scripts\python.exe -c 'import secrets; print(secrets.token_hex(32))'
+$env:BRAWL_DB_PATH = Join-Path $env:TEMP "brawliprout-inscription-$([guid]::NewGuid()).sqlite3"
+$env:BRAWL_API_TOKEN = ' '
+$env:BRAWL_PLAYER_TAG = ' '
+$env:BRAWL_SECURE_COOKIES = '0'
+$resendCredential = [pscredential]::new('resend', (Read-Host 'Clé API Resend' -AsSecureString))
+try {
+    $env:RESEND_API_KEY = $resendCredential.GetNetworkCredential().Password
+    .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8002 --no-proxy-headers
+}
+finally {
+    $env:RESEND_API_KEY = $null
+    $env:BRAWL_EMAIL_CODE_SECRET = $null
+    $resendCredential = $null
+}
+```
+
+Ouvre [l’inscription locale](http://127.0.0.1:8002/inscription), saisis une adresse que tu contrôles et clique sur **Recevoir mon code** pour déclencher l’envoi. Actualise la page avant de coller le code reçu. Termine l’inscription et vérifie que le tableau de bord s’ouvre. Ferme ce terminal après le test pour revenir à ta configuration habituelle.
 
 #### Test manuel Resend sous PowerShell
 

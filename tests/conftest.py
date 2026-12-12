@@ -1,4 +1,5 @@
 import json
+import secrets
 from pathlib import Path
 from unittest.mock import patch
 
@@ -6,7 +7,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config
+from app import account_pages, config
 from app.collection import Collector
 
 # Avant les fixtures, l'import de l'application ne doit pas ouvrir le .env réel.
@@ -72,9 +73,27 @@ def collector_factory(archive_path, profile, battlelog):
 
 
 @pytest.fixture
-def client_factory(collector_factory):
+def registration_mailer(monkeypatch, isolated_config):
+    class Mailer:
+        def __init__(self):
+            self.messages = []
+            self.failure = None
+
+        def send_code(self, email, code):
+            self.messages.append((email, code))
+            if self.failure is not None:
+                raise self.failure
+
+    mailer = Mailer()
+    monkeypatch.setenv("BRAWL_EMAIL_CODE_SECRET", secrets.token_hex(32))
+    monkeypatch.setattr(account_pages, "ResendEmailSender", lambda: mailer)
+    return mailer
+
+
+@pytest.fixture
+def client_factory(collector_factory, registration_mailer):
     def make_client(handler=None):
         _, requests = collector_factory(handler)
-        return TestClient(main.app), requests
+        return TestClient(main.app, client=("192.0.2.1", 50000)), requests
 
     return make_client
