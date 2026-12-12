@@ -1,0 +1,20 @@
+{% if test -%}
+Message de test. Le code est fictif et aucune inscription n’est créée par cet envoi.
+
+{% endif -%}
+Bienvenue sur Brawliprout !
+
+Pour terminer la création de ton compte, saisis le code suivant.
+
+{{ code }}
+
+Ce code est valable pendant 5 minutes.
+
+Pour ta sécurité, ne communique jamais ce code à une autre personne.
+
+Si tu n’es pas à l’origine de cette demande, tu peux ignorer cet email.
+
+L’équipe Brawliprout
+https://brawliprout.fr
+
+Brawliprout est un projet indépendant de Supercell.

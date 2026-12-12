@@ -87,11 +87,33 @@ La configuration Compose HTTPS active les cookies Secure. Pour un lancement dire
 
 Le service interne `RegistrationEmailVerification` prépare l’inscription par code. Le premier appel initialise le schéma SQLite. La migration ajoute `email`, `email_key` et `email_verified_at` aux comptes, un index unique pour les emails vérifiés et deux tables pour les demandes et les limites. Les comptes existants ont des valeurs nulles pour les champs email et continuent de se connecter avec leur pseudo.
 
-`BRAWL_EMAIL_CODE_SECRET` doit contenir 32 octets aléatoires encodés en 64 caractères hexadécimaux. Utilise `secrets.token_hex(32)` pour générer la clé dédiée. Compose la transmet au conteneur et le service la lit dans l’environnement du processus. Une clé absente ou invalide bloque la vérification. Garde la même clé lors des redémarrages. Une rotation invalide les codes en cours et les compteurs associés à l’ancienne clé.
+`BRAWL_EMAIL_CODE_SECRET` doit contenir 32 octets aléatoires encodés en 64 caractères hexadécimaux. Utilise `secrets.token_hex(32)` pour générer cette clé, distincte de celle de Resend. Une clé absente ou invalide bloque la vérification. Une rotation invalide les codes en cours et laisse les quotas récents du nouveau format en place. Conserve la clé du sprint 14.1 au moins une heure après la mise à jour si des quotas de cet ancien format existent encore.
 
 Les codes à six chiffres expirent après cinq minutes. SQLite stocke uniquement leur empreinte HMAC-SHA256. Le service autorise un envoi toutes les 60 secondes et, sur une heure glissante, cinq envois et cinq essais par email, ainsi que vingt envois et cinquante essais par IP. Une demande qui atteint le fournisseur reste comptée si l’envoi échoue. Le renvoi remplace le code dans le même contexte et conserve les compteurs. La comparaison ignore la casse après normalisation du domaine, en conservant les points et les suffixes `+` de l’adresse. [Normalisation avec email-validator](https://github.com/JoshData/python-email-validator)
 
-Le prochain branchement fournira un adaptateur `EmailCodeSender` et un contexte aléatoire lu depuis un cookie d’inscription sécurisé. Les actions POST devront vérifier le CSRF et utiliser l’IP déterminée par le serveur derrière le proxy. Le pseudo et le mot de passe sont fournis avec le code au moment de la création atomique du compte. Les échecs de validation renvoient le même résultat générique. [Vérification d’email et prévention de l’énumération](https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html)
+`ResendEmailSender` implémente `EmailCodeSender`. Il envoie une version HTML et une version texte à un seul destinataire. Une erreur réseau ou HTTP 5xx déclenche une relance avec la même clé d’idempotence et le même contenu. Une réponse 429 arrête cet envoi et prend en compte le délai de reprise indiqué par Resend. [Envoi avec Resend](https://resend.com/docs/api-reference/emails/send-email) · [Clés d’idempotence](https://resend.com/docs/dashboard/emails/idempotency-keys)
+
+Les futures routes d’inscription fourniront un contexte aléatoire lu depuis un cookie sécurisé. Elles vérifieront le CSRF des actions POST et utiliseront l’IP déterminée par le serveur derrière le proxy. Le pseudo et le mot de passe sont fournis avec le code au moment de la création atomique du compte. Les échecs de validation renvoient le même résultat générique. [Vérification d’email et prévention de l’énumération](https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html)
+
+#### Test manuel Resend sous PowerShell
+
+Compose transmet `BRAWL_EMAIL_PROVIDER`, `BRAWL_EMAIL_FROM`, `RESEND_API_KEY` et `BRAWL_EMAIL_CODE_SECRET` à l’application. Pour le test manuel, utilise une clé d’envoi Resend autorisée pour le domaine vérifié `mail.brawliprout.fr`. [Clés d’envoi Resend](https://resend.com/docs/dashboard/api-keys/introduction)
+
+Dans un terminal PowerShell dédié, depuis le dépôt, saisis la clé de façon masquée et choisis le destinataire. L’option `--send` autorise l’envoi réel d’un message portant la mention **Test** et un code fictif. La commande fonctionne indépendamment de la base SQLite et de la clé HMAC.
+
+```powershell
+$env:BRAWL_EMAIL_PROVIDER = 'resend'
+$env:BRAWL_EMAIL_FROM = 'Brawliprout <noreply@mail.brawliprout.fr>'
+$resendCredential = [pscredential]::new('resend', (Read-Host 'Clé API Resend' -AsSecureString))
+try {
+    $env:RESEND_API_KEY = $resendCredential.GetNetworkCredential().Password
+    .\.venv\Scripts\python.exe -m app.resend_email --to (Read-Host 'Ton adresse de test') --send
+}
+finally {
+    $env:RESEND_API_KEY = $null
+    $resendCredential = $null
+}
+```
 
 ## Mes favoris
 

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="supported-color-schemes" content="dark">
+  <title>Ton code de vérification Brawliprout</title>
+  <style>
+    @media only screen and (max-width: 480px) {
+      .outer { padding: 18px 12px !important; }
+      .card { padding: 24px 20px !important; }
+      .code { font-size: 34px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#111318;color:#f3f4f7;font-family:'Segoe UI',Arial,sans-serif;">
+  <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#111318">
+    <tr>
+      <td class="outer" align="center" style="padding:40px 16px;">
+        <!--[if mso]><table role="presentation" width="560" border="0" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+        <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#1b1e25"
+               style="max-width:560px;border:1px solid #2b2f38;border-top:4px solid #f5cb5c;border-radius:16px;">
+          <tr>
+            <td class="card" style="padding:30px 32px 32px;color:#f3f4f7;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td aria-hidden="true" width="40" height="40" align="center" valign="middle" bgcolor="#f5cb5c"
+                      style="border-radius:8px;color:#191b21;font-size:23px;font-weight:bold;">B!</td>
+                  <td style="padding-left:12px;font-size:18px;font-weight:bold;letter-spacing:0.03em;">
+                    BRAWLI<span style="color:#f5cb5c;">PROUT</span>
+                  </td>
+                </tr>
+              </table>
+              {% if test %}
+              <p style="margin:20px 0 0;color:#f5cb5c;font-size:14px;line-height:21px;">
+                <strong>Message de test.</strong> Le code est fictif et aucune inscription n’est créée par cet envoi.
+              </p>
+              {% endif %}
+              <h1 style="margin:26px 0 12px;font-size:25px;line-height:32px;font-weight:bold;">Bienvenue sur Brawliprout&nbsp;!</h1>
+              <p style="margin:0 0 18px;font-size:16px;line-height:25px;">Pour terminer la création de ton compte, saisis le code suivant.</p>
+              <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center" bgcolor="#111318" style="padding:16px 8px;border:1px solid #51452b;border-radius:10px;">
+                    <strong class="code" style="color:#f5cb5c;font-family:Consolas,'Courier New',monospace;font-size:40px;line-height:48px;letter-spacing:0.12em;">{{ code }}</strong>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:12px 0 18px;color:#a4a9b5;font-size:14px;line-height:21px;">Ce code est valable pendant <strong style="color:#f3f4f7;">5 minutes</strong>.</p>
+              <p style="margin:0 0 12px;font-size:15px;line-height:23px;">Pour ta sécurité, ne communique jamais ce code à une autre personne.</p>
+              <p style="margin:0 0 20px;font-size:15px;line-height:23px;">Si tu n’es pas à l’origine de cette demande, tu peux ignorer cet email.</p>
+              <p style="margin:0;font-size:15px;line-height:23px;">L’équipe Brawliprout<br>
+                <a href="https://brawliprout.fr" style="color:#f5cb5c;text-decoration:underline;">https://brawliprout.fr</a>
+              </p>
+              <p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #2b2f38;color:#a4a9b5;font-size:13px;line-height:19px;">
+                Brawliprout est un projet indépendant de Supercell.
+              </p>
+            </td>
+          </tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

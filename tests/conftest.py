@@ -33,6 +33,9 @@ def isolated_config(monkeypatch, tmp_path):
     monkeypatch.delenv("BRAWL_LOCAL_DASHBOARD_ENABLED", raising=False)
     monkeypatch.delenv("BRAWL_SECURE_COOKIES", raising=False)
     monkeypatch.delenv("BRAWL_EMAIL_CODE_SECRET", raising=False)
+    monkeypatch.delenv("BRAWL_EMAIL_PROVIDER", raising=False)
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.delenv("BRAWL_EMAIL_FROM", raising=False)
 
 
 @pytest.fixture

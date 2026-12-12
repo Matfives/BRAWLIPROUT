@@ -7,6 +7,7 @@ import sqlite3
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from hashlib import sha256
 from ipaddress import IPv6Address, ip_address
 from pathlib import Path
 from time import time
@@ -122,7 +123,7 @@ def migrate_email_verification(path: Path) -> None:
         pass
 
 
-def _normalized_email(email: str) -> str:
+def normalize_email(email: str) -> str:
     try:
         address = validate_email(email.strip(), allow_smtputf8=False, check_deliverability=False)
     except EmailNotValidError:
@@ -159,18 +160,23 @@ def _reserve(
     connection: sqlite3.Connection, secret: bytes, now: int, action: str, email_key: str, ip: str,
     *, email_limit: int, ip_limit: int, cooldown: int = 0,
 ) -> int:
-    subjects = (
-        (_mac(secret, "limit-email", email_key), email_limit, cooldown),
-        (_mac(secret, "limit-ip", ip), ip_limit, 0),
+    limits = (
+        ("email", email_key, email_limit, cooldown),
+        ("ip", ip, ip_limit, 0),
     )
+    subjects = []
     retry_after = 0
-    for subject, limit, delay in subjects:
+    for kind, value, limit, delay in limits:
+        # Le sujet reste stable lors des rotations de la clé des codes.
+        subject = sha256(f"brawliprout:email-quotas:{kind}\0{value}".encode("utf-8")).digest()
+        subjects.append(subject)
+        legacy = _mac(secret, f"limit-{kind}", value)
         count, oldest, newest = connection.execute(
             """
             SELECT COUNT(*), MIN(occurred_at), MAX(occurred_at)
-            FROM brawliprout_email_rate_events WHERE action = ? AND subject = ?
+            FROM brawliprout_email_rate_events WHERE action = ? AND subject IN (?, ?)
             """,
-            (action, subject),
+            (action, subject, legacy),
         ).fetchone()
         if count >= limit:
             retry_after = max(retry_after, oldest + WINDOW_SECONDS - now)
@@ -179,7 +185,7 @@ def _reserve(
     if retry_after == 0:
         connection.executemany(
             "INSERT INTO brawliprout_email_rate_events (action, subject, occurred_at) VALUES (?, ?, ?)",
-            ((action, subject, now) for subject, _, _ in subjects),
+            ((action, subject, now) for subject in subjects),
         )
     return retry_after
 
@@ -196,7 +202,7 @@ class RegistrationEmailVerification:
         secret = load_email_code_secret()
         if not accounts.valid_token(context):
             raise EmailVerificationError("Contexte d’inscription invalide.")
-        email = _normalized_email(email)
+        email = normalize_email(email)
         email_key = email.casefold()
         ip = _normalized_ip(ip)
         context_hash = _mac(secret, "context", context)
