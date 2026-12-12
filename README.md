@@ -143,6 +143,25 @@ finally {
 }
 ```
 
+### Récupération du mot de passe
+
+Depuis **Se connecter**, ouvre **Mot de passe oublié ?** (`/mot-de-passe-oublie`). Toute demande pour une adresse valide affiche le même message. Après la réponse HTTP, une tâche recherche l’adresse vérifiée et envoie le code avec Resend si elle la trouve. Les comptes sans adresse vérifiée restent accessibles avec leur pseudo et leur mot de passe. [Récupération de mot de passe selon OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html) · [Tâches après la réponse dans Starlette](https://starlette.dev/background/)
+
+Les demandes de récupération ont leurs propres cookies et leur propre usage `password_reset`. Elles partagent les quotas d’envoi et d’essai de l’inscription par adresse et par IP. La migration ajoute deux colonnes facultatives aux demandes pour lier le code au compte et à la version de son adresse vérifiée. Le code expire en cinq minutes et le renvoi dans le même navigateur invalide le précédent.
+
+Après vérification, SQLite change le hash Argon2id, révoque les sessions du compte et désactive ses demandes de récupération dans la même transaction. Connecte-toi ensuite avec ton nouveau mot de passe. Une notification est envoyée après la mise à jour. Si aucun message n’arrive, attends que le bouton de renvoi soit disponible pour réessayer.
+
+#### Tester la récupération sous PowerShell
+
+Lance le site avec la base temporaire et les variables Resend de la section **Tester une inscription avec Resend sous PowerShell**. Crée un compte de test avec une adresse que tu contrôles et garde sa session ouverte. Dans une fenêtre privée, ouvre la récupération depuis le lien de la page de connexion. Si tu viens de créer le compte, attends 60 secondes après son dernier envoi.
+
+```powershell
+Start-Process 'http://127.0.0.1:8002/connexion'
+.\.venv\Scripts\python.exe -m pytest -q tests/test_password_reset.py tests/test_resend_email.py
+```
+
+Dans la fenêtre privée, demande le code et termine la réinitialisation. Vérifie que le site te ramène à la connexion, que la session du premier navigateur est révoquée et que seul le nouveau mot de passe fonctionne. Contrôle la réception de la notification. Les tests pytest utilisent des expéditeurs simulés.
+
 ## Mes favoris
 
 Sur le profil public d’un joueur, clique sur **Ajouter aux favoris**. Si tu es déconnecté, connecte-toi puis confirme ton choix sur la fiche. Une fois le joueur ajouté, **Mes favoris** affiche son pseudo et son tag sous le formulaire de recherche de l’accueil. **Retirer des favoris** sur sa fiche supprime le raccourci.

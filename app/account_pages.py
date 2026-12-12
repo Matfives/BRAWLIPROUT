@@ -11,14 +11,18 @@ from urllib.parse import parse_qs, urlencode
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from starlette.background import BackgroundTask
 
 from app import accounts
 from app.config import ConfigurationError, force_secure_cookies, load_email_code_secret, normalize_tag
 from app.email_verification import (
-    REGISTRATION_CONTEXT_SECONDS,
+    EMAIL_CONTEXT_SECONDS,
+    PASSWORD_RESET,
+    REGISTRATION,
     EmailCodeDeliveryError,
     EmailCodeRateLimited,
     EmailVerificationError,
+    PasswordResetVerification,
     RegistrationEmailVerification,
 )
 from app.resend_email import ResendEmailSender
@@ -27,11 +31,14 @@ SESSION_COOKIE = "brawliprout_session"
 FORM_COOKIE = "brawliprout_csrf"
 REGISTRATION_COOKIE = "brawliprout_registration"
 CHALLENGE_COOKIE = "brawliprout_email_request"
+RESET_CONTEXT_COOKIE = "brawliprout_password_reset"
+RESET_REQUEST_COOKIE = "brawliprout_reset_request"
 NO_STORE = {"Cache-Control": "no-store"}
-REGISTRATION_HEADERS = {**NO_STORE, "Referrer-Policy": "no-referrer"}
+EMAIL_FORM_HEADERS = {**NO_STORE, "Referrer-Policy": "no-referrer"}
 FORM_EXPIRED = "Ce formulaire a expiré. Recharge la page et réessaie."
 ACCOUNT_UNAVAILABLE = "Les comptes Brawliprout sont momentanément indisponibles."
 EMAIL_UNAVAILABLE = "L’inscription par email est momentanément indisponible. Tu peux toujours te connecter à un compte existant."
+RESET_UNAVAILABLE = "La récupération par email est momentanément indisponible. Réessaie plus tard."
 
 
 @dataclass(frozen=True)
@@ -48,8 +55,8 @@ def _session_csrf(token: str) -> str:
     return hmac.digest(token.encode("ascii"), b"brawliprout:csrf", "sha256").hex()
 
 
-def _registration_csrf(context: str) -> str:
-    return hmac.digest(context.encode("ascii"), b"brawliprout:registration:csrf", "sha256").hex() if context else ""
+def _email_form_csrf(context: str, purpose: str) -> str:
+    return hmac.digest(context.encode("ascii"), f"brawliprout:{purpose}:csrf".encode(), "sha256").hex() if context else ""
 
 
 def _secure(request: Request) -> bool:
@@ -144,11 +151,18 @@ def _sign_in(request: Request, response: Response, token: str) -> None:
             _set_cookie(request, response, name, "", 0)
 
 
-def _registration_form(templates: Jinja2Templates, request: Request, fields: dict[str, str]) -> Response:
-    context_cookie = _read_cookie(request, REGISTRATION_COOKIE)
+def _email_code_form(
+    templates: Jinja2Templates, request: Request, fields: dict[str, str], purpose: str,
+) -> Response:
+    is_reset = purpose == PASSWORD_RESET
+    context_name, token_name = (
+        (RESET_CONTEXT_COOKIE, RESET_REQUEST_COOKIE) if is_reset else (REGISTRATION_COOKIE, CHALLENGE_COOKIE)
+    )
+    form_path = request.url_for("account_password_reset" if is_reset else "account_register").path
+    context_cookie = _read_cookie(request, context_name)
     context = context_cookie or accounts.new_token()
-    request_token = _read_cookie(request, CHALLENGE_COOKIE)
-    return_tag = _return_tag(fields.get("joueur", request.query_params.get("joueur", "")))
+    request_token = _read_cookie(request, token_name)
+    return_tag = None if is_reset else _return_tag(fields.get("joueur", request.query_params.get("joueur", "")))
     challenge = None
     delivery_retry_at = 0
 
@@ -161,18 +175,19 @@ def _registration_form(templates: Jinja2Templates, request: Request, fields: dic
         if challenge is not None:
             local, _, domain = challenge.email.rpartition("@")
             masked_email = f"{local[:1]}••••@{domain}"
-        headers = dict(REGISTRATION_HEADERS)
+        headers = dict(EMAIL_FORM_HEADERS)
         if retry_after:
             headers["Retry-After"] = str(retry_after)
         response = templates.TemplateResponse(
             request=request,
-            name="registration.html",
+            name="email_code_form.html",
             context={
-                "csrf_token": _registration_csrf(context), "return_tag": return_tag,
+                "csrf_token": _email_form_csrf(context, purpose), "return_tag": return_tag,
+                "is_reset": is_reset, "form_path": form_path,
                 "masked_email": masked_email, "error": error, "email_available": email_available,
                 "server_now": now, "expires_at": challenge.expires_at if challenge else 0,
                 "resend_at": max(challenge.resend_at if challenge else 0, delivery_retry_at, now + send_delay),
-                "code_available": bool(challenge and challenge.state == "sent" and challenge.expires_at > now),
+                "code_available": bool(challenge and (is_reset or challenge.state == "sent") and challenge.expires_at > now),
                 "username": fields.get("username", "")[:32],
                 "password_min": accounts.PASSWORD_MIN, "password_max": accounts.PASSWORD_MAX,
             },
@@ -180,26 +195,31 @@ def _registration_form(templates: Jinja2Templates, request: Request, fields: dic
             headers=headers,
         )
         if not context_cookie:
-            _set_cookie(request, response, REGISTRATION_COOKIE, context, REGISTRATION_CONTEXT_SECONDS)
+            _set_cookie(request, response, context_name, context, EMAIL_CONTEXT_SECONDS)
         return response
 
-    if request.method == "POST" and not _csrf_matches(fields, _registration_csrf(context_cookie)):
+    if request.method == "POST" and not _csrf_matches(fields, _email_form_csrf(context_cookie, purpose)):
         return render(status=403, error=FORM_EXPIRED)
-    if current_session(request) is not None:
+    if not is_reset and current_session(request) is not None:
         return _after_auth(request, return_tag, dashboard=True)
 
     action = fields.get("action", "")
     if request.method == "POST" and action not in {"send", "resend", "change", "complete"}:
-        return render(status=400, error="Commence par demander un code de vérification.")
+        return render(status=400, error="Commence par demander un code.")
 
     try:
         load_email_code_secret()
-        service = RegistrationEmailVerification(_archive_path(request), ResendEmailSender(), clock=time)
-        challenge = service.registration_challenge(request_token, context=context)
-        delivery_retry_at = int(time()) + service.delivery_retry_after()
+        sender = ResendEmailSender()
+        if is_reset:
+            service = PasswordResetVerification(_archive_path(request), sender, clock=time)
+        else:
+            service = RegistrationEmailVerification(_archive_path(request), sender, clock=time)
+            delivery_retry_at = int(time()) + service.delivery_retry_after()
+        challenge = service.challenge(request_token, context=context)
     except ConfigurationError:
         return render(
-            status=503 if request.method == "POST" else 200, error=EMAIL_UNAVAILABLE, email_available=False,
+            status=503 if request.method == "POST" else 200,
+            error=RESET_UNAVAILABLE if is_reset else EMAIL_UNAVAILABLE, email_available=False,
         )
     except (sqlite3.Error, OSError):
         return render(status=503, error=ACCOUNT_UNAVAILABLE, email_available=False)
@@ -208,7 +228,7 @@ def _registration_form(templates: Jinja2Templates, request: Request, fields: dic
     if request.method == "GET":
         if request_token and challenge is None:
             response = render(error="Ta demande a expiré. Saisis ton adresse pour recevoir un nouveau code.")
-            _set_cookie(request, response, CHALLENGE_COOKIE, "", 0)
+            _set_cookie(request, response, token_name, "", 0)
             return response
         return render()
 
@@ -216,13 +236,13 @@ def _registration_form(templates: Jinja2Templates, request: Request, fields: dic
     ip = request.client.host if request.client is not None else ""
     try:
         if action == "change":
-            service.cancel_registration(context)
-            path = request.url_for("account_register").path
+            service.cancel(context)
+            path = form_path
             if return_tag:
                 path += "?" + urlencode({"joueur": return_tag[1:]})
-            response = RedirectResponse(path, status_code=303, headers=REGISTRATION_HEADERS)
-            _set_cookie(request, response, REGISTRATION_COOKIE, accounts.new_token(), REGISTRATION_CONTEXT_SECONDS)
-            _set_cookie(request, response, CHALLENGE_COOKIE, "", 0)
+            response = RedirectResponse(path, status_code=303, headers=EMAIL_FORM_HEADERS)
+            _set_cookie(request, response, context_name, accounts.new_token(), EMAIL_CONTEXT_SECONDS)
+            _set_cookie(request, response, token_name, "", 0)
             return response
 
         if action in {"send", "resend"}:
@@ -231,28 +251,50 @@ def _registration_form(templates: Jinja2Templates, request: Request, fields: dic
             if action == "resend" and challenge is None:
                 return render(status=409, error="Ta demande a expiré. Saisis ton adresse pour recevoir un nouveau code.")
             address = challenge.email if challenge is not None else fields.get("email", "")
-            issued = service.request_code(address, context=context, ip=ip, keep_context=True, return_tag=return_tag)
-            response = RedirectResponse(request.url_for("account_register").path, status_code=303, headers=REGISTRATION_HEADERS)
-            _set_cookie(request, response, REGISTRATION_COOKIE, context, REGISTRATION_CONTEXT_SECONDS)
-            _set_cookie(request, response, CHALLENGE_COOKIE, issued.token, REGISTRATION_CONTEXT_SECONDS)
+            response = RedirectResponse(form_path, status_code=303, headers=EMAIL_FORM_HEADERS)
+            if isinstance(service, PasswordResetVerification):
+                pending = service.prepare(address, context=context, ip=ip)
+                response.background = BackgroundTask(service.deliver, pending)
+                issued = pending.request
+            else:
+                issued = service.request_code(address, context=context, ip=ip, keep_context=True, return_tag=return_tag)
+            _set_cookie(request, response, context_name, context, EMAIL_CONTEXT_SECONDS)
+            _set_cookie(request, response, token_name, issued.token, EMAIL_CONTEXT_SECONDS)
             return response
 
         if challenge is None:
             return render(status=409, error="Ta demande a expiré. Saisis ton adresse pour recevoir un nouveau code.")
         if challenge.expires_at <= time():
             return render(status=410, error="Ce code a expiré. Demande un nouveau code.")
-        if challenge.state != "sent":
+        if not is_reset and challenge.state != "sent":
             return render(status=422, error="Ce code n’est plus actif. Demande un nouveau code.")
         password = fields.get("password", "")
         if password != fields.get("password_confirmation", ""):
             return render(status=400, error="Les mots de passe doivent être identiques.")
+        if isinstance(service, PasswordResetVerification):
+            reset = service.confirm(request_token, fields.get("code", ""), context=context, ip=ip, password=password)
+            if reset.email is not None:
+                login_path = request.url_for("account_login").path + "?mot-de-passe=reinitialise"
+                response = RedirectResponse(
+                    login_path, status_code=303, headers=EMAIL_FORM_HEADERS,
+                    background=BackgroundTask(service.notify, reset.email),
+                )
+                for name in (context_name, token_name, SESSION_COOKIE, FORM_COOKIE):
+                    _set_cookie(request, response, name, "", 0)
+                return response
+            if reset.retry_after:
+                return render(
+                    status=429, error="Trop de tentatives de vérification. Réessaie plus tard.", retry_after=reset.retry_after,
+                )
+            return render(status=422, error="Le code est incorrect ou n’est plus actif.")
+
         result = service.confirm_registration(
             request_token, fields.get("code", ""), context=context, ip=ip,
             username=fields.get("username", ""), password=password,
         )
         if result.session_token is not None:
             response = _after_auth(request, return_tag, dashboard=True)
-            response.headers["Referrer-Policy"] = REGISTRATION_HEADERS["Referrer-Policy"]
+            response.headers["Referrer-Policy"] = EMAIL_FORM_HEADERS["Referrer-Policy"]
             _sign_in(request, response, result.session_token)
             return response
         if result.retry_after:
@@ -270,7 +312,7 @@ def _registration_form(templates: Jinja2Templates, request: Request, fields: dic
     except EmailCodeDeliveryError as error:
         if action == "resend":
             try:
-                challenge = service.registration_challenge(request_token, context=context)
+                challenge = service.challenge(request_token, context=context)
             except (sqlite3.Error, OSError, ConfigurationError):
                 return render(status=503, error=ACCOUNT_UNAVAILABLE)
         if error.retry_after is not None:
@@ -331,6 +373,7 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
                 "return_tag": return_tag, "return_dashboard": return_dashboard,
                 "csrf_token": csrf_token, "username": username[:32],
                 "password_min": accounts.PASSWORD_MIN, "password_max": accounts.PASSWORD_MAX, "error": error,
+                "password_reset_done": request.method == "GET" and request.query_params.get("mot-de-passe") == "reinitialise",
             },
             status_code=status,
             headers=headers,
@@ -347,7 +390,12 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
     @router.api_route("/inscription", methods=["GET", "POST"], response_class=HTMLResponse)
     async def account_register(request: Request) -> Response:
         fields = await read_account_form(request) if request.method == "POST" else {}
-        return await asyncio.to_thread(_registration_form, templates, request, fields)
+        return await asyncio.to_thread(_email_code_form, templates, request, fields, REGISTRATION)
+
+    @router.api_route("/mot-de-passe-oublie", methods=["GET", "POST"], response_class=HTMLResponse)
+    async def account_password_reset(request: Request) -> Response:
+        fields = await read_account_form(request) if request.method == "POST" else {}
+        return await asyncio.to_thread(_email_code_form, templates, request, fields, PASSWORD_RESET)
 
     @router.post("/deconnexion")
     async def account_logout(request: Request) -> Response:

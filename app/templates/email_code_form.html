@@ -1,7 +1,11 @@
 {% extends 'base.html' %}
-{% set heading = 'Vérifie ton adresse email' if masked_email else 'Créer mon compte' %}
-{% set registration_url = url_for('account_register').path %}
-{% set login_url = url_for('account_login').path ~ ('?joueur=' ~ return_tag[1:] if return_tag else '?retour=profil') %}
+{% if is_reset %}
+  {% set heading = 'Choisis un nouveau mot de passe' if masked_email else 'Mot de passe oublié ?' %}
+  {% set login_url = url_for('account_login').path %}
+{% else %}
+  {% set heading = 'Vérifie ton adresse email' if masked_email else 'Créer mon compte' %}
+  {% set login_url = url_for('account_login').path ~ ('?joueur=' ~ return_tag[1:] if return_tag else '?retour=profil') %}
+{% endif %}
 {% set remaining = [0, expires_at - server_now] | max %}
 {% set wait_seconds = [0, resend_at - server_now] | max %}
 
@@ -19,17 +23,20 @@
 {% block content %}
 <section class="search-home registration-page" aria-labelledby="registration-title" data-registration
          data-server-now="{{ server_now }}" data-expires-at="{{ expires_at }}" data-resend-at="{{ resend_at }}">
-  <ol class="registration-steps" aria-label="Étapes de l’inscription">
+  <ol class="registration-steps" aria-label="{{ 'Étapes de récupération' if is_reset else 'Étapes de l’inscription' }}">
     <li{% if not masked_email %} aria-current="step"{% endif %}>Adresse email</li>
-    <li{% if masked_email %} aria-current="step"{% endif %}>Vérification et compte</li>
+    <li{% if masked_email %} aria-current="step"{% endif %}>{{ 'Nouveau mot de passe' if is_reset else 'Vérification et compte' }}</li>
   </ol>
   <h1 id="registration-title">{{ heading }}</h1>
   {% if masked_email %}
+    {% if is_reset %}
+      <p class="intro-text">Si un compte est associé à cette adresse, tu recevras un code de récupération.</p>
+    {% endif %}
     <p class="intro-text registration-email">Adresse utilisée <strong>{{ masked_email }}</strong></p>
     <div class="registration-status" id="registration-code-status"
          data-code-available="{{ 'true' if code_available else 'false' }}">
       {% if code_available %}
-        <span role="status">Code envoyé</span>
+        <span role="status"{% if is_reset %} hidden{% endif %}>{% if not is_reset %}Code envoyé{% endif %}</span>
         <span>Temps restant <strong id="registration-remaining">{{ duration(remaining) }}</strong></span>
       {% elif remaining == 0 %}
         <span role="status">Code expiré. Demande un nouveau code.</span>
@@ -37,6 +44,8 @@
         <span role="status">Code inactif. Demande un nouveau code.</span>
       {% endif %}
     </div>
+  {% elif is_reset %}
+    <p class="intro-text">Saisis l’adresse email vérifiée de ton compte pour demander un code de récupération.</p>
   {% else %}
     <p class="intro-text">Reçois un code à six chiffres pour vérifier ton adresse email.</p>
   {% endif %}
@@ -47,20 +56,20 @@
 
   {% if masked_email %}
     <div class="registration-actions">
-      <form method="post" action="{{ registration_url }}" data-busy-label="Envoi…">
+      <form method="post" action="{{ form_path }}" data-busy-label="Envoi…">
         {{ action_fields('resend') }}
         <button type="submit" class="roster-clear" data-send-code{% if wait_seconds > 0 %} aria-describedby="registration-delay"{% endif %}>Renvoyer le code</button>
       </form>
-      <form method="post" action="{{ registration_url }}">
+      <form method="post" action="{{ form_path }}">
         {{ action_fields('change') }}
         <button type="submit" class="roster-clear">Modifier l’adresse</button>
       </form>
     </div>
-    <form class="roster-filters account-form registration-form" method="post" action="{{ registration_url }}"
-          autocomplete="off" data-busy-label="Création…">
+    <form class="roster-filters account-form registration-form" method="post" action="{{ form_path }}"
+          autocomplete="off" data-busy-label="{{ 'Réinitialisation…' if is_reset else 'Création…' }}">
       {{ action_fields('complete') }}
       <div class="roster-filter">
-        <label for="registration-code">Code de vérification</label>
+        <label for="registration-code">{{ 'Code de récupération' if is_reset else 'Code de vérification' }}</label>
         <div class="roster-search-box registration-otp">
           <input id="registration-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
                  pattern="[0-9]{6}" maxlength="6" required aria-describedby="registration-code-help">
@@ -70,6 +79,7 @@
         </div>
         <span id="registration-code-help">Les six chiffres du message. Tu peux coller le code entier.</span>
       </div>
+      {% if not is_reset %}
       <div class="roster-filter">
         <label for="registration-username">Pseudo Brawliprout</label>
         <div class="roster-search-box">
@@ -78,8 +88,9 @@
         </div>
         <span id="registration-username-help">3 à 32 caractères. Lettres, chiffres, points, tirets et tirets bas.</span>
       </div>
+      {% endif %}
       <div class="roster-filter">
-        <label for="registration-password">Mot de passe</label>
+        <label for="registration-password">{{ 'Nouveau mot de passe' if is_reset else 'Mot de passe' }}</label>
         <div class="roster-search-box">
           <input id="registration-password" name="password" type="password" autocomplete="new-password"
                  minlength="{{ password_min }}" maxlength="{{ password_max }}" required aria-describedby="registration-password-help">
@@ -100,10 +111,10 @@
                  minlength="{{ password_min }}" maxlength="{{ password_max }}" required>
         </div>
       </div>
-      <button type="submit" class="refresh-button roster-apply" data-create-account>Créer mon compte</button>
+      <button type="submit" class="refresh-button roster-apply" data-create-account>{{ 'Réinitialiser mon mot de passe' if is_reset else 'Créer mon compte' }}</button>
     </form>
   {% else %}
-    <form class="roster-filters account-form registration-form" method="post" action="{{ registration_url }}" data-busy-label="Envoi…">
+    <form class="roster-filters account-form registration-form" method="post" action="{{ form_path }}" data-busy-label="Envoi…">
       {{ action_fields('send') }}
       {% if return_tag %}<input type="hidden" name="joueur" value="{{ return_tag[1:] }}">{% endif %}
       <div class="roster-filter">
@@ -116,6 +127,10 @@
       <button type="submit" class="refresh-button roster-apply" data-send-code{% if wait_seconds > 0 %} aria-describedby="registration-delay"{% endif %}{% if not email_available %} disabled{% endif %}>Recevoir mon code</button>
     </form>
   {% endif %}
-  <p class="registration-login">Déjà un compte ? <a class="ranked-reset" href="{{ login_url }}">Se connecter</a></p>
+  {% if is_reset %}
+    <p class="registration-login"><a class="ranked-reset" href="{{ login_url }}">Retour à la connexion</a></p>
+  {% else %}
+    <p class="registration-login">Déjà un compte ? <a class="ranked-reset" href="{{ login_url }}">Se connecter</a></p>
+  {% endif %}
 </section>
 {% endblock %}

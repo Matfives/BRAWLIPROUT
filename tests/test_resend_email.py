@@ -63,6 +63,30 @@ def test_sends_one_recipient_and_both_message_formats_with_leading_zeros(configu
         assert value not in caplog.text
 
 
+def test_sends_the_recovery_code_and_password_change_notification(configured, caplog):
+    payloads = []
+
+    def handle(request):
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json=ACK)
+
+    sender = _sender(handle)
+    with caplog.at_level(logging.DEBUG):
+        sender.send_password_reset_code(RECIPIENT, CODE)
+        sender.send_password_changed(RECIPIENT)
+    code_mail, notification = payloads
+    assert code_mail["to"] == notification["to"] == [RECIPIENT]
+    assert code_mail["subject"] == "Réinitialise ton mot de passe Brawliprout"
+    assert f">{CODE}</strong>" in code_mail["html"] and f"\n{CODE}\n" in code_mail["text"]
+    for template in ("html", "text"):
+        assert "5 minutes" in code_mail[template] and "Ton mot de passe reste inchangé" in code_mail[template]
+        assert "ne communique jamais ce code" in code_mail[template]
+        assert CODE not in notification[template]
+        assert "modifié" in notification[template] and "sessions" in notification[template]
+    assert notification["subject"] == "Ton mot de passe Brawliprout a été modifié"
+    assert all(value not in caplog.text for value in (API_KEY, CODE, RECIPIENT))
+
+
 @pytest.mark.parametrize(("name", "value"), [
     ("RESEND_API_KEY", None),
     ("RESEND_API_KEY", "cle-invalide"),

@@ -77,7 +77,9 @@ if (registration) {
       remaining.textContent = formatTime(untilExpiry);
     } else if (remaining && !remaining.parentElement.hidden) {
       remaining.parentElement.hidden = true;
-      codeStatus.querySelector('[role="status"]').textContent = "Code expiré. Demande un nouveau code.";
+      const expiryStatus = codeStatus.querySelector('[role="status"]');
+      expiryStatus.hidden = false;
+      expiryStatus.textContent = "Code expiré. Demande un nouveau code.";
     }
   };
   updateTimers();

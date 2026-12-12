@@ -78,11 +78,25 @@ def registration_mailer(monkeypatch, isolated_config):
         def __init__(self):
             self.messages = []
             self.failure = None
+            self.reset_messages = []
+            self.notifications = []
+            self.reset_failure = None
+            self.notification_failure = None
 
         def send_code(self, email, code):
             self.messages.append((email, code))
             if self.failure is not None:
                 raise self.failure
+
+        def send_password_reset_code(self, email, code):
+            self.reset_messages.append((email, code))
+            if self.reset_failure is not None:
+                raise self.reset_failure
+
+        def send_password_changed(self, email):
+            self.notifications.append(email)
+            if self.notification_failure is not None:
+                raise self.notification_failure
 
     mailer = Mailer()
     monkeypatch.setenv("BRAWL_EMAIL_CODE_SECRET", secrets.token_hex(32))

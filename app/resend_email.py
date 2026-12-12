@@ -16,6 +16,8 @@ from app.email_verification import EmailCodeDeliveryError, EmailVerificationErro
 RESEND_URL = "https://api.resend.com/emails"
 RESEND_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
 SUBJECT = "Ton code de vérification Brawliprout"
+PASSWORD_RESET_SUBJECT = "Réinitialise ton mot de passe Brawliprout"
+PASSWORD_CHANGED_SUBJECT = "Ton mot de passe Brawliprout a été modifié"
 TEST_CODE = "000123"
 TEMPLATES = Environment(
     loader=FileSystemLoader(ROOT_DIR / "app" / "templates" / "email"),
@@ -95,16 +97,27 @@ class ResendEmailSender:
     def send_code(self, email: str, code: str) -> None:
         self._send(email, code, test=False)
 
-    def _send(self, email: str, code: str, *, test: bool) -> None:
-        recipient = normalize_email(email)
+    def send_password_reset_code(self, email: str, code: str) -> None:
+        self._send(email, code, test=False, reset=True)
+
+    def send_password_changed(self, email: str) -> None:
+        self._send_message(email, PASSWORD_CHANGED_SUBJECT, code=None)
+
+    def _send(self, email: str, code: str, *, test: bool, reset: bool = False) -> None:
         if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
             raise EmailVerificationError("Le code doit contenir six chiffres.")
+        subject = PASSWORD_RESET_SUBJECT if reset else SUBJECT
+        self._send_message(email, f"[Test] {subject}" if test else subject, code=code, reset=reset, test=test)
+
+    def _send_message(self, email: str, subject: str, *, code: str | None, reset: bool = False, test: bool = False) -> None:
+        recipient = normalize_email(email)
+        context = {"subject": subject, "code": code, "reset": reset, "test": test}
         payload = {
             "from": self._sender,
             "to": [recipient],
-            "subject": f"[Test] {SUBJECT}" if test else SUBJECT,
-            "html": TEMPLATES.get_template("verification.html").render(code=code, test=test),
-            "text": TEMPLATES.get_template("verification.txt").render(code=code, test=test),
+            "subject": subject,
+            "html": TEMPLATES.get_template("verification.html").render(**context),
+            "text": TEMPLATES.get_template("verification.txt").render(**context),
         }
         headers = {
             "Authorization": f"Bearer {self._api_key}",

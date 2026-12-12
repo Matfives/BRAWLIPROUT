@@ -2,9 +2,20 @@
 Message de test. Le code est fictif et aucune inscription n’est créée par cet envoi.
 
 {% endif -%}
+{% if code is none -%}
+Ton mot de passe Brawliprout a été modifié.
+
+Les sessions de ton compte ont été fermées. Tu peux te reconnecter avec ton nouveau mot de passe.
+
+Si tu n’es pas à l’origine du changement, utilise « Mot de passe oublié ? » depuis la page de connexion pour récupérer ton compte.
+{% else -%}
+{% if reset -%}
+Tu as demandé à réinitialiser ton mot de passe.
+
+Voici ton code de récupération.{% else -%}
 Bienvenue sur Brawliprout !
 
-Pour terminer la création de ton compte, saisis le code suivant.
+Pour terminer la création de ton compte, saisis le code suivant.{% endif %}
 
 {{ code }}
 
@@ -13,6 +24,10 @@ Ce code est valable pendant 5 minutes.
 Pour ta sécurité, ne communique jamais ce code à une autre personne.
 
 Si tu n’es pas à l’origine de cette demande, tu peux ignorer cet email.
+{% if reset -%}
+Ton mot de passe reste inchangé.
+{% endif -%}
+{% endif %}
 
 L’équipe Brawliprout
 https://brawliprout.fr

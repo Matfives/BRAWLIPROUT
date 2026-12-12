@@ -141,9 +141,13 @@ def validate_registration(username: str, password: str) -> str:
     username = _username(username)
     if not re.fullmatch(r"[\w.-]{3,32}", username):
         raise AccountError("Choisis un pseudo de 3 à 32 caractères parmi les lettres, chiffres, points, tirets et tirets bas.")
+    validate_password(password)
+    return username
+
+
+def validate_password(password: str) -> None:
     if not PASSWORD_MIN <= len(password) <= PASSWORD_MAX:
         raise AccountError(f"Choisis un mot de passe de {PASSWORD_MIN} à {PASSWORD_MAX} caractères.")
-    return username
 
 
 def create_account(path: Path, username: str, password: str) -> str:
@@ -185,10 +189,15 @@ def authenticate(path: Path, username: str, password: str) -> str | None:
     account_id, password_hash = row
     fresh_hash = PASSWORDS.hash(password) if PASSWORDS.check_needs_rehash(password_hash) else None
     with _write_accounts(path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        # Une réinitialisation peut avoir eu lieu pendant la vérification Argon2id.
+        if connection.execute(
+            "SELECT 1 FROM brawliprout_accounts WHERE id = ? AND password_hash = ?", (account_id, password_hash),
+        ).fetchone() is None:
+            return None
         if fresh_hash is not None:
             connection.execute(
-                "UPDATE brawliprout_accounts SET password_hash = ? WHERE id = ? AND password_hash = ?",
-                (fresh_hash, account_id, password_hash),
+                "UPDATE brawliprout_accounts SET password_hash = ? WHERE id = ?", (fresh_hash, account_id),
             )
         return _add_session(connection, account_id)
 

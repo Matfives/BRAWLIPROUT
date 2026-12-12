@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="supported-color-schemes" content="dark">
-  <title>Ton code de vérification Brawliprout</title>
+  <title>{{ subject }}</title>
   <style>
     @media only screen and (max-width: 480px) {
       .outer { padding: 18px 12px !important; }
@@ -37,8 +37,13 @@
                 <strong>Message de test.</strong> Le code est fictif et aucune inscription n’est créée par cet envoi.
               </p>
               {% endif %}
-              <h1 style="margin:26px 0 12px;font-size:25px;line-height:32px;font-weight:bold;">Bienvenue sur Brawliprout&nbsp;!</h1>
-              <p style="margin:0 0 18px;font-size:16px;line-height:25px;">Pour terminer la création de ton compte, saisis le code suivant.</p>
+              {% if code is none %}
+              <h1 style="margin:26px 0 12px;font-size:25px;line-height:32px;font-weight:bold;">Ton mot de passe a été modifié</h1>
+              <p style="margin:0 0 18px;font-size:16px;line-height:25px;">Les sessions de ton compte Brawliprout ont été fermées. Tu peux te reconnecter avec ton nouveau mot de passe.</p>
+              <p style="margin:0 0 20px;font-size:15px;line-height:23px;">Si tu n’es pas à l’origine du changement, utilise « Mot de passe oublié ? » depuis la page de connexion pour récupérer ton compte.</p>
+              {% else %}
+              <h1 style="margin:26px 0 12px;font-size:25px;line-height:32px;font-weight:bold;">{% if reset %}Réinitialise ton mot de passe{% else %}Bienvenue sur Brawliprout&nbsp;!{% endif %}</h1>
+              <p style="margin:0 0 18px;font-size:16px;line-height:25px;">{% if reset %}Tu as demandé à réinitialiser ton mot de passe. Voici ton code de récupération.{% else %}Pour terminer la création de ton compte, saisis le code suivant.{% endif %}</p>
               <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
                 <tr>
                   <td align="center" bgcolor="#111318" style="padding:16px 8px;border:1px solid #51452b;border-radius:10px;">
@@ -48,7 +53,8 @@
               </table>
               <p style="margin:12px 0 18px;color:#a4a9b5;font-size:14px;line-height:21px;">Ce code est valable pendant <strong style="color:#f3f4f7;">5 minutes</strong>.</p>
               <p style="margin:0 0 12px;font-size:15px;line-height:23px;">Pour ta sécurité, ne communique jamais ce code à une autre personne.</p>
-              <p style="margin:0 0 20px;font-size:15px;line-height:23px;">Si tu n’es pas à l’origine de cette demande, tu peux ignorer cet email.</p>
+              <p style="margin:0 0 20px;font-size:15px;line-height:23px;">Si tu n’es pas à l’origine de cette demande, tu peux ignorer cet email.{% if reset %} Ton mot de passe reste inchangé.{% endif %}</p>
+              {% endif %}
               <p style="margin:0;font-size:15px;line-height:23px;">L’équipe Brawliprout<br>
                 <a href="https://brawliprout.fr" style="color:#f5cb5c;text-decoration:underline;">https://brawliprout.fr</a>
               </p>
