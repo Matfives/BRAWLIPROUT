@@ -83,6 +83,16 @@ Les mots de passe sont hachés avec Argon2id. Les sessions durent sept jours et 
 
 La configuration Compose HTTPS active les cookies Secure. Pour un lancement direct en HTTP sur `http://127.0.0.1:8000/`, conserve `BRAWL_SECURE_COOKIES=0`.
 
+### Vérification email
+
+Le service interne `RegistrationEmailVerification` prépare l’inscription par code. Le premier appel initialise le schéma SQLite. La migration ajoute `email`, `email_key` et `email_verified_at` aux comptes, un index unique pour les emails vérifiés et deux tables pour les demandes et les limites. Les comptes existants ont des valeurs nulles pour les champs email et continuent de se connecter avec leur pseudo.
+
+`BRAWL_EMAIL_CODE_SECRET` doit contenir 32 octets aléatoires encodés en 64 caractères hexadécimaux. Utilise `secrets.token_hex(32)` pour générer la clé dédiée. Compose la transmet au conteneur et le service la lit dans l’environnement du processus. Une clé absente ou invalide bloque la vérification. Garde la même clé lors des redémarrages. Une rotation invalide les codes en cours et les compteurs associés à l’ancienne clé.
+
+Les codes à six chiffres expirent après cinq minutes. SQLite stocke uniquement leur empreinte HMAC-SHA256. Le service autorise un envoi toutes les 60 secondes et, sur une heure glissante, cinq envois et cinq essais par email, ainsi que vingt envois et cinquante essais par IP. Une demande qui atteint le fournisseur reste comptée si l’envoi échoue. Le renvoi remplace le code dans le même contexte et conserve les compteurs. La comparaison ignore la casse après normalisation du domaine, en conservant les points et les suffixes `+` de l’adresse. [Normalisation avec email-validator](https://github.com/JoshData/python-email-validator)
+
+Le prochain branchement fournira un adaptateur `EmailCodeSender` et un contexte aléatoire lu depuis un cookie d’inscription sécurisé. Les actions POST devront vérifier le CSRF et utiliser l’IP déterminée par le serveur derrière le proxy. Le pseudo et le mot de passe sont fournis avec le code au moment de la création atomique du compte. Les échecs de validation renvoient le même résultat générique. [Vérification d’email et prévention de l’énumération](https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html)
+
 ## Mes favoris
 
 Sur le profil public d’un joueur, clique sur **Ajouter aux favoris**. Si tu es déconnecté, connecte-toi puis confirme ton choix sur la fiche. Une fois le joueur ajouté, **Mes favoris** affiche son pseudo et son tag sous le formulaire de recherche de l’accueil. **Retirer des favoris** sur sa fiche supprime le raccourci.

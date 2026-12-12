@@ -1,12 +1,17 @@
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config, main
+from app import config
 from app.collection import Collector
+
+# Avant les fixtures, l'import de l'application ne doit pas ouvrir le .env réel.
+with patch.dict("os.environ", BRAWL_DB_PATH=".pytest_cache/initial.sqlite3"):
+    from app import main
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TEST_TOKEN = "jeton-fictif-secret-pour-les-tests"
@@ -27,6 +32,7 @@ def isolated_config(monkeypatch, tmp_path):
     monkeypatch.delenv("BRAWL_COLLECT_INTERVAL_SECONDS", raising=False)
     monkeypatch.delenv("BRAWL_LOCAL_DASHBOARD_ENABLED", raising=False)
     monkeypatch.delenv("BRAWL_SECURE_COOKIES", raising=False)
+    monkeypatch.delenv("BRAWL_EMAIL_CODE_SECRET", raising=False)
 
 
 @pytest.fixture
