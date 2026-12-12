@@ -1,0 +1,151 @@
+{% extends 'base.html' %}
+{% from 'security_fields.html' import current_password_field, duration, otp_field, password_fields %}
+
+{% set remaining = [0, expires_at - server_now] | max %}
+{% set wait_seconds = [0, resend_at - server_now] | max %}
+{% macro fields(action, pending=false) %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="action" value="{{ action }}">
+  {% if pending %}<input type="hidden" name="change_csrf" value="{{ change_csrf }}">{% endif %}
+{% endmacro %}
+
+{% block title %}Paramètres du compte — BRAWLIPROUT{% endblock %}
+{% block page_scripts %}
+  {% if edit or changing_email %}<script src="{{ url_for('static', path='registration.js').path }}" defer></script>{% endif %}
+{% endblock %}
+{% block navigation %}<a href="{{ url_for('home').path }}">Rechercher un joueur</a>{% endblock %}
+
+{% block content %}
+<section class="account-settings" aria-labelledby="settings-title" data-registration data-server-now="{{ server_now }}"
+         data-expires-at="{{ expires_at }}" data-resend-at="{{ resend_at }}">
+  <header class="settings-heading">
+    <h1 id="settings-title">Paramètres du compte</h1>
+    {% if success %}<p class="registration-status settings-success" role="status">{{ success }}</p>{% endif %}
+    {% if error %}<div class="notice registration-notice" role="alert"><p>{{ error }}</p></div>{% endif %}
+  </header>
+
+  <div class="settings-grid">
+    <section class="settings-card settings-account" aria-labelledby="settings-account-title">
+      <h2 id="settings-account-title">Mon compte</h2>
+      <div class="settings-identity">
+        <div class="settings-owner">
+          <span class="settings-avatar" aria-hidden="true">{{ account.username[0] | upper }}</span>
+          <div>
+            <p class="settings-label">Pseudo Brawliprout</p>
+            <p class="settings-value">{{ account.username }}</p>
+          </div>
+        </div>
+        <div class="settings-primary">
+          <p class="settings-label">Profil Brawl Stars principal</p>
+          {% if account.primary_tag %}
+            {% if account.primary_name %}<p class="settings-value">{{ account.primary_name }}</p>{% endif %}
+            <p class="settings-tag">{{ account.primary_tag }}</p>
+            <a class="ranked-reset" href="{{ url_for('searched_player_profile', tag=account.primary_tag[1:]).path }}">Voir le profil principal</a>
+          {% else %}
+            <p class="settings-copy">Aucun profil principal sélectionné.</p>
+            <a class="ranked-reset" href="{{ url_for('home').path }}">Rechercher un joueur</a>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-card" id="adresse-email" aria-labelledby="settings-email-title">
+      <h2 id="settings-email-title">Adresse email</h2>
+      {% if account_email %}
+        <p class="settings-address"><strong>{{ account_email }}</strong><span class="settings-badge">Vérifiée</span></p>
+      {% else %}
+        <p class="settings-copy">Adresse email non renseignée</p>
+      {% endif %}
+
+      {% if changing_email and edit != 'mot-de-passe' %}
+        <div class="settings-change">
+          {% if old_step %}
+            <h3>Confirme l’adresse actuelle</h3>
+            <p class="settings-copy">Saisis le code envoyé à {{ account_email }}. Tu confirmeras ensuite ta nouvelle adresse.</p>
+          {% else %}
+            <h3>Vérifie la nouvelle adresse</h3>
+            {% if new_step and not success %}<p class="settings-copy">Adresse actuelle confirmée.</p>{% endif %}
+            <p class="settings-copy">Adresse à vérifier <strong>{{ new_email }}</strong></p>
+          {% endif %}
+
+          {% if code_requested %}
+            <div class="registration-status" id="registration-code-status" data-code-available="{{ 'true' if code_available else 'false' }}">
+              {% if code_available %}
+                <span role="status">Code envoyé</span>
+                <span>Temps restant <strong id="registration-remaining">{{ duration(remaining) }}</strong></span>
+              {% elif remaining == 0 %}
+                <span role="status">Code expiré. Demande un nouveau code.</span>
+              {% else %}
+                <span role="status">Code inactif. Demande un nouveau code.</span>
+              {% endif %}
+            </div>
+            <form class="roster-filters account-form" method="post" action="{{ form_path }}"
+                  autocomplete="off" data-busy-label="Vérification…">
+              {{ fields('confirm_email', true) }}
+              {{ otp_field('Code de vérification') }}
+              <button type="submit" class="refresh-button roster-apply" data-create-account>
+                {{ 'Confirmer l’adresse actuelle' if old_step else 'Enregistrer' }}
+              </button>
+            </form>
+          {% endif %}
+
+          {% if wait_seconds > 0 %}
+            <p class="registration-delay" id="registration-delay">Prochain envoi dans <strong id="registration-wait">{{ duration(wait_seconds) }}</strong></p>
+          {% endif %}
+          <div class="settings-actions">
+            <form method="post" action="{{ form_path }}" data-busy-label="Envoi…">
+              {{ fields('send_email', true) }}
+              <button type="submit" class="{{ 'ranked-reset' if code_requested else 'refresh-button roster-apply' }}" data-send-code
+                      {% if wait_seconds > 0 %}aria-describedby="registration-delay"{% endif %}>{{ 'Renvoyer le code' if code_requested else 'Recevoir mon code' }}</button>
+            </form>
+            <form method="post" action="{{ form_path }}">
+              {{ fields('cancel_email', true) }}
+              <button type="submit" class="ranked-reset">Annuler</button>
+            </form>
+          </div>
+        </div>
+      {% elif edit == 'email' %}
+        {% if account_email %}<p class="settings-copy">Un code sera demandé sur l’adresse actuelle, puis sur la nouvelle.</p>{% endif %}
+        <form class="roster-filters account-form" method="post" action="{{ form_path }}" autocomplete="off" data-busy-label="Envoi…">
+          {{ fields('start_email') }}
+          <div class="roster-filter">
+            <label for="settings-email">Nouvelle adresse email</label>
+            <div class="roster-search-box">
+              <input id="settings-email" name="email" type="email" autocomplete="email" autocapitalize="none"
+                     spellcheck="false" maxlength="254" required>
+            </div>
+          </div>
+          {{ current_password_field(password_max) }}
+          <div class="settings-actions">
+            <button type="submit" class="refresh-button roster-apply">Recevoir mon code</button>
+            <a class="ranked-reset" href="{{ form_path }}">Annuler</a>
+          </div>
+        </form>
+      {% else %}
+        <a class="ranked-reset settings-link" href="{{ form_path }}?modifier=email#adresse-email">
+          {{ 'Reprendre la modification' if changing_email else ('Modifier mon adresse email' if account_email else 'Ajouter une adresse email') }}
+        </a>
+      {% endif %}
+    </section>
+
+    <section class="settings-card" id="securite" aria-labelledby="settings-security-title">
+      <h2 id="settings-security-title">Sécurité</h2>
+      <p class="settings-copy">Modifier ton mot de passe ferme tes autres sessions.</p>
+      {% if edit == 'mot-de-passe' %}
+        <form class="roster-filters account-form" method="post" action="{{ form_path }}"
+              autocomplete="off" data-busy-label="Enregistrement…">
+          {{ fields('password') }}
+          {{ current_password_field(password_max) }}
+          {{ password_fields(password_min, password_max, 'Nouveau mot de passe', true) }}
+          <div class="settings-actions">
+            <button type="submit" class="refresh-button roster-apply">Enregistrer</button>
+            <a class="ranked-reset" href="{{ form_path }}">Annuler</a>
+          </div>
+        </form>
+      {% else %}
+        <a class="ranked-reset settings-link" href="{{ form_path }}?modifier=mot-de-passe#securite">Modifier mon mot de passe</a>
+      {% endif %}
+    </section>
+  </div>
+</section>
+{% endblock %}

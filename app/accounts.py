@@ -102,28 +102,31 @@ def reserve_attempt(path: Path, ip: str, *, username: str | None = None) -> int:
         limits = {f"inscription:ip:{ip}": 10}
     else:
         limits = {f"connexion:ip:{ip}": 20, f"connexion:pseudo:{_username(username).casefold()}": 5}
-    limits = {_digest(subject): limit for subject, limit in limits.items()}
     with _write_accounts(path) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        now = int(time())
-        connection.execute("DELETE FROM brawliprout_attempt_limits WHERE expires_at <= ?", (now,))
-        retry_after = 0
-        for subject, limit in limits.items():
-            row = connection.execute(
-                "SELECT attempts, expires_at FROM brawliprout_attempt_limits WHERE subject = ?", (subject,),
-            ).fetchone()
-            if row is not None and row[0] >= limit:
-                retry_after = max(retry_after, row[1] - now)
-        if retry_after:
-            return retry_after
-        connection.executemany(
-            """
-            INSERT INTO brawliprout_attempt_limits (subject, attempts, expires_at) VALUES (?, 1, ?)
-            ON CONFLICT(subject) DO UPDATE SET attempts = attempts + 1
-            """,
-            ((subject, now + ATTEMPT_WINDOW_SECONDS) for subject in limits),
-        )
-        return 0
+        return _reserve_attempts(connection, limits, int(time()))
+
+
+def _reserve_attempts(connection: sqlite3.Connection, limits: dict[str, int], now: int) -> int:
+    subjects = {_digest(subject): limit for subject, limit in limits.items()}
+    connection.execute("DELETE FROM brawliprout_attempt_limits WHERE expires_at <= ?", (now,))
+    retry_after = 0
+    for subject, limit in subjects.items():
+        row = connection.execute(
+            "SELECT attempts, expires_at FROM brawliprout_attempt_limits WHERE subject = ?", (subject,),
+        ).fetchone()
+        if row is not None and row[0] >= limit:
+            retry_after = max(retry_after, row[1] - now)
+    if retry_after:
+        return retry_after
+    connection.executemany(
+        """
+        INSERT INTO brawliprout_attempt_limits (subject, attempts, expires_at) VALUES (?, 1, ?)
+        ON CONFLICT(subject) DO UPDATE SET attempts = attempts + 1
+        """,
+        ((subject, now + ATTEMPT_WINDOW_SECONDS) for subject in subjects),
+    )
+    return 0
 
 
 def _add_session(connection: sqlite3.Connection, account_id: int) -> str:
@@ -135,6 +138,11 @@ def _add_session(connection: sqlite3.Connection, account_id: int) -> str:
         (_digest(token), account_id, now + SESSION_SECONDS),
     )
     return token
+
+
+def _rotate_session(connection: sqlite3.Connection, account_id: int) -> str:
+    connection.execute("DELETE FROM brawliprout_sessions WHERE account_id = ?", (account_id,))
+    return _add_session(connection, account_id)
 
 
 def validate_registration(username: str, password: str) -> str:

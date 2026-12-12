@@ -2,17 +2,29 @@
 Message de test. Le code est fictif et aucune inscription n’est créée par cet envoi.
 
 {% endif -%}
-{% if code is none -%}
+{% if email_action == 'changed' -%}
+Ton adresse email Brawliprout a été modifiée.
+
+L’adresse email de ton compte a été mise à jour. Tes autres sessions ont été fermées.
+
+Si tu n’es pas à l’origine du changement, vérifie la sécurité de ton compte.
+{% elif code is none -%}
 Ton mot de passe Brawliprout a été modifié.
 
-Les sessions de ton compte ont été fermées. Tu peux te reconnecter avec ton nouveau mot de passe.
+{% if keep_current_session %}Tes autres sessions Brawliprout ont été fermées. Ta session actuelle a été renouvelée.{% else %}Les sessions de ton compte ont été fermées. Tu peux te reconnecter avec ton nouveau mot de passe.{% endif %}
 
 Si tu n’es pas à l’origine du changement, utilise « Mot de passe oublié ? » depuis la page de connexion pour récupérer ton compte.
 {% else -%}
 {% if reset -%}
 Tu as demandé à réinitialiser ton mot de passe.
 
-Voici ton code de récupération.{% else -%}
+Voici ton code de récupération.{% elif email_action == 'old' -%}
+Confirme le changement d’adresse sur Brawliprout.
+
+Saisis ce code pour confirmer l’accès à ton adresse actuelle.{% elif email_action == 'new' -%}
+Vérifie ta nouvelle adresse email Brawliprout.
+
+Saisis ce code pour vérifier cette adresse email sur ton compte.{% else -%}
 Bienvenue sur Brawliprout !
 
 Pour terminer la création de ton compte, saisis le code suivant.{% endif %}

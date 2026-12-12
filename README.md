@@ -162,6 +162,62 @@ Start-Process 'http://127.0.0.1:8002/connexion'
 
 Dans la fenêtre privée, demande le code et termine la réinitialisation. Vérifie que le site te ramène à la connexion, que la session du premier navigateur est révoquée et que seul le nouveau mot de passe fonctionne. Contrôle la réception de la notification. Les tests pytest utilisent des expéditeurs simulés.
 
+### Paramètres du compte
+
+Ouvre **Paramètres** depuis le menu de compte. La page affiche le pseudo, le profil Brawl Stars principal et l’état de l’adresse email. Un compte historique peut ajouter une adresse après avoir confirmé son mot de passe et vérifié le code reçu.
+
+Pour modifier une adresse vérifiée, confirme le mot de passe actuel et saisis le code de l’ancienne adresse. Demande ensuite le code de la nouvelle adresse et clique sur **Enregistrer** après l’avoir saisi. L’ancienne adresse reste active jusqu’à cette validation. Les codes expirent après cinq minutes, le renvoi est disponible après 60 secondes et la demande entière expire après 15 minutes. [Recommandations OWASP sur le changement d’adresse](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#changing-a-users-registered-email-address)
+
+Lors d’un remplacement d’adresse ou d’un changement de mot de passe, SQLite révoque les demandes de récupération et renouvelle la session actuelle dans la même transaction. Les autres sessions sont fermées. Le changement de mot de passe annule aussi les vérifications d’adresse en cours. Les emails de notification sont envoyés après la transaction. [Recommandations OWASP sur le renouvellement des sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#renew-the-session-id-after-any-privilege-level-change)
+
+#### Tester les paramètres d’un ancien compte sous PowerShell
+
+Depuis le dépôt, lance ce bloc dans un terminal dédié. Il crée un compte de test sans adresse et lui accorde les droits administrateur dans une base SQLite temporaire. Utilise une clé Resend d’envoi autorisée pour le domaine de l’expéditeur.
+
+```powershell
+$env:BRAWL_DB_PATH = Join-Path $env:TEMP "brawliprout-parametres-$([guid]::NewGuid()).sqlite3"
+$env:BRAWL_API_TOKEN = ' '
+$env:BRAWL_PLAYER_TAG = ' '
+$env:BRAWL_SECURE_COOKIES = '0'
+$env:BRAWL_EMAIL_PROVIDER = 'resend'
+$env:BRAWL_EMAIL_FROM = 'Brawliprout <noreply@mail.brawliprout.fr>'
+$env:BRAWL_EMAIL_CODE_SECRET = .\.venv\Scripts\python.exe -c 'import secrets; print(secrets.token_hex(32))'
+
+$legacyScript = @'
+from getpass import getpass
+from os import environ
+from pathlib import Path
+
+from app.accounts import create_account
+from app.admin_access import set_admin
+
+archive = Path(environ['BRAWL_DB_PATH'])
+password = getpass('Mot de passe de test (12 caractères ou plus) ')
+create_account(archive, 'HistoriqueTest', password)
+set_admin(archive, 'HistoriqueTest', enabled=True)
+'@
+.\.venv\Scripts\python.exe -c $legacyScript
+if ($LASTEXITCODE -ne 0) { throw 'La création du compte de test a échoué.' }
+
+$resendCredential = [pscredential]::new('resend', (Read-Host 'Clé API Resend' -AsSecureString))
+try {
+    $env:RESEND_API_KEY = $resendCredential.GetNetworkCredential().Password
+    .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8002 --no-proxy-headers
+}
+finally {
+    $env:RESEND_API_KEY = $null
+    $env:BRAWL_EMAIL_CODE_SECRET = $null
+    $resendCredential = $null
+}
+```
+
+1. Connecte-toi comme `HistoriqueTest` sur [les paramètres locaux](http://127.0.0.1:8002/parametres). Vérifie que le menu affiche **Administration** et la carte **Adresse email non renseignée**.
+2. Depuis **Ajouter une adresse email**, saisis une adresse que tu contrôles et le mot de passe de test. Vérifie le code reçu et contrôle le badge **Vérifiée** et l’accès à l’administration.
+3. Ouvre une fenêtre privée et connecte-toi au même compte. Depuis le premier navigateur, change l’adresse en utilisant deux boîtes que tu contrôles. Attends 60 secondes après le dernier envoi à l’adresse actuelle si tu viens de l’ajouter. Confirme les deux codes, puis vérifie les notifications, l’accès depuis le premier navigateur et la fermeture de l’autre session.
+4. Change le mot de passe. Réessaie de te connecter avec l’ancien puis avec le nouveau. Les comptes sans email peuvent aussi effectuer ce changement.
+
+Pour lancer la suite avec des fournisseurs email simulés, exécute `.\.venv\Scripts\python.exe -m pytest -q`.
+
 ## Mes favoris
 
 Sur le profil public d’un joueur, clique sur **Ajouter aux favoris**. Si tu es déconnecté, connecte-toi puis confirme ton choix sur la fiche. Une fois le joueur ajouté, **Mes favoris** affiche son pseudo et son tag sous le formulaire de recherche de l’accueil. **Retirer des favoris** sur sa fiche supprime le raccourci.

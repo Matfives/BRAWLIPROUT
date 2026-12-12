@@ -255,12 +255,14 @@ def _cleanup(connection: sqlite3.Connection, now: int) -> int:
 
 def _reserve(
     connection: sqlite3.Connection, secret: bytes, now: int, action: str, email_key: str, ip: str,
-    *, email_limit: int, ip_limit: int, cooldown: int = 0,
+    *, email_limit: int, ip_limit: int, cooldown: int = 0, account_id: int | None = None,
 ) -> int:
-    limits = (
+    limits = [
         ("email", email_key, email_limit, cooldown),
         ("ip", ip, ip_limit, 0),
-    )
+    ]
+    if account_id is not None:
+        limits.append(("account", str(account_id), email_limit, 0))
     subjects = []
     retry_after = 0
     for kind, value, limit, delay in limits:
@@ -297,6 +299,121 @@ def _send_code(send: Callable[[str, str], None], email: str, code: str) -> tuple
     return True, None
 
 
+def _insert_code(
+    connection: sqlite3.Connection, secret: bytes, now: int, purpose: str, context_hash: bytes, email: str,
+    *, context_expires_at: int | None = None, return_tag: str | None = None,
+) -> PendingEmailCode:
+    email_key = email.casefold()
+    token = accounts.new_token()
+    token_hash = _mac(secret, "request", token)
+    expires_at = now + CODE_SECONDS
+    earlier = connection.execute(
+        """
+        SELECT purpose, token_hash, context_hash, email_key, code_mac FROM brawliprout_email_verifications
+        WHERE email_key = ? OR context_hash = ?
+        """,
+        (email_key, context_hash),
+    ).fetchall()
+    while True:
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        if not any(
+            hmac.compare_digest(previous, _code_mac(secret, usage, prior_token, prior_context, prior_email, code))
+            for usage, prior_token, prior_context, prior_email, previous in earlier
+        ):
+            break
+    connection.execute(
+        """
+        UPDATE brawliprout_email_verifications SET state = 'retired'
+        WHERE context_hash = ? AND purpose = ?
+            AND (email_key = ? OR (? AND context_expires_at IS NOT NULL))
+        """,
+        (context_hash, purpose, email_key, context_expires_at is not None),
+    )
+    connection.execute(
+        """
+        INSERT INTO brawliprout_email_verifications
+            (token_hash, context_hash, email, email_key, purpose, code_mac, expires_at, state,
+             context_expires_at, return_tag)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+        """,
+        (token_hash, context_hash, email, email_key, purpose,
+         _code_mac(secret, purpose, token_hash, context_hash, email_key, code), expires_at,
+         context_expires_at, return_tag),
+    )
+    return PendingEmailCode(EmailCodeRequest(token, expires_at), email, code)
+
+
+def _record_delivery(
+    path: Path, purpose: str, token: str, delivered: bool, delay: int | None, *, clock: Callable[[], float],
+) -> tuple[bool, int | None]:
+    token_hash = _mac(load_email_code_secret(), "request", token)
+    with _transaction(path) as connection:
+        now = int(clock())
+        updated = connection.execute(
+            """
+            UPDATE brawliprout_email_verifications SET state = ?
+            WHERE token_hash = ? AND purpose = ? AND state = 'pending' AND expires_at > ?
+            """,
+            ("sent" if delivered else "retired", token_hash, purpose, now),
+        ).rowcount
+        if delay is not None:
+            connection.execute(
+                """
+                INSERT INTO brawliprout_email_delivery_backoff (purpose, retry_at) VALUES (?, ?)
+                ON CONFLICT(purpose) DO UPDATE SET retry_at = max(retry_at, excluded.retry_at)
+                """,
+                (purpose, now + max(1, delay)),
+            )
+            delay = _delivery_delay(connection, purpose, now)
+    return bool(updated), delay
+
+
+def _verify_code(
+    connection: sqlite3.Connection, secret: bytes, now: int, purpose: str,
+    token_hash: bytes, code: str, context_hash: bytes, ip: str, *, account_id: int | None = None,
+) -> tuple[_VerifiedCode | None, int]:
+    challenge = connection.execute(
+        """
+        SELECT email, email_key, code_mac, state, reset_account_id, reset_email_binding
+        FROM brawliprout_email_verifications
+        WHERE token_hash = ? AND context_hash = ? AND purpose = ? AND expires_at > ?
+        """,
+        (token_hash, context_hash, purpose, now),
+    ).fetchone()
+    if challenge is None:
+        return None, 0
+    email, email_key, expected, state, reset_account_id, binding = challenge
+    if purpose != PASSWORD_RESET and state != "sent":
+        return None, 0
+    # Pour la récupération, un code non envoyé consomme le même quota.
+    delay = _reserve(
+        connection, secret, now, "check", email_key, ip,
+        email_limit=EMAIL_CHECK_LIMIT, ip_limit=IP_CHECK_LIMIT, account_id=account_id,
+    )
+    if delay:
+        return None, delay
+    if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
+        return None, 0
+    matches = hmac.compare_digest(expected, _code_mac(secret, purpose, token_hash, context_hash, email_key, code))
+    if not matches or state != "sent":
+        return None, 0
+    return _VerifiedCode(token_hash, email, email_key, reset_account_id, binding), 0
+
+
+def _revoke_password_resets(
+    connection: sqlite3.Connection, account_id: int, email_key: str | None, new_email_key: str | None = None,
+) -> None:
+    # Révoque aussi les envois planifiés qui n'ont pas encore résolu leur destinataire.
+    connection.execute(
+        """
+        UPDATE brawliprout_email_verifications
+        SET state = 'retired', reset_account_id = NULL, reset_email_binding = NULL
+        WHERE purpose = ? AND (reset_account_id = ? OR email_key IN (?, ?))
+        """,
+        (PASSWORD_RESET, account_id, email_key, new_email_key),
+    )
+
+
 class _EmailVerification:
     _purpose: str
 
@@ -315,8 +432,6 @@ class _EmailVerification:
         email_key = email.casefold()
         ip = _normalized_ip(ip)
         context_hash = _mac(secret, "context", context)
-        token = accounts.new_token()
-        token_hash = _mac(secret, "request", token)
 
         with _transaction(self._path) as connection:
             now = int(self._clock())
@@ -339,66 +454,11 @@ class _EmailVerification:
             )
             if delay:
                 raise EmailCodeRateLimited(delay)
-            expires_at = now + CODE_SECONDS
             context_expires_at = now + EMAIL_CONTEXT_SECONDS if keep_context else None
-            earlier = connection.execute(
-                """
-                SELECT purpose, token_hash, context_hash, code_mac FROM brawliprout_email_verifications
-                WHERE email_key = ?
-                """,
-                (email_key,),
-            ).fetchall()
-            while True:
-                code = f"{secrets.randbelow(1_000_000):06d}"
-                if not any(
-                    hmac.compare_digest(
-                        previous, _code_mac(secret, purpose, previous_token, previous_context, email_key, code),
-                    )
-                    for purpose, previous_token, previous_context, previous in earlier
-                ):
-                    break
-            connection.execute(
-                """
-                UPDATE brawliprout_email_verifications SET state = 'retired'
-                WHERE context_hash = ? AND purpose = ?
-                    AND (email_key = ? OR (? AND context_expires_at IS NOT NULL))
-                """,
-                (context_hash, self._purpose, email_key, keep_context),
+            return _insert_code(
+                connection, secret, now, self._purpose, context_hash, email,
+                context_expires_at=context_expires_at, return_tag=return_tag,
             )
-            connection.execute(
-                """
-                INSERT INTO brawliprout_email_verifications
-                    (token_hash, context_hash, email, email_key, purpose, code_mac, expires_at, state,
-                     context_expires_at, return_tag)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
-                """,
-                (token_hash, context_hash, email, email_key, self._purpose,
-                 _code_mac(secret, self._purpose, token_hash, context_hash, email_key, code), expires_at,
-                 context_expires_at, return_tag),
-            )
-        return PendingEmailCode(EmailCodeRequest(token, expires_at), email, code)
-
-    def _record_delivery(self, token: str, delivered: bool, delay: int | None) -> tuple[bool, int | None]:
-        token_hash = _mac(load_email_code_secret(), "request", token)
-        with _transaction(self._path) as connection:
-            now = int(self._clock())
-            updated = connection.execute(
-                """
-                UPDATE brawliprout_email_verifications SET state = ?
-                WHERE token_hash = ? AND purpose = ? AND state = 'pending' AND expires_at > ?
-                """,
-                ("sent" if delivered else "retired", token_hash, self._purpose, now),
-            ).rowcount
-            if delay is not None:
-                connection.execute(
-                    """
-                    INSERT INTO brawliprout_email_delivery_backoff (purpose, retry_at) VALUES (?, ?)
-                    ON CONFLICT(purpose) DO UPDATE SET retry_at = max(retry_at, excluded.retry_at)
-                    """,
-                    (self._purpose, now + max(1, delay)),
-                )
-                delay = _delivery_delay(connection, self._purpose, now)
-        return bool(updated), delay
 
     def challenge(self, token: str, *, context: str) -> EmailChallenge | None:
         secret = load_email_code_secret()
@@ -437,32 +497,7 @@ class _EmailVerification:
         _cleanup(connection, now)
         token_hash = _mac(secret, "request", token)
         context_hash = _mac(secret, "context", context)
-        challenge = connection.execute(
-            """
-            SELECT email, email_key, code_mac, state, reset_account_id, reset_email_binding
-            FROM brawliprout_email_verifications
-            WHERE token_hash = ? AND context_hash = ? AND purpose = ? AND expires_at > ?
-            """,
-            (token_hash, context_hash, self._purpose, now),
-        ).fetchone()
-        if challenge is None:
-            return None, 0
-        email, email_key, expected, state, account_id, binding = challenge
-        if self._purpose == REGISTRATION and state != "sent":
-            return None, 0
-        # Pour la récupération, un code non envoyé consomme le même quota.
-        delay = _reserve(
-            connection, secret, now, "check", email_key, ip,
-            email_limit=EMAIL_CHECK_LIMIT, ip_limit=IP_CHECK_LIMIT,
-        )
-        if delay:
-            return None, delay
-        if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
-            return None, 0
-        matches = hmac.compare_digest(expected, _code_mac(secret, self._purpose, token_hash, context_hash, email_key, code))
-        if not matches or state != "sent":
-            return None, 0
-        return _VerifiedCode(token_hash, email, email_key, account_id, binding), 0
+        return _verify_code(connection, secret, now, self._purpose, token_hash, code, context_hash, ip)
 
     def cleanup_expired(self) -> int:
         load_email_code_secret()
@@ -494,7 +529,7 @@ class RegistrationEmailVerification(_EmailVerification):
     ) -> EmailCodeRequest:
         pending = self._issue_code(email, context=context, ip=ip, keep_context=keep_context, return_tag=return_tag)
         delivered, delay = _send_code(self._sender.send_code, pending.email, pending.code)
-        updated, delay = self._record_delivery(pending.request.token, delivered, delay)
+        updated, delay = _record_delivery(self._path, REGISTRATION, pending.request.token, delivered, delay, clock=self._clock)
         if not delivered or not updated:
             raise EmailCodeDeliveryError("Envoi du code indisponible. Réessaie plus tard.", retry_after=delay)
         return pending.request
@@ -596,7 +631,7 @@ class PasswordResetVerification(_EmailVerification):
             if email is None:
                 return
             delivered, delay = _send_code(self._sender.send_password_reset_code, email, pending.code)
-            self._record_delivery(pending.request.token, delivered, delay)
+            _record_delivery(self._path, PASSWORD_RESET, pending.request.token, delivered, delay, clock=self._clock)
             if not delivered:
                 logger.warning("Échec de l’envoi d’un code de récupération.")
         except (sqlite3.Error, OSError, ConfigurationError):
@@ -628,15 +663,7 @@ class PasswordResetVerification(_EmailVerification):
                 (accounts.PASSWORDS.hash(password), proof.account_id),
             )
             connection.execute("DELETE FROM brawliprout_sessions WHERE account_id = ?", (proof.account_id,))
-            # Révoque aussi les envois planifiés qui n'ont pas encore résolu leur destinataire.
-            connection.execute(
-                """
-                UPDATE brawliprout_email_verifications
-                SET state = 'retired', reset_account_id = NULL, reset_email_binding = NULL
-                WHERE purpose = ? AND (reset_account_id = ? OR email_key = ?)
-                """,
-                (PASSWORD_RESET, proof.account_id, proof.email_key),
-            )
+            _revoke_password_resets(connection, proof.account_id, proof.email_key)
             return PasswordResetCompletion(email=identity[0])
 
     def notify(self, email: str) -> None:

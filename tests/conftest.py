@@ -82,6 +82,10 @@ def registration_mailer(monkeypatch, isolated_config):
             self.notifications = []
             self.reset_failure = None
             self.notification_failure = None
+            self.settings_codes = []
+            self.email_notifications = []
+            self.settings_failure = None
+            self.password_notifications = []
 
         def send_code(self, email, code):
             self.messages.append((email, code))
@@ -93,8 +97,19 @@ def registration_mailer(monkeypatch, isolated_config):
             if self.reset_failure is not None:
                 raise self.reset_failure
 
-        def send_password_changed(self, email):
-            self.notifications.append(email)
+        def send_password_changed(self, email, *, keep_current_session=False):
+            notifications = self.password_notifications if keep_current_session else self.notifications
+            notifications.append(email)
+            if self.notification_failure is not None:
+                raise self.notification_failure
+
+        def send_account_email_code(self, email, code, *, previous):
+            self.settings_codes.append((email, code, previous))
+            if self.settings_failure is not None:
+                raise self.settings_failure
+
+        def send_email_changed(self, email):
+            self.email_notifications.append(email)
             if self.notification_failure is not None:
                 raise self.notification_failure
 

@@ -17,6 +17,7 @@ from app.account_prestige_trophies import (
     AccountPrestigeTrophyHistory, read_account_prestige_trophy_history,
 )
 from app.admin_pages import admin_page_context, admin_router
+from app.settings_pages import settings_router
 from app.analytics import analytics_context
 from app.accounts import read_favorites, save_primary_profile, set_favorite
 from app.battle_archive import (
@@ -1133,5 +1134,6 @@ app.include_router(local_pages)
 app.include_router(player_pages)
 app.include_router(public_stats)
 app.include_router(account_router(templates))
+app.include_router(settings_router(templates))
 
 app.include_router(admin_router(templates))

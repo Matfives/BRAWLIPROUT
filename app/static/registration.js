@@ -18,8 +18,8 @@ if (registration) {
 
   const password = document.querySelector("#registration-password");
   if (password) {
-    const confirmation = document.querySelector("#registration-confirmation");
     const toggle = registration.querySelector(".registration-password-toggle");
+    const passwords = toggle.getAttribute("aria-controls").split(/\s+/).map(id => document.getElementById(id));
     const meter = document.querySelector("#registration-strength");
     const strengthText = document.querySelector("#registration-strength-text");
     const strengths = ["En attente du mot de passe", "Trop court", "Faible", "Moyenne", "Forte"];
@@ -38,7 +38,7 @@ if (registration) {
     meter.parentElement.hidden = false;
     toggle.addEventListener("click", () => {
       const showing = password.type === "password";
-      password.type = confirmation.type = showing ? "text" : "password";
+      for (const input of passwords) input.type = showing ? "text" : "password";
       toggle.textContent = showing ? "Masquer" : "Afficher";
       toggle.setAttribute("aria-label", showing ? "Masquer les mots de passe" : "Afficher les mots de passe");
     });
@@ -54,7 +54,7 @@ if (registration) {
   const remaining = document.querySelector("#registration-remaining");
   const delay = document.querySelector("#registration-delay");
   const wait = document.querySelector("#registration-wait");
-  const sendAvailable = !send.disabled;
+  const sendAvailable = send && !send.disabled;
   const canConfirm = codeStatus?.dataset.codeAvailable === "true";
   const loadedAt = performance.now();
   const serverNow = Number(registration.dataset.serverNow);
@@ -67,7 +67,7 @@ if (registration) {
     const now = serverNow + (performance.now() - loadedAt) / 1000;
     const untilResend = Math.max(0, Math.ceil(resendAt - now));
     const untilExpiry = Math.max(0, Math.ceil(expiresAt - now));
-    send.disabled = !sendAvailable || untilResend > 0 || send.form.getAttribute("aria-busy") === "true";
+    if (send) send.disabled = !sendAvailable || untilResend > 0 || send.form.getAttribute("aria-busy") === "true";
     if (delay) {
       delay.hidden = untilResend === 0;
       wait.textContent = formatTime(untilResend);
@@ -83,12 +83,13 @@ if (registration) {
     }
   };
   updateTimers();
-  setInterval(updateTimers, 250);
+  if (send || remaining) setInterval(updateTimers, 250);
 
   const loadingForms = registration.querySelectorAll("form[data-busy-label]");
   for (const form of loadingForms) {
     const button = form.querySelector("button[type=submit]");
     const label = button.textContent;
+    const initiallyDisabled = button.disabled;
     form.addEventListener("submit", event => {
       if (form.getAttribute("aria-busy") === "true") {
         event.preventDefault();
@@ -104,6 +105,7 @@ if (registration) {
       form.reset();
       form.removeAttribute("aria-busy");
       button.textContent = label;
+      button.disabled = initiallyDisabled;
       updateTimers();
     });
   }

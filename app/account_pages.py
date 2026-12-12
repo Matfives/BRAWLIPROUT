@@ -136,9 +136,11 @@ def _return_tag(value: str) -> str | None:
         return None
 
 
-def _after_auth(request: Request, tag: str | None = None, *, dashboard: bool = False) -> RedirectResponse:
+def _after_auth(request: Request, tag: str | None = None, *, dashboard: bool = False, settings: bool = False) -> RedirectResponse:
     if tag:
         path = request.url_for("searched_player_profile", tag=tag[1:]).path
+    elif settings:
+        path = request.url_for("account_settings").path
     else:
         path = request.url_for("dashboard" if dashboard else "home").path
     return RedirectResponse(path, status_code=303, headers=NO_STORE)
@@ -332,9 +334,11 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
 
     def login_form(request: Request, fields: dict[str, str]) -> Response:
         return_tag = _return_tag(fields.get("joueur", request.query_params.get("joueur", "")))
-        return_dashboard = fields.get("retour", request.query_params.get("retour")) == "profil"
+        destination = fields.get("retour", request.query_params.get("retour"))
+        return_dashboard = destination == "profil"
+        return_settings = destination == "parametres"
         if current_session(request) is not None:
-            return _after_auth(request, return_tag, dashboard=return_dashboard)
+            return _after_auth(request, return_tag, dashboard=return_dashboard, settings=return_settings)
 
         csrf_cookie = _read_cookie(request, FORM_COOKIE)
         csrf_token = csrf_cookie or accounts.new_token()
@@ -354,7 +358,7 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
                         password = fields.get("password", "")
                         token = accounts.authenticate(path, username, password)
                         if token:
-                            response = _after_auth(request, return_tag, dashboard=return_dashboard)
+                            response = _after_auth(request, return_tag, dashboard=return_dashboard, settings=return_settings)
                             _sign_in(request, response, token)
                             return response
                         status, error = 401, "Pseudo ou mot de passe incorrect."
@@ -370,7 +374,7 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
             request=request,
             name="account_form.html",
             context={
-                "return_tag": return_tag, "return_dashboard": return_dashboard,
+                "return_tag": return_tag, "return_dashboard": return_dashboard, "return_settings": return_settings,
                 "csrf_token": csrf_token, "username": username[:32],
                 "password_min": accounts.PASSWORD_MIN, "password_max": accounts.PASSWORD_MAX, "error": error,
                 "password_reset_done": request.method == "GET" and request.query_params.get("mot-de-passe") == "reinitialise",

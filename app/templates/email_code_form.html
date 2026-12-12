@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'security_fields.html' import duration, otp_field, password_fields %}
 {% if is_reset %}
   {% set heading = 'Choisis un nouveau mot de passe' if masked_email else 'Mot de passe oublié ?' %}
   {% set login_url = url_for('account_login').path %}
@@ -8,8 +9,6 @@
 {% endif %}
 {% set remaining = [0, expires_at - server_now] | max %}
 {% set wait_seconds = [0, resend_at - server_now] | max %}
-
-{% macro duration(seconds) %}{{ '%02d:%02d' | format(seconds // 60, seconds % 60) }}{% endmacro %}
 
 {% macro action_fields(action) %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -68,17 +67,7 @@
     <form class="roster-filters account-form registration-form" method="post" action="{{ form_path }}"
           autocomplete="off" data-busy-label="{{ 'Réinitialisation…' if is_reset else 'Création…' }}">
       {{ action_fields('complete') }}
-      <div class="roster-filter">
-        <label for="registration-code">{{ 'Code de récupération' if is_reset else 'Code de vérification' }}</label>
-        <div class="roster-search-box registration-otp">
-          <input id="registration-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
-                 pattern="[0-9]{6}" maxlength="6" required aria-describedby="registration-code-help">
-          <div class="registration-otp-cells" aria-hidden="true" hidden>
-            {% for _ in range(6) %}<span></span>{% endfor %}
-          </div>
-        </div>
-        <span id="registration-code-help">Les six chiffres du message. Tu peux coller le code entier.</span>
-      </div>
+      {{ otp_field('Code de récupération' if is_reset else 'Code de vérification') }}
       {% if not is_reset %}
       <div class="roster-filter">
         <label for="registration-username">Pseudo Brawliprout</label>
@@ -89,28 +78,7 @@
         <span id="registration-username-help">3 à 32 caractères. Lettres, chiffres, points, tirets et tirets bas.</span>
       </div>
       {% endif %}
-      <div class="roster-filter">
-        <label for="registration-password">{{ 'Nouveau mot de passe' if is_reset else 'Mot de passe' }}</label>
-        <div class="roster-search-box">
-          <input id="registration-password" name="password" type="password" autocomplete="new-password"
-                 minlength="{{ password_min }}" maxlength="{{ password_max }}" required aria-describedby="registration-password-help">
-          <button type="button" class="registration-password-toggle" hidden
-                  aria-controls="registration-password registration-confirmation">Afficher</button>
-        </div>
-        <span id="registration-password-help">{{ password_min }} à {{ password_max }} caractères.</span>
-        <div class="registration-strength" hidden>
-          <label for="registration-strength">Robustesse estimée</label>
-          <meter id="registration-strength" min="0" max="4" value="0" aria-describedby="registration-strength-text"></meter>
-          <span id="registration-strength-text">En attente du mot de passe</span>
-        </div>
-      </div>
-      <div class="roster-filter">
-        <label for="registration-confirmation">Confirme ton mot de passe</label>
-        <div class="roster-search-box">
-          <input id="registration-confirmation" name="password_confirmation" type="password" autocomplete="new-password"
-                 minlength="{{ password_min }}" maxlength="{{ password_max }}" required>
-        </div>
-      </div>
+      {{ password_fields(password_min, password_max, 'Nouveau mot de passe' if is_reset else 'Mot de passe') }}
       <button type="submit" class="refresh-button roster-apply" data-create-account>{{ 'Réinitialiser mon mot de passe' if is_reset else 'Créer mon compte' }}</button>
     </form>
   {% else %}

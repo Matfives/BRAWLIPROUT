@@ -87,6 +87,30 @@ def test_sends_the_recovery_code_and_password_change_notification(configured, ca
     assert all(value not in caplog.text for value in (API_KEY, CODE, RECIPIENT))
 
 
+def test_sends_account_security_emails_in_html_and_text(configured, caplog):
+    payloads = []
+
+    def handle(request):
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json=ACK)
+
+    sender = _sender(handle)
+    with caplog.at_level(logging.DEBUG):
+        sender.send_account_email_code(RECIPIENT, CODE, previous=True)
+        sender.send_account_email_code(RECIPIENT, CODE, previous=False)
+        sender.send_email_changed(RECIPIENT)
+        sender.send_password_changed(RECIPIENT, keep_current_session=True)
+    old, new, changed, password = payloads
+    assert all(message["to"] == [RECIPIENT] for message in payloads)
+    assert "Confirme le changement" in old["subject"] and "Vérifie ta nouvelle adresse" in new["subject"]
+    for template in ("html", "text"):
+        assert "adresse actuelle" in old[template] and CODE in old[template]
+        assert "vérifier cette adresse" in new[template] and CODE in new[template]
+        assert "adresse email" in changed[template] and CODE not in changed[template]
+        assert "session actuelle a été renouvelée" in password[template] and CODE not in password[template]
+    assert all(value not in caplog.text for value in (API_KEY, CODE, RECIPIENT))
+
+
 @pytest.mark.parametrize(("name", "value"), [
     ("RESEND_API_KEY", None),
     ("RESEND_API_KEY", "cle-invalide"),

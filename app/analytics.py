@@ -11,7 +11,7 @@ from app.config import ConfigurationError, _read_local_env
 
 def analytics_context(request: Request) -> dict:
     route = getattr(request.scope.get('route'), 'path', '')
-    private_routes = ('/admin', '/local', '/connexion', '/inscription', '/mot-de-passe-oublie')
+    private_routes = ('/admin', '/local', '/connexion', '/inscription', '/mot-de-passe-oublie', '/parametres')
     if request.method != 'GET' or not route or route.startswith(private_routes):
         return {'umami': None}
     try:

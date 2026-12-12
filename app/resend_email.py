@@ -18,6 +18,9 @@ RESEND_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
 SUBJECT = "Ton code de vérification Brawliprout"
 PASSWORD_RESET_SUBJECT = "Réinitialise ton mot de passe Brawliprout"
 PASSWORD_CHANGED_SUBJECT = "Ton mot de passe Brawliprout a été modifié"
+VERIFY_ADDRESS_SUBJECT = "Vérifie ta nouvelle adresse email Brawliprout"
+CONFIRM_ADDRESS_CHANGE_SUBJECT = "Confirme le changement de ton adresse email Brawliprout"
+ADDRESS_CHANGED_SUBJECT = "Ton adresse email Brawliprout a été modifiée"
 TEST_CODE = "000123"
 TEMPLATES = Environment(
     loader=FileSystemLoader(ROOT_DIR / "app" / "templates" / "email"),
@@ -79,6 +82,11 @@ def _check_receipt(response: httpx.Response) -> None:
         raise ResendDeliveryError("Resend a renvoyé une réponse d’envoi invalide.", status_code=response.status_code)
 
 
+def _validate_code(code: str) -> None:
+    if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
+        raise EmailVerificationError("Le code doit contenir six chiffres.")
+
+
 class ResendEmailSender:
     """Implémente EmailCodeSender avec un seul destinataire par appel."""
 
@@ -100,18 +108,31 @@ class ResendEmailSender:
     def send_password_reset_code(self, email: str, code: str) -> None:
         self._send(email, code, test=False, reset=True)
 
-    def send_password_changed(self, email: str) -> None:
-        self._send_message(email, PASSWORD_CHANGED_SUBJECT, code=None)
+    def send_password_changed(self, email: str, *, keep_current_session: bool = False) -> None:
+        self._send_message(email, PASSWORD_CHANGED_SUBJECT, code=None, keep_current_session=keep_current_session)
+
+    def send_account_email_code(self, email: str, code: str, *, previous: bool) -> None:
+        _validate_code(code)
+        subject = CONFIRM_ADDRESS_CHANGE_SUBJECT if previous else VERIFY_ADDRESS_SUBJECT
+        self._send_message(email, subject, code=code, email_action="old" if previous else "new")
+
+    def send_email_changed(self, email: str) -> None:
+        self._send_message(email, ADDRESS_CHANGED_SUBJECT, code=None, email_action="changed")
 
     def _send(self, email: str, code: str, *, test: bool, reset: bool = False) -> None:
-        if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
-            raise EmailVerificationError("Le code doit contenir six chiffres.")
+        _validate_code(code)
         subject = PASSWORD_RESET_SUBJECT if reset else SUBJECT
         self._send_message(email, f"[Test] {subject}" if test else subject, code=code, reset=reset, test=test)
 
-    def _send_message(self, email: str, subject: str, *, code: str | None, reset: bool = False, test: bool = False) -> None:
+    def _send_message(
+        self, email: str, subject: str, *, code: str | None, reset: bool = False, test: bool = False,
+        email_action: str = "", keep_current_session: bool = False,
+    ) -> None:
         recipient = normalize_email(email)
-        context = {"subject": subject, "code": code, "reset": reset, "test": test}
+        context = {
+            "subject": subject, "code": code, "reset": reset, "test": test,
+            "email_action": email_action, "keep_current_session": keep_current_session,
+        }
         payload = {
             "from": self._sender,
             "to": [recipient],
