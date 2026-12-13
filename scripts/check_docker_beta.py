@@ -1,5 +1,6 @@
 """Vérifie la persistance et la restauration de la bêta avec deux projets Compose."""
 
+import argparse
 import os
 import re
 import subprocess
@@ -68,18 +69,23 @@ def require(condition, message):
 
 
 class ComposeProject:
-    def __init__(self, name):
+    def __init__(self, name, restore_volume=None):
         self.name = name
+        self.volume = restore_volume or f"{name}_data"
+        self.files = ["-f", "compose.yaml"]
         self.environment = dict(
             os.environ, BRAWL_API_TOKEN="", BRAWL_PLAYER_TAG="",
             BRAWL_SECURE_COOKIES="0", BRAWL_HTTP_PORT="0",
             BRAWL_EMAIL_PROVIDER="", BRAWL_EMAIL_CODE_SECRET="", RESEND_API_KEY="", BRAWL_EMAIL_FROM="",
             BRAWL_UMAMI_WEBSITE_ID="", BRAWL_UMAMI_DOMAINS="",
         )
+        if restore_volume is not None:
+            self.environment["BRAWL_RESTORE_VOLUME"] = restore_volume
+            self.files.extend(("-f", "compose.restore.yaml"))
 
     def run(self, *args, script=None, capture=False, check=True, timeout=300):
         result = subprocess.run(
-            ["docker", "compose", "--env-file", ".env.example", "-f", "compose.yaml", "-p", self.name, *args],
+            ["docker", "compose", "--env-file", ".env.example", *self.files, "-p", self.name, *args],
             cwd=ROOT, env=self.environment, input=script, text=True, encoding="utf-8",
             stdout=subprocess.PIPE if capture else None, check=check, timeout=timeout,
         )
@@ -98,13 +104,13 @@ class ComposeProject:
             ["docker", "inspect", "--format", '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}', container],
             encoding="utf-8", timeout=15,
         ).strip()
-        require(volume == f"{self.name}_data", f"Volume inattendu pour {self.name} ({volume}).")
+        require(volume == self.volume, f"Volume inattendu pour {self.name} ({volume}).")
         return container, volume
 
 
 @contextmanager
-def isolated_project(name):
-    project = ComposeProject(name)
+def isolated_project(name, restore_volume=None):
+    project = ComposeProject(name, restore_volume)
     try:
         yield project
     except Exception:
@@ -192,7 +198,34 @@ def check_saved_data(url):
     print(f"Comptes ancien et vérifié, droits, sessions, favori et partie vérifiés sur {url}.", flush=True)
 
 
+def check_managed_backup(primary, directory, primary_url):
+    # Import différé pour garder le lancement historique du script inchangé.
+    from scripts.brawliprout_backup import DockerVolume, Retention, create_backup, restore_backup
+
+    engine = DockerVolume(primary.name, primary.volume, timeout=60)
+    root = Path(directory) / "archives"
+    plan = Retention()
+    [archive] = create_backup(root, "pre-deploy", plan, engine)
+    volume = restore_backup(root, archive, engine, min_free_bytes=plan.min_free_bytes)
+    try:
+        with isolated_project(f"{primary.name}-restore", volume) as restored:
+            restored.run("up", "-d", "--build")
+            url = restored.url()
+            _, actual_volume = restored.container_and_volume()
+            require(actual_volume == volume and volume != primary.volume and url != primary_url,
+                    "Volume ou port de restauration non isolé.")
+            wait_for_home(url)
+            check_saved_data(url)
+    finally:
+        engine.docker("volume", "rm", volume)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--managed-backup", action="store_true", help="Teste le paquet gzip et le nouveau volume isolé.")
+    args = parser.parse_args()
+    if args.managed_backup and (os.name == "nt" or os.geteuid() != 0):
+        parser.error("Utilise sudo python3 -m scripts.check_docker_beta --managed-backup sous Linux.")
     subprocess.run(["docker", "compose", "version"], check=True, timeout=15)
     project_name = f"brawliprout-beta-{uuid4().hex[:12]}"
     with TemporaryDirectory(prefix="brawliprout-beta-") as directory, isolated_project(project_name) as primary:
@@ -210,22 +243,25 @@ def main():
         wait_for_home(primary_url)
         check_saved_data(primary_url)
 
-        snapshot = Path(directory) / "backup.sqlite3"
-        primary.run("exec", "-T", "app", "python", "-m", "app.sqlite_backup", DB, SNAPSHOT)
-        primary.run("cp", f"app:{SNAPSHOT}", str(snapshot))
-        with isolated_project(f"{project_name}-restore") as restored:
-            restored.run(
-                "run", "--rm", "--build", "--no-deps", "-T", "--user", "0:0",
-                "-v", f"{snapshot}:/backup.sqlite3:ro", "app", "sh", "-c",
-                f"python -m app.sqlite_backup /backup.sqlite3 {DB} && chown 10001:10001 {DB}",
-            )
-            restored.run("up", "-d")
-            restored_url = restored.url()
-            _, restored_volume = restored.container_and_volume()
-            require(restored_url != primary_url and restored_volume != original_volume,
-                    "La restauration doit utiliser un volume et un port distincts.")
-            wait_for_home(restored_url)
-            check_saved_data(restored_url)
+        if args.managed_backup:
+            check_managed_backup(primary, directory, primary_url)
+        else:
+            snapshot = Path(directory) / "backup.sqlite3"
+            primary.run("exec", "-T", "app", "python", "-m", "app.sqlite_backup", DB, SNAPSHOT)
+            primary.run("cp", f"app:{SNAPSHOT}", str(snapshot))
+            with isolated_project(f"{project_name}-restore") as restored:
+                restored.run(
+                    "run", "--rm", "--build", "--no-deps", "-T", "--user", "0:0",
+                    "-v", f"{snapshot}:/backup.sqlite3:ro", "app", "sh", "-c",
+                    f"python -m app.sqlite_backup /backup.sqlite3 {DB} && chown 10001:10001 {DB}",
+                )
+                restored.run("up", "-d")
+                restored_url = restored.url()
+                _, restored_volume = restored.container_and_volume()
+                require(restored_url != primary_url and restored_volume != original_volume,
+                        "La restauration doit utiliser un volume et un port distincts.")
+                wait_for_home(restored_url)
+                check_saved_data(restored_url)
 
         require(primary.container_and_volume() == (recreated, original_volume), "Le projet d’origine a été modifié.")
         check_saved_data(primary_url)

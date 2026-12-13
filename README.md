@@ -316,6 +316,8 @@ docker compose up -d
 
 ### Sauvegarder la base
 
+Sur le VPS OVHcloud, le guide décrit le timer, les copies compressées et vérifiées, la sauvegarde pré-déploiement et la restauration vers un volume isolé. [Sauvegardes automatiques et restauration](docs/sauvegardes-ovh.md)
+
 La commande `app.sqlite_backup` prend un instantané cohérent avec l’API de sauvegarde SQLite pendant que le site tourne. Le fichier obtenu contient l’ensemble des données, dont les comptes, les favoris et les matchs. [API de sauvegarde SQLite dans Python](https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.backup)
 
 Les commandes placent l’instantané dans le volume `data` avant de le copier vers `backups/`. Après une copie réussie, elles retirent cet instantané du volume. Si la copie échoue, le message indique le chemin à reprendre avec `docker compose cp`, même après recréation du conteneur.

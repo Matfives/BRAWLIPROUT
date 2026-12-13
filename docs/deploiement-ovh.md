@@ -165,7 +165,7 @@ curl.exe -fsS -o NUL -w "HTTP %{http_code}\n" "https://$site/"
 curl.exe -sS -o NUL -w "HTTP %{http_code}\n" "https://$site/local/tableau-de-bord"
 ```
 
-Pour sauvegarder la base en production, utilise les commandes Linux du README dans le terminal SSH en remplaçant `docker compose` par `compose_prod`. Si la copie appartient à `root`, change son propriétaire avec `sudo chown "$USER"` suivi du chemin de la sauvegarde avant de la rapatrier. [Sauvegarder la base](../README.md#sauvegarder-la-base)
+Pour installer les sauvegardes automatiques, conditionner un déploiement à une sauvegarde vérifiée ou tester une restauration privée, suis le [guide des sauvegardes OVHcloud](sauvegardes-ovh.md).
 
 ## Mettre à jour un site déjà en ligne
 
