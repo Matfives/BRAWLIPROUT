@@ -1,8 +1,9 @@
-"""Vérifie la persistance et la restauration de la bêta avec deux projets Compose."""
+"""Vérifie la persistance et la restauration de la bêta avec des projets Compose isolés."""
 
 import argparse
 import os
 import re
+import signal
 import subprocess
 import time
 from contextlib import contextmanager
@@ -198,16 +199,12 @@ def check_saved_data(url):
     print(f"Comptes ancien et vérifié, droits, sessions, favori et partie vérifiés sur {url}.", flush=True)
 
 
-def check_managed_backup(primary, directory, primary_url):
+def check_managed_backup(primary, directory, primary_url, *, test_systemd):
     # Import différé pour garder le lancement historique du script inchangé.
-    from scripts.brawliprout_backup import DockerVolume, Retention, create_backup, restore_backup
+    from scripts.check_managed_backup import managed_restore
 
-    engine = DockerVolume(primary.name, primary.volume, timeout=60)
-    root = Path(directory) / "archives"
-    plan = Retention()
-    [archive] = create_backup(root, "pre-deploy", plan, engine)
-    volume = restore_backup(root, archive, engine, min_free_bytes=plan.min_free_bytes)
-    try:
+    fixture_args = (USERNAME, LEGACY_USERNAME, PASSWORD, PLAYER_TAG)
+    with managed_restore(primary, Path(directory), fixture_args, test_systemd=test_systemd) as volume:
         with isolated_project(f"{primary.name}-restore", volume) as restored:
             restored.run("up", "-d", "--build")
             url = restored.url()
@@ -216,16 +213,22 @@ def check_managed_backup(primary, directory, primary_url):
                     "Volume ou port de restauration non isolé.")
             wait_for_home(url)
             check_saved_data(url)
-    finally:
-        engine.docker("volume", "rm", volume)
+    print("Volume source intact après contrôle des deux volumes restaurés.", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--managed-backup", action="store_true", help="Teste le paquet gzip et le nouveau volume isolé.")
+    parser.add_argument("--managed-backup", action="store_true", help="Teste le gzip et les restaurations isolées.")
+    parser.add_argument("--test-systemd", action="store_true", help="Teste un timer temporaire avec le volume fictif.")
     args = parser.parse_args()
-    if args.managed_backup and (os.name == "nt" or os.geteuid() != 0):
-        parser.error("Utilise sudo python3 -m scripts.check_docker_beta --managed-backup sous Linux.")
+    if args.test_systemd and not args.managed_backup:
+        parser.error("--test-systemd s’utilise avec --managed-backup.")
+    if args.managed_backup:
+        if os.name == "nt" or os.geteuid() != 0:
+            parser.error("Utilise sudo python3 -m scripts.check_docker_beta --managed-backup sous Linux.")
+        # Compose et le service de sauvegarde doivent utiliser le même moteur local.
+        os.environ.pop("DOCKER_CONTEXT", None)
+        os.environ["DOCKER_HOST"] = "unix:///var/run/docker.sock"
     subprocess.run(["docker", "compose", "version"], check=True, timeout=15)
     project_name = f"brawliprout-beta-{uuid4().hex[:12]}"
     with TemporaryDirectory(prefix="brawliprout-beta-") as directory, isolated_project(project_name) as primary:
@@ -244,7 +247,7 @@ def main():
         check_saved_data(primary_url)
 
         if args.managed_backup:
-            check_managed_backup(primary, directory, primary_url)
+            check_managed_backup(primary, directory, primary_url, test_systemd=args.test_systemd)
         else:
             snapshot = Path(directory) / "backup.sqlite3"
             primary.run("exec", "-T", "app", "python", "-m", "app.sqlite_backup", DB, SNAPSHOT)
@@ -268,5 +271,13 @@ def main():
     print("Validation réussie. Les projets et les volumes de test ont été supprimés.", flush=True)
 
 
+def interrupt(_signum, _frame):
+    raise KeyboardInterrupt
+
+
 if __name__ == "__main__":
-    main()
+    signal.signal(signal.SIGTERM, interrupt)
+    try:
+        main()
+    except KeyboardInterrupt:
+        raise SystemExit("Validation interrompue.") from None

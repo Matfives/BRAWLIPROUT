@@ -140,11 +140,39 @@ $portVps = Read-Host 'Port renvoyé par lab port'
 ssh -N -L "127.0.0.1:8002:127.0.0.1:$portVps" $vps
 ```
 
-Dans l’environnement de validation fictif, vérifie l’accueil, la connexion du compte de test, son favori, ses parties et ses droits. Une session créée avant la sauvegarde doit demander une nouvelle connexion. Arrête ensuite la copie avec `lab down`. Le volume externe reste disponible pour inspection. Sur un hôte Linux de test équipé de Docker, le scénario existant peut générer ses propres données fictives et vérifier ce parcours de bout en bout.
+Dans l’environnement de validation fictif, vérifie l’accueil, la connexion du compte de test, son favori, ses parties et ses droits. Une session créée avant la sauvegarde doit demander une nouvelle connexion. Arrête ensuite la copie avec `lab down`. Le volume externe reste disponible pour inspection.
+
+## Validation Linux et GitHub Actions
+
+Dans **Actions → Validation Docker de la bêta**, ouvre le job **Sauvegardes et restauration en quarantaine sous Linux**. Il se lance sur les pull requests vers `dev` et `main`, indépendamment du contrôle Docker de la bêta et de Caddy. Lorsque `workflow_dispatch` est disponible sur la branche par défaut, **Run workflow** permet de choisir la branche et de lancer le contrôle des sauvegardes seul. [Déclencheurs GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+
+Pour le reproduire, lance depuis la racine du dépôt sur un hôte Ubuntu de test avec Docker Compose et les unités Docker disponibles.
 
 ```bash
-sudo python3 -m scripts.check_docker_beta --managed-backup
+python3 -m scripts.check_backup_systemd
+sudo python3 -m scripts.check_docker_beta --managed-backup --test-systemd
 ```
+
+Le premier script utilise `systemd-analyze verify` sur les unités du dépôt. Il vérifie aussi le rattrapage configuré et les échéances UTC de part et d’autre des changements d’heure à Paris. Ces contrôles sont statiques. [Vérification et calendrier systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd-analyze.html)
+
+Le second script crée un projet Compose et un volume source dédiés avec des comptes, un favori et une partie fictifs. Il vérifie dans le conteneur de copie le montage en lecture seule, l’UID et le GID 10001 et la présence de la seule interface de boucle locale. Il contrôle ensuite le gzip, le SHA-256, `integrity_check` et `foreign_key_check`. Le scénario refuse une copie corrompue, provoque un échec Docker pour vérifier le nettoyage, puis contrôle une restauration de test et un volume distinct en quarantaine. Il vérifie que l’original reste intact, que les deux copies perdent les sessions et codes archivés, et que la quarantaine neutralise les anciens mots de passe, emails, droits et profils principaux. Le scénario utilise le socket Docker local, sans clé Supercell ni Resend. Il nettoie ses volumes et ses fichiers de travail. Aucune sauvegarde de test n’est publiée par Actions.
+
+Avec `--test-systemd`, si systemd est PID 1, le scénario démarre une copie temporaire des unités avec un déclenchement accéléré. Il attend un lot quotidien vérifié dans un répertoire privé sous `/run`, puis retire le timer et le service temporaires. Le journal signale explicitement un démarrage ignoré si le gestionnaire systemd est absent. Pour lancer uniquement les contrôles Docker, exécute `sudo python3 -m scripts.check_docker_beta --managed-backup`.
+
+| Échec dans le job | Contrôle à reprendre |
+| --- | --- |
+| Syntaxe des unités ou échéance inattendue | Lire le diagnostic de `systemd-analyze`, vérifier que `docker.service` est disponible et contrôler le fuseau du timer. |
+| Copie SQLite, gzip, SHA-256 ou contrôle d’intégrité | Vérifier l’accès de l’UID 10001 au volume, le montage source en lecture seule, l’absence de réseau et l’espace disque de la machine de test. |
+| Contrôle des accès restaurés | Examiner le mode signalé dans le journal. Le test vérifie les lignes de sécurité présentes dans la source et leur neutralisation dans les copies. |
+| Nettoyage ou timer temporaire | Vérifier les messages de Compose et les dernières lignes du journal de l’unité temporaire. |
+
+### Avant toute activation en production
+
+Sur une machine Linux de préproduction, utilise une base fictive représentative et la configuration installée prévue pour le service.
+
+1. Vérifie le chemin de sauvegarde, ses permissions, la réserve disque, le montage du volume attendu et l’accès en lecture de l’UID 10001. Essaie une sauvegarde pendant des écritures, puis avec l’application arrêtée, y compris si la base utilise WAL.
+2. Vérifie le lancement manuel et le prochain déclenchement à 04 h en heure de Paris. Simule un arrêt qui fait manquer une échéance, puis constate le rattrapage sur ce serveur. Contrôle les journaux et la rotation après un passage réussi.
+3. Restaure un lot dans un volume neuf et inspecte-le en privé. Vérifie l’intégrité, l’invalidation des accès restaurés et le parcours de reprise depuis la quarantaine. Confirme que le volume source reste disponible pour un retour arrière.
 
 ## Préparer une restauration de production
 

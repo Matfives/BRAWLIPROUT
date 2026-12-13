@@ -384,6 +384,19 @@ py scripts/check_docker_beta.py
 
 Sous Linux, utilise `python3 scripts/check_docker_beta.py`. Le script utilise deux projets isolés sur des ports attribués par Docker. Il vérifie l’accueil, la fermeture de `/local`, la connexion, le favori Jade et la partie fictive après recréation du conteneur, puis après sauvegarde et restauration. Il utilise un jeton Supercell vide et supprime ses projets et volumes à la fin, même si une vérification échoue.
 
+### Valider les sauvegardes automatiques sous Linux
+
+Le workflow **Validation Docker de la bêta** exécute un job de sauvegarde indépendant sur les PR vers `dev` et `main`. Dans **Actions**, utilise **Run workflow** dès que `workflow_dispatch` est disponible sur la branche par défaut. Le job ne nécessite aucun secret et ne publie aucune sauvegarde. [Déclenchement manuel dans GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+
+Depuis la racine du dépôt, sur une machine Ubuntu de test équipée de Docker Compose, lance ces deux commandes.
+
+```bash
+python3 -m scripts.check_backup_systemd
+sudo python3 -m scripts.check_docker_beta --managed-backup --test-systemd
+```
+
+Le premier contrôle vérifie la syntaxe des unités et les échéances de 04 h à Paris. Le second crée ses propres données fictives, teste le flux gzip et les restaurations, puis démarre un timer temporaire si systemd tourne comme PID 1. Le guide indique comment lire les erreurs et quels contrôles restent à faire en préproduction. [Validation et restauration](docs/sauvegardes-ovh.md#validation-linux-et-github-actions)
+
 ## Déploiement HTTPS sur OVHcloud
 
 Le parcours principal utilise un VPS-1 sous Ubuntu. Le guide couvre la connexion depuis Windows, la restauration et son contrôle via un tunnel SSH, puis le DNS et le démarrage HTTPS. GitHub Actions vérifie Caddy avec un certificat interne sur `brawliprout.localhost`. [Guide OVHcloud](docs/deploiement-ovh.md)
