@@ -72,6 +72,21 @@ def test_session_migration_rolls_back_if_an_identifier_cannot_be_generated(setti
     assert len(accounts.connected_devices(archive_path, token)) == 1
 
 
+def test_returning_to_the_current_release_assigns_an_identifier_to_older_logins(settings_client, archive_path):
+    client, clock, _ = settings_client
+    account_id, token = _account(archive_path)
+    old_login = accounts.new_token()
+    _edit(archive_path, "INSERT INTO brawliprout_sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)",
+          (accounts._digest(old_login), account_id, clock.now + accounts.SESSION_SECONDS))
+    client.cookies.set(SESSION_COOKIE, token)
+    page = client.get(PATH)
+    created_during_rollback = accounts.connected_devices(archive_path, old_login)[0]
+    assert len(created_during_rollback.public_id) == 22 and created_during_rollback.created_at is None
+    assert created_during_rollback.public_id in page.text
+    assert _post(client, page, "revoke_device", session_id=created_during_rollback.public_id).status_code == 303
+    assert accounts.read_account(archive_path, old_login) is None and accounts.read_account(archive_path, token)
+
+
 @pytest.mark.parametrize(("agent", "browser", "system", "kind"), [
     (FIREFOX_LINUX, "Firefox", "Linux", "desktop"),
     (CHROME_ANDROID, "Chrome", "Android", "phone"),

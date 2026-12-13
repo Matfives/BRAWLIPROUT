@@ -22,7 +22,7 @@ from app.presentation import PARIS
 _HEADERS = {**account_pages.NO_STORE, "Referrer-Policy": "no-referrer"}
 _MESSAGES = {
     "ancienne-adresse-confirmee": "L’adresse actuelle est confirmée.",
-    "email-ajoute": "Ton adresse email a été vérifiée et enregistrée.",
+    "email-ajoute": "Ton adresse email a été vérifiée et enregistrée. Les autres sessions ont été fermées.",
     "email-modifie": "Ton adresse email a été modifiée. Les autres sessions ont été fermées.",
     "email-annule": "La demande de modification a été annulée.",
     "mot-de-passe-modifie": "Ton mot de passe a été modifié. Les autres sessions ont été fermées.",

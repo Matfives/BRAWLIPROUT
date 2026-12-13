@@ -860,3 +860,8 @@ h1 > span { color: var(--gold); }
 .admin-table { width: 100%; border-collapse: collapse; }
 .admin-table th, .admin-table td { text-align: left; padding: 14px; border-bottom: 1px solid #ffffff18; }
 .admin-pagination { display: flex; gap: 20px; justify-content: center; margin: 24px 0; }
+@media (max-width: 680px) {
+  .admin-table { table-layout: fixed; }
+  .admin-table :is(th, td) { padding: 10px 6px; overflow-wrap: anywhere; vertical-align: top; }
+  .admin-table th:is(:first-child, :last-child) { width: 28%; }
+}

@@ -150,7 +150,7 @@ def _after_auth(request: Request, tag: str | None = None, *, dashboard: bool = F
         path = request.url_for("account_settings").path
     else:
         path = request.url_for("dashboard" if dashboard else "home").path
-    return RedirectResponse(path, status_code=303, headers=NO_STORE)
+    return RedirectResponse(path, status_code=303, headers=EMAIL_FORM_HEADERS)
 
 
 def _sign_in(request: Request, response: Response, token: str) -> None:
@@ -310,7 +310,6 @@ def _email_code_form(
         )
         if result.session_token is not None:
             response = _after_auth(request, return_tag, dashboard=True)
-            response.headers["Referrer-Policy"] = EMAIL_FORM_HEADERS["Referrer-Policy"]
             _sign_in(request, response, result.session_token)
             return response
         if result.retry_after:
@@ -383,7 +382,7 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
                 except sqlite3.Error:
                     status, error = 503, ACCOUNT_UNAVAILABLE
 
-        headers = dict(NO_STORE)
+        headers = dict(EMAIL_FORM_HEADERS)
         if retry_after:
             headers["Retry-After"] = str(retry_after)
         response = templates.TemplateResponse(

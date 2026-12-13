@@ -392,8 +392,9 @@ def _record_delivery(
             """
             UPDATE brawliprout_email_verifications SET state = ?
             WHERE token_hash = ? AND purpose = ? AND state = 'pending' AND expires_at > ?
+              AND COALESCE(context_expires_at, expires_at) > ?
             """,
-            ("sent" if delivered else "retired", token_hash, purpose, now),
+            ("sent" if delivered else "retired", token_hash, purpose, now, now),
         ).rowcount
         if delay is not None:
             connection.execute(

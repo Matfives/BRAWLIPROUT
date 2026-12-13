@@ -95,7 +95,7 @@ Les codes à six chiffres expirent après cinq minutes. SQLite stocke uniquement
 
 Deux cookies temporaires HttpOnly et SameSite=Lax lient le formulaire à sa demande. Ils expirent après 15 minutes et sont supprimés à la connexion. Le serveur vérifie le CSRF à chaque action, même sans JavaScript. Le pseudo et le mot de passe sont fournis avec le code lors de la création atomique du compte et de sa session. La réponse à la demande de code est identique pour une adresse déjà vérifiée. [Vérification d’email et prévention de l’énumération](https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html)
 
-En production, Caddy fournit l’IP client à Uvicorn sur le réseau privé de Compose. Vérifie que le port Uvicorn reste privé et que `BRAWL_SECURE_COOKIES=1` avant d’activer l’inscription. [En-têtes transmis par Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults) · [Proxy et Uvicorn](https://uvicorn.dev/settings/#http)
+En production, Uvicorn accepte les en-têtes de proxy de l’adresse `BRAWL_CADDY_IP` sur le réseau privé de Compose. Son port reste privé et les cookies `Secure` sont forcés. Le conteneur ne journalise pas les URL d’accès. Les messages du collecteur restent disponibles. [En-têtes transmis par Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults) · [Proxy et Uvicorn](https://uvicorn.dev/settings/#http)
 
 #### Tester une inscription avec Resend sous PowerShell
 
@@ -168,7 +168,7 @@ Ouvre **Paramètres** depuis le menu de compte. La page affiche le pseudo, le pr
 
 Pour modifier une adresse vérifiée, confirme le mot de passe actuel et saisis le code de l’ancienne adresse. Demande ensuite le code de la nouvelle adresse et clique sur **Enregistrer** après l’avoir saisi. L’ancienne adresse reste active jusqu’à cette validation. Les codes expirent après cinq minutes, le renvoi est disponible après 60 secondes et la demande entière expire après 15 minutes. [Recommandations OWASP sur le changement d’adresse](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#changing-a-users-registered-email-address)
 
-Lors d’un remplacement d’adresse ou d’un changement de mot de passe, SQLite révoque les demandes de récupération et renouvelle la session actuelle dans la même transaction. Les autres sessions sont fermées. Le changement de mot de passe annule aussi les vérifications d’adresse en cours. Les emails de notification sont envoyés après la transaction. [Recommandations OWASP sur le renouvellement des sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#renew-the-session-id-after-any-privilege-level-change)
+Lors d’un ajout ou d’un remplacement d’adresse, ou d’un changement de mot de passe, SQLite révoque les demandes de récupération et renouvelle la session actuelle dans la même transaction. Les autres sessions sont fermées. Le changement de mot de passe annule aussi les vérifications d’adresse en cours. Les notifications prévues pour un remplacement d’adresse ou de mot de passe sont envoyées après la transaction. [Recommandations OWASP sur le renouvellement des sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#renew-the-session-id-after-any-privilege-level-change)
 
 #### Tester les paramètres d’un ancien compte sous PowerShell
 
@@ -669,7 +669,7 @@ tests/                # Tests isolés et réponses API simulées
 ## Audience et administration
 
 Le suivi Umami Cloud est facultatif (`BRAWL_UMAMI_WEBSITE_ID` et `BRAWL_UMAMI_DOMAINS`).
-Les pages sont regroupées par type sans transmettre les tags, les pseudos ou les paramètres de recherche.
+Il est réservé à la navigation publique anonyme. Les pages sont regroupées par type sans transmettre les tags, les pseudos ou les paramètres de recherche.
 L’espace `/admin` présente les comptes, les archives et les derniers résultats de collecte disponibles.
 Ses droits sont accordés à un compte existant uniquement depuis le serveur.
 

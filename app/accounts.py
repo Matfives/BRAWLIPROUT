@@ -143,17 +143,19 @@ def _session_devices_ready(connection: sqlite3.Connection) -> bool:
 
 
 def _migrate_session_devices(connection: sqlite3.Connection) -> None:
-    if _session_devices_ready(connection):
+    # Une version antérieure peut avoir ajouté des sessions après la migration.
+    if _session_devices_ready(connection) and connection.execute(
+        "SELECT 1 FROM brawliprout_sessions WHERE public_id IS NULL LIMIT 1",
+    ).fetchone() is None:
         return
     with connection:
         connection.execute("BEGIN IMMEDIATE")
-        if _session_devices_ready(connection):
-            return
-        columns = {row[1] for row in connection.execute("PRAGMA table_info(brawliprout_sessions)")}
-        for column, definition in _SESSION_DEVICE_COLUMNS:
-            if column not in columns:
-                connection.execute(f"ALTER TABLE brawliprout_sessions ADD COLUMN {column} {definition}")
-        connection.execute("CREATE UNIQUE INDEX brawliprout_sessions_public_id ON brawliprout_sessions(public_id)")
+        if not _session_devices_ready(connection):
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(brawliprout_sessions)")}
+            for column, definition in _SESSION_DEVICE_COLUMNS:
+                if column not in columns:
+                    connection.execute(f"ALTER TABLE brawliprout_sessions ADD COLUMN {column} {definition}")
+            connection.execute("CREATE UNIQUE INDEX brawliprout_sessions_public_id ON brawliprout_sessions(public_id)")
         history = connection.execute("SELECT token_hash FROM brawliprout_sessions WHERE public_id IS NULL").fetchall()
         connection.executemany(
             "UPDATE brawliprout_sessions SET public_id = ? WHERE token_hash = ?",

@@ -4,8 +4,9 @@ services:
     environment:
       BRAWL_LOCAL_DASHBOARD_ENABLED: "0"
       BRAWL_SECURE_COOKIES: "1"
-      # Seul Caddy reçoit des connexions publiques sur le réseau de ce projet.
-      FORWARDED_ALLOW_IPS: "*"
+      FORWARDED_ALLOW_IPS: "${BRAWL_CADDY_IP:-172.31.240.2}"
+    networks:
+      - proxy
 
   caddy:
     image: caddy:2.11-alpine
@@ -14,6 +15,7 @@ services:
       - app
     environment:
       BRAWL_HOSTNAME: "${BRAWL_HOSTNAME:?Renseigne BRAWL_HOSTNAME dans .env}"
+      BRAWL_CADDY_ALIASES: "${BRAWL_CADDY_ALIASES:-}"
     ports:
       - "80:80"
       - "443:443"
@@ -21,6 +23,15 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
+    networks:
+      proxy:
+        ipv4_address: "${BRAWL_CADDY_IP:-172.31.240.2}"
+
+networks:
+  proxy:
+    ipam:
+      config:
+        - subnet: "${BRAWL_PROXY_SUBNET:-172.31.240.0/28}"
 
 volumes:
   caddy-data:

@@ -6,13 +6,18 @@ from uuid import UUID
 
 from fastapi import Request
 
+from app.account_pages import current_session
 from app.config import ConfigurationError, _read_local_env
+
+PRIVATE_ROUTES = (
+    '/admin', '/local', '/connexion', '/deconnexion', '/inscription', '/mot-de-passe-oublie',
+    '/parametres', '/tableau-de-bord', '/objectifs',
+)
 
 
 def analytics_context(request: Request) -> dict:
     route = getattr(request.scope.get('route'), 'path', '')
-    private_routes = ('/admin', '/local', '/connexion', '/inscription', '/mot-de-passe-oublie', '/parametres')
-    if request.method != 'GET' or not route or route.startswith(private_routes):
+    if request.method != 'GET' or not route or route.startswith(PRIVATE_ROUTES) or current_session(request) is not None:
         return {'umami': None}
     try:
         local = _read_local_env()

@@ -8,7 +8,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -111,6 +112,25 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="BRAWLIPROUT", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.state.collector = Collector(load_database_path())
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="static")
+
+
+@app.middleware("http")
+async def protect_account_responses(request: Request, call_next):
+    response = await call_next(request)
+    if getattr(request.state, "account_session", None) is not None:
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_request: Request, _error: RequestValidationError) -> Response:
+    return JSONResponse(
+        {"detail": "Requête invalide."}, status_code=422,
+        headers={**NO_STORE, "Referrer-Policy": "no-referrer"},
+    )
+
+
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context])
 templates.env.globals.update(
     brawler_display_name=brawler_display_name, brawler_portrait_path=brawler_portrait_path, player_url=player_url,
@@ -269,7 +289,7 @@ def _searched_tag(request: Request, raw_tag: str) -> str | HTMLResponse:
         return normalize_tag(raw_tag)
     except ConfigurationError:
         return _player_lookup_error(
-            request, raw_tag, "Tag du joueur invalide", "Saisis un tag avec ou sans #, sans espace à l’intérieur.", 400,
+            request, "", "Tag du joueur invalide", "Saisis un tag avec ou sans #, sans espace à l’intérieur.", 400,
         )
 
 

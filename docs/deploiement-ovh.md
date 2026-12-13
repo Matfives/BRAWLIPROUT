@@ -166,3 +166,17 @@ curl.exe -sS -o NUL -w "HTTP %{http_code}\n" "https://$site/local/tableau-de-bor
 ```
 
 Pour sauvegarder la base en production, utilise les commandes Linux du README dans le terminal SSH en remplaçant `docker compose` par `compose_prod`. Si la copie appartient à `root`, change son propriétaire avec `sudo chown "$USER"` suivi du chemin de la sauvegarde avant de la rapatrier. [Sauvegarder la base](../README.md#sauvegarder-la-base)
+
+## Mettre à jour un site déjà en ligne
+
+Avant la bascule, compare la configuration Caddy en service avec `Caddyfile` et `compose.prod.yaml` sur une instance de préproduction. Reprends les domaines, les redirections, les certificats et les éventuels autres sites du proxy. Un seul proxy doit écouter sur 80 et 443 pour ce déploiement.
+
+Le Compose versionné sert `BRAWL_HOSTNAME` comme nom canonique. Pour Brawliprout, configure `BRAWL_HOSTNAME=brawliprout.fr` et `BRAWL_CADDY_ALIASES=www.brawliprout.fr`. Si le domaine OVH doit rester accessible, ajoute son nom DNS exact dans `BRAWL_CADDY_ALIASES`, séparé par un espace. Chaque alias doit pointer vers le proxy et disposer de son certificat avant que la redirection HTTPS vers le domaine canonique puisse fonctionner. Les chemins et les paramètres sont conservés. Versionne les règles propres au site et conserve la liste des noms sans secret dans la configuration de déploiement. [Adresses et variables du Caddyfile](https://caddyserver.com/docs/caddyfile/concepts)
+
+Le réseau Compose réserve `BRAWL_CADDY_IP` à Caddy. Uvicorn utilise cette même adresse pour décider quels en-têtes de proxy accepter. Si le sous-réseau par défaut chevauche un réseau du VPS, choisis ensemble `BRAWL_PROXY_SUBNET` et une `BRAWL_CADDY_IP` libre dans ce sous-réseau. Si tu conserves un Caddy installé hors de Compose, vérifie son adresse source effective et adapte l’autorisation Uvicorn dans ta configuration versionnée. Contrôle les quotas depuis deux adresses clientes distinctes en préproduction. [Réglages HTTP d’Uvicorn](https://uvicorn.dev/settings/#http)
+
+Renseigne `BRAWL_EMAIL_PROVIDER=resend`, `BRAWL_EMAIL_FROM`, `RESEND_API_KEY` et `BRAWL_EMAIL_CODE_SECRET` dans le `.env` de l’application. Les deux clés doivent être distinctes. Compose fournit ces variables uniquement au conteneur `app`. Les envois réels se valident avec un compte fictif et un destinataire de test sur une instance privée. Vérifie aussi les cookies `Secure`, `HttpOnly` et `SameSite=Lax`, et la désactivation de `/local`.
+
+Crée un instantané avant la mise à jour et restaure-le sur un volume de test. L’ouverture des comptes et des paramètres applique les migrations SQLite de façon relançable. Vérifie `PRAGMA integrity_check` et `PRAGMA foreign_key_check` sur la copie avant et après. Répète le parcours avec un compte historique, un compte vérifié et un administrateur.
+
+En cas de retour à une version d’avant la vérification email, garde l’accès au site privé pendant le retour arrière. Cette version expose son ancien formulaire d’inscription sans vérification et ne permet pas de gérer les nouveaux parcours. Revenir au binaire précédent avec la base migrée est différent de restaurer un instantané ancien. Une restauration remplace les écritures intervenues depuis la sauvegarde et peut réintroduire des comptes supprimés depuis.

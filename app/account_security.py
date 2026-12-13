@@ -129,10 +129,10 @@ def _read_change(connection: sqlite3.Connection, account_id: int, token: str) ->
 def _discard_change(connection: sqlite3.Connection, account_id: int) -> None:
     connection.execute(
         """
-        UPDATE brawliprout_email_verifications SET state = 'retired'
+        UPDATE brawliprout_email_verifications SET state = 'retired', owner_account_id = coalesce(owner_account_id, ?)
         WHERE context_hash = (SELECT context_hash FROM brawliprout_account_email_changes WHERE account_id = ?)
         """,
-        (account_id,),
+        (account_id, account_id),
     )
     connection.execute("DELETE FROM brawliprout_account_email_changes WHERE account_id = ?", (account_id,))
 
@@ -326,10 +326,10 @@ class AccountSecurity:
                 _discard_change(connection, current.account_id)
                 previous_key = current.email_key if current.verified_email is not None else None
                 codes._revoke_password_resets(connection, current.account_id, previous_key, email_key)
+                session = accounts._rotate_session(connection, current.account_id, device)
                 if current.verified_email is not None:
-                    session = accounts._rotate_session(connection, current.account_id, device)
                     return SecurityUpdate("email-modifie", session, (current.verified_email, change.new_email))
-                return SecurityUpdate("email-ajoute")
+                return SecurityUpdate("email-ajoute", session)
         if delay:
             raise SecurityError("Trop de tentatives de vérification. Réessaie plus tard.", 429, retry_after=delay)
         raise SecurityError("Le code est incorrect ou n’est plus actif.", 422)

@@ -17,19 +17,40 @@ ROOT = Path(__file__).resolve().parents[1]
 DB = "/data/battles.sqlite3"
 SNAPSHOT = "/tmp/brawliprout-beta.sqlite3"
 USERNAME = "MathisBeta"
+LEGACY_USERNAME = "HistoriqueBeta"
 PASSWORD = "phrase-test-brawliprout"
 PLAYER_TAG = "#8JADE"
 MAP_NAME = "Terrain de test"
 
 SEED = f"""
 import os
+from secrets import token_hex
+
 from app import accounts
+from app.admin_access import set_admin
 from app.battle_archive import save_battles
 from app.config import load_database_path
+from app.email_verification import RegistrationEmailVerification
+
+class TestMailbox:
+    def send_code(self, email, code):
+        self.code = code
 
 assert not os.environ.get("BRAWL_API_TOKEN"), "La validation doit tourner sans jeton Supercell."
+assert not os.environ.get("RESEND_API_KEY"), "La validation doit tourner sans clé Resend."
 path = load_database_path()
-session = accounts.create_account(path, {USERNAME!r}, {PASSWORD!r})
+mailbox = TestMailbox()
+os.environ["BRAWL_EMAIL_CODE_SECRET"] = token_hex(32)
+registration = RegistrationEmailVerification(path, mailbox)
+context, ip = accounts.new_token(), "192.0.2.1"
+request = registration.request_code("compte-beta@example.net", context=context, ip=ip)
+session = registration.complete_registration(
+    request.token, mailbox.code, context=context, ip=ip, username={USERNAME!r}, password={PASSWORD!r},
+)
+assert session is not None, "Le compte vérifié n'a pas été créé."
+set_admin(path, {USERNAME!r}, enabled=True)
+legacy_session = accounts.create_account(path, {LEGACY_USERNAME!r}, {PASSWORD!r})
+accounts.end_session(path, legacy_session)
 assert accounts.save_primary_profile(path, session, {PLAYER_TAG!r}, "Jade")
 assert accounts.set_favorite(path, session, {PLAYER_TAG!r}, name="Jade")
 assert save_battles(path, {PLAYER_TAG!r}, [{{
@@ -37,6 +58,7 @@ assert save_battles(path, {PLAYER_TAG!r}, [{{
     "event": {{"mode": "brawlBall", "map": {MAP_NAME!r}}},
     "battle": {{"type": "ranked", "result": "victory", "trophyChange": 8}},
 }}]) == 1
+accounts.end_session(path, session)
 """
 
 
@@ -51,6 +73,8 @@ class ComposeProject:
         self.environment = dict(
             os.environ, BRAWL_API_TOKEN="", BRAWL_PLAYER_TAG="",
             BRAWL_SECURE_COOKIES="0", BRAWL_HTTP_PORT="0",
+            BRAWL_EMAIL_PROVIDER="", BRAWL_EMAIL_CODE_SECRET="", RESEND_API_KEY="", BRAWL_EMAIL_FROM="",
+            BRAWL_UMAMI_WEBSITE_ID="", BRAWL_UMAMI_DOMAINS="",
         )
 
     def run(self, *args, script=None, capture=False, check=True, timeout=300):
@@ -120,15 +144,21 @@ def wait_for_home(url):
     raise AssertionError(f"L’accueil de {url} n’a pas répondu en HTTP 200 ({last_result}).")
 
 
-def check_saved_data(url):
+def sign_in(url, username):
     browser = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
     status, form = page(browser, url, "/connexion")
     csrf = re.search(r'name="csrf_token" value="([^"]+)"', form)
     require(status == 200 and csrf, f"Formulaire de connexion indisponible sur {url}.")
     status, home = page(browser, url, "/connexion", {
-        "username": USERNAME, "password": PASSWORD, "csrf_token": csrf[1],
+        "username": username, "password": PASSWORD, "csrf_token": csrf[1],
     })
-    require(status == 200, f"Connexion au compte de test impossible sur {url} (HTTP {status}).")
+    require(status == 200 and f"Menu du compte {username}" in home,
+            f"Connexion au compte de test impossible sur {url} (HTTP {status}).")
+    return browser, home
+
+
+def check_saved_data(url):
+    browser, home = sign_in(url, USERNAME)
     require(
         'id="favorites-title">Mes favoris' in home
         and f'href="/joueurs/{PLAYER_TAG[1:]}"' in home
@@ -140,7 +170,26 @@ def check_saved_data(url):
         status == 200 and '<p class="archive-count">1 partie archivée</p>' in dashboard and MAP_NAME in dashboard,
         f"Le tableau de bord sur {url} doit contenir exactement une partie sur {MAP_NAME}.",
     )
-    print(f"Compte, favori Jade et partie unique vérifiés sur {url}.", flush=True)
+    status, admin = page(browser, url, "/admin")
+    require(status == 200 and "Administration" in admin, "Les droits du compte vérifié ont été perdus.")
+    legacy, _ = sign_in(url, LEGACY_USERNAME)
+    status, settings = page(legacy, url, "/parametres")
+    require(status == 200 and "Adresse email non renseignée" in settings, "Le compte historique est inaccessible.")
+    other_device, _ = sign_in(url, USERNAME)
+    status, settings = page(browser, url, "/parametres?modifier=appareils")
+    csrf = re.search(r'name="csrf_token" value="([^"]+)"', settings)
+    require(status == 200 and csrf and "Confirmer la déconnexion" in settings and "Vérifiée" in settings,
+            "La session active ou l'adresse vérifiée manque dans les paramètres.")
+    form = {"action": "revoke_devices", "confirmation": "1", "csrf_token": "invalide"}
+    require(page(browser, url, "/parametres", form)[0] == 403, "La révocation doit refuser un formulaire sans CSRF valide.")
+    form["csrf_token"] = csrf[1]
+    status, settings = page(browser, url, "/parametres", form)
+    require(status == 200 and "Les autres appareils ont été déconnectés." in settings,
+            "La révocation doit conserver la session actuelle.")
+    status, login = page(other_device, url, "/parametres")
+    require(status == 200 and 'name="username"' in login and "Appareils connectés" not in login,
+            "Une session révoquée a encore accès aux paramètres.")
+    print(f"Comptes ancien et vérifié, droits, sessions, favori et partie vérifiés sur {url}.", flush=True)
 
 
 def main():

@@ -142,13 +142,15 @@ def test_legacy_admin_adds_an_email_and_keeps_all_account_data(settings_client, 
     assert response.status_code == 303 and response.headers["location"] == PATH + "?etat=email-ajoute"
     assert NEW_EMAIL not in response.headers["location"]
     assert _snapshot(archive_path, SELECT_ACCOUNT.format(account_id)) == [(NEW_EMAIL, NEW_EMAIL, clock.now)]
-    assert _post(client, pending, "confirm_email", code=code).status_code == 409
-    assert client.cookies[SESSION_COOKIE] == token
+    assert _post(client, pending, "confirm_email", code=code).status_code == 403
+    assert client.cookies[SESSION_COOKIE] != token
+    assert accounts.read_account(archive_path, token) is None
+    assert accounts.read_account(archive_path, seeded_session) is None
 
     after = client.get(response.headers["location"])
     assert "Vérifiée" in after.text and "n••••@example.net" in after.text
     assert client.get("/admin").status_code == 200 and is_admin(archive_path, account_id)
-    assert accounts.read_account(archive_path, token).primary_tag == "#8JADE"
+    assert accounts.read_account(archive_path, client.cookies[SESSION_COOKIE]).primary_tag == "#8JADE"
     assert accounts.read_favorites(archive_path, account_id) == [accounts.FavoritePlayer("#CAM", "Camille")]
     assert read_prestige_goals(archive_path, "#8JADE", account_id=account_id)[0].target_prestige == 3
     assert read_skin_collection(archive_path, "#8JADE", account_id=account_id)[29000002].declared
@@ -425,6 +427,26 @@ def test_expiring_the_session_prevents_the_final_email_change(settings_client, a
     _edit(archive_path, "UPDATE brawliprout_sessions SET expires_at = ? WHERE token_hash = ?", (clock.now, accounts._digest(token)))
     response = _post(client, page, "confirm_email", code=code)
     assert response.status_code == 303 and response.headers["location"] == LOGIN
+    assert _snapshot(archive_path, SELECT_ACCOUNT.format(account_id))[0][0] == OLD_EMAIL
+    assert not registration_mailer.email_notifications
+
+
+def test_delivery_that_finishes_after_the_address_change_deadline_is_not_accepted(
+    settings_client, archive_path, registration_mailer, monkeypatch,
+):
+    client, clock, _ = settings_client
+    account_id, _ = _account(archive_path, OLD_EMAIL)
+    _login(client)
+    assert _start_email(client).status_code == 303
+    clock.now += EMAIL_CONTEXT_SECONDS - 1
+
+    def finish_too_late(email, code, *, previous):
+        assert email == OLD_EMAIL and previous
+        clock.now += 2
+
+    monkeypatch.setattr(registration_mailer, 'send_account_email_code', finish_too_late)
+    response = _post(client, client.get(PATH), 'send_email')
+    assert response.status_code == 409 and 'Ce code n’est plus actif' in response.text
     assert _snapshot(archive_path, SELECT_ACCOUNT.format(account_id))[0][0] == OLD_EMAIL
     assert not registration_mailer.email_notifications
 

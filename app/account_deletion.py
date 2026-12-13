@@ -113,9 +113,10 @@ def _erase_account(connection: sqlite3.Connection, current: _Credentials) -> Del
         """
         DELETE FROM brawliprout_email_verifications
         WHERE owner_account_id = ? OR reset_account_id = ?
+           OR context_hash = (SELECT context_hash FROM brawliprout_account_email_changes WHERE account_id = ?)
            OR (owner_account_id IS NULL AND email_key = ? AND purpose IN (?, ?))
         """,
-        (account_id, account_id, email_key, codes.REGISTRATION, codes.PASSWORD_RESET),
+        (account_id, account_id, account_id, email_key, codes.REGISTRATION, codes.PASSWORD_RESET),
     )
     connection.execute("DELETE FROM brawliprout_accounts WHERE id = ?", (account_id,))
 
