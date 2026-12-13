@@ -33,5 +33,9 @@ jobs:
           persist-credentials: false
       - name: Vérifier la syntaxe et le calendrier systemd
         run: python3 -m scripts.check_backup_systemd
+      - name: Installer age depuis Ubuntu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age
       - name: Tester la sauvegarde, la restauration et le timer avec Docker
-        run: sudo python3 -u -m scripts.check_docker_beta --managed-backup --test-systemd
+        run: sudo python3 -u -m scripts.check_docker_beta --managed-backup --test-systemd --test-age

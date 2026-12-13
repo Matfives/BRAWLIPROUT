@@ -32,6 +32,7 @@ SQLITE_NAME = "battles.sqlite3"
 APP_USER = "10001:10001"
 BLOCK_SIZE = 1024 * 1024
 CONFIRM_QUARANTINE = "QUARANTAINE"
+AGE_RECIPIENT = re.compile(r"(?:age1|age1pq1)[02-9a-z]+", re.ASCII)
 
 
 class BackupError(Exception):
@@ -48,6 +49,12 @@ def configured_int(name: str, default: int, *, minimum: int = 1, maximum: int | 
     except ValueError:
         pass
     raise BackupError(f"Valeur invalide pour {name}.", 2)
+
+
+def configured_recipient() -> str | None:
+    if configured_int("BRAWL_BACKUP_AGE_ENABLED", 0, minimum=0, maximum=1):
+        return os.environ.get("BRAWL_BACKUP_AGE_RECIPIENT", "")
+    return None
 
 
 @dataclass(frozen=True)
@@ -132,17 +139,19 @@ def digest(path: Path) -> str:
 class Bundle:
     directory: Path
     date: datetime
+    encrypted: bool = False
 
     @property
     def archive(self) -> Path:
-        return self.directory / f"{self.directory.name}.sqlite3.gz"
+        suffix = ".sqlite3.gz.age" if self.encrypted else ".sqlite3.gz"
+        return self.directory / (self.directory.name + suffix)
 
     @property
     def checksum(self) -> Path:
-        return self.archive.with_suffix(".gz.sha256")
+        return self.archive.with_name(self.archive.name + ".sha256")
 
     @classmethod
-    def read(cls, directory: Path):
+    def read(cls, directory: Path, *, encrypted: bool = False):
         """Ne reconnaît que les lots complets émis par cet outil."""
         if not STAMP_PATTERN.fullmatch(directory.name) or directory.is_symlink() or not directory.is_dir():
             raise InvalidBackup("Nom ou dossier de sauvegarde invalide.")
@@ -150,7 +159,7 @@ class Bundle:
             date = datetime.strptime(directory.name, STAMP).replace(tzinfo=timezone.utc)
         except ValueError:
             raise InvalidBackup("Horodatage de sauvegarde invalide.") from None
-        bundle = cls(directory, date)
+        bundle = cls(directory, date, encrypted)
         if set(directory.iterdir()) != {bundle.archive, bundle.checksum} or any(
             not stat.S_ISREG(path.lstat().st_mode) for path in (bundle.archive, bundle.checksum)
         ):
@@ -171,6 +180,15 @@ class Bundle:
             raise InvalidBackup("L’empreinte SHA-256 de la sauvegarde ne correspond pas.")
 
 
+def write_checksum(bundle: Bundle) -> None:
+    with private_file(bundle.checksum) as checksum:
+        checksum.write(f"{digest(bundle.archive)}  {bundle.archive.name}\n".encode("ascii"))
+        checksum.flush()
+        os.fsync(checksum.fileno())
+    bundle.verify_digest()
+    sync_directory(bundle.directory)
+
+
 def compress_snapshot(snapshot: Path, directory: Path, now: datetime) -> Bundle:
     bundle = Bundle(directory, now)
     directory.mkdir(mode=0o700)
@@ -183,19 +201,14 @@ def compress_snapshot(snapshot: Path, directory: Path, now: datetime) -> Bundle:
     with gzip.open(bundle.archive, "rb") as restored:
         if hashlib.file_digest(restored, "sha256").hexdigest() != original_digest:
             raise InvalidBackup("Le flux gzip ne correspond pas à l’instantané SQLite.")
-    with private_file(bundle.checksum) as checksum:
-        checksum.write(f"{digest(bundle.archive)}  {bundle.archive.name}\n".encode("ascii"))
-        checksum.flush()
-        os.fsync(checksum.fileno())
-    bundle.verify_digest()
-    sync_directory(directory)
+    write_checksum(bundle)
     return bundle
 
 
-def recognized_bundles(tier: Path):
+def recognized_bundles(tier: Path, *, encrypted: bool = False):
     for directory in tier.iterdir():
         try:
-            yield Bundle.read(directory)
+            yield Bundle.read(directory, encrypted=encrypted)
         except InvalidBackup:
             continue
 
@@ -214,25 +227,91 @@ def weekly_needed(tier: Path, plan: Retention, now: datetime) -> bool:
     return True
 
 
-def prune(root: Path, plan: Retention, now: datetime, kept: set[Path]) -> None:
+def prune(root: Path, plan: Retention, now: datetime, kept: set[Path], *, encrypted: bool = False) -> None:
     # Appelé seulement après la publication et la synchronisation d’au moins
     # un nouveau lot vérifié. Chaque fichier supprimé appartient à un lot reconnu.
     for tier, age in zip(TIERS, (timedelta(days=plan.daily_days), timedelta(weeks=plan.weekly_weeks),
                                 timedelta(days=plan.pre_deploy_days)), strict=True):
-        for bundle in recognized_bundles(root / tier):
+        for bundle in recognized_bundles(root / tier, encrypted=encrypted):
             if bundle.directory in kept or bundle.date > now - age:
                 continue
             try:
                 bundle.verify_digest()
             except InvalidBackup:
                 continue
-            bundle.archive.unlink()
-            bundle.checksum.unlink()
-            bundle.directory.rmdir()
-            sync_directory(root / tier)
+            # Retire le lot complet de l’arborescence publiée avant de supprimer ses fichiers.
+            with TemporaryDirectory(prefix=".pending-expire-", dir=root.parent if encrypted else root) as work:
+                bundle.directory.rename(Path(work) / bundle.directory.name)
+                sync_directory(root / tier)
 
 
-def create_backup(root: Path, kind: str, plan: Retention, source, *, now: datetime | None = None) -> list[Path]:
+def link_bundle(bundle: Bundle, directory: Path) -> Path:
+    directory.mkdir(mode=0o700, parents=True)
+    for file in (bundle.archive, bundle.checksum):
+        (directory / file.name).hardlink_to(file)
+    sync_directory(directory)
+    return directory
+
+
+def publish_bundles(root: Path, tiers: list[str], pending: list[Path]) -> list[Path]:
+    published = []
+    for tier, directory in zip(tiers, pending, strict=True):
+        target = root / tier / directory.name
+        directory.rename(target)
+        sync_directory(target.parent)
+        published.append(target)
+    return published
+
+
+def run_age(source: Path, destination: Path, args: list[str], *, timeout: int, failure: str) -> None:
+    tool = shutil.which("age")
+    if tool is None:
+        raise BackupError("L’exécutable officiel age est introuvable.", 69)
+    with source.open("rb") as data, private_file(destination) as output:
+        try:
+            subprocess.run([tool, *args], stdin=data, stdout=output, stderr=subprocess.DEVNULL,
+                           check=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise BackupError("Le traitement age a dépassé le délai imparti.", 69) from None
+        except subprocess.CalledProcessError:
+            raise BackupError(failure, 65) from None
+        except OSError:
+            raise BackupError("Impossible de lancer age.", 69) from None
+        output.flush()
+        if os.fstat(output.fileno()).st_size == 0:
+            raise InvalidBackup("age a produit un fichier vide.")
+        os.fsync(output.fileno())
+
+
+def publish_encrypted(root: Path, bundle: Bundle, tiers: list[str], work: Path, recipient: str,
+                      *, reserve: int, timeout: int) -> list[Path]:
+    if not AGE_RECIPIENT.fullmatch(recipient):
+        raise BackupError("Indique une clé publique age native dans BRAWL_BACKUP_AGE_RECIPIENT.", 2)
+    bundle.verify_digest()
+    encrypted_root = root / "encrypted"
+    private_directory(encrypted_root)
+    name = bundle.directory.name
+    for tier in TIERS:
+        private_directory(encrypted_root / tier)
+    if any(os.path.lexists(encrypted_root / tier / name) for tier in tiers):
+        raise BackupError("Ce lot chiffré existe déjà.")
+
+    size = bundle.archive.stat().st_size
+    require_space(root, size + size // 1000 + BLOCK_SIZE + reserve)
+    encrypted = Bundle(work / "age" / name, bundle.date, encrypted=True)
+    encrypted.directory.mkdir(mode=0o700, parents=True)
+    run_age(bundle.archive, encrypted.archive, ["--encrypt", "--recipient", recipient], timeout=timeout,
+            failure="Chiffrement age refusé. Vérifie la clé publique et la version de age.")
+    write_checksum(encrypted)
+
+    pending = [encrypted.directory]
+    if len(tiers) == 2:
+        pending.append(link_bundle(encrypted, work / "age-weekly" / name))
+    return publish_bundles(encrypted_root, tiers, pending)
+
+
+def create_backup(root: Path, kind: str, plan: Retention, source, *, now: datetime | None = None,
+                  age_recipient: str | None = None, age_timeout: int = 900) -> list[Path]:
     if kind not in ("scheduled", *TIERS):
         raise BackupError("Type de sauvegarde invalide.", 2)
     with backup_lock(root):
@@ -261,19 +340,15 @@ def create_backup(root: Path, kind: str, plan: Retention, source, *, now: dateti
             bundle = compress_snapshot(snapshot, workspace / name, stamp)
             pending = [bundle.directory]
             if len(tiers) == 2:
-                weekly = workspace / "copy" / name
-                weekly.mkdir(mode=0o700, parents=True)
-                for file in (bundle.archive, bundle.checksum):
-                    (weekly / file.name).hardlink_to(file)
-                sync_directory(weekly)
-                pending.append(weekly)
+                pending.append(link_bundle(bundle, workspace / "copy" / name))
 
-            published = []
-            for directory, tier in zip(pending, tiers, strict=True):
-                target = root / tier / name
-                directory.rename(target)
-                sync_directory(target.parent)
-                published.append(target)
+            published = publish_bundles(root, tiers, pending)
+            if age_recipient is not None:
+                encrypted = publish_encrypted(
+                    root, Bundle(published[0], stamp), tiers, workspace, age_recipient,
+                    reserve=plan.min_free_bytes, timeout=age_timeout,
+                )
+                prune(root / "encrypted", plan, stamp, set(encrypted), encrypted=True)
         prune(root, plan, stamp, set(published))
         return [Bundle(directory, stamp).archive for directory in published]
 
@@ -284,6 +359,10 @@ def unpack_verified(archive: Path, destination: Path, reserve: int) -> None:
     if bundle.archive != archive:
         raise InvalidBackup("Indique le fichier .sqlite3.gz du lot de sauvegarde.")
     bundle.verify_digest()
+    unpack_gzip(archive, destination, reserve)
+
+
+def unpack_gzip(archive: Path, destination: Path, reserve: int) -> None:
     budget = shutil.disk_usage(destination.parent).free - reserve
     if budget <= 0:
         raise BackupError("Espace disque insuffisant pour la restauration.", 73)
@@ -296,6 +375,57 @@ def unpack_verified(archive: Path, destination: Path, reserve: int) -> None:
                 output.write(chunk)
     except (gzip.BadGzipFile, EOFError, zlib.error):
         raise InvalidBackup("Le fichier gzip est corrompu.") from None
+
+
+def encrypt_backup(root: Path, archive: Path, recipient: str, *, reserve: int, timeout: int) -> Path:
+    root = root.absolute()
+    archive = archive.absolute()
+    tier = archive.parent.parent
+    if tier.parent != root or tier.name not in TIERS:
+        raise InvalidBackup("Choisis un lot local dans daily, weekly ou pre-deploy du répertoire de sauvegarde.")
+    with backup_lock(root), TemporaryDirectory(prefix=".pending-encrypt-", dir=root) as work:
+        private_directory(tier, create=False)
+        work = Path(work)
+        snapshot = work / SQLITE_NAME
+        unpack_verified(archive, snapshot, reserve)
+        verify_database(snapshot)
+        snapshot.unlink()
+        bundle = Bundle.read(archive.parent)
+        [directory] = publish_encrypted(root, bundle, [tier.name], work, recipient, reserve=reserve, timeout=timeout)
+        return Bundle(directory, bundle.date, encrypted=True).archive
+
+
+def recover_backup(archive: Path, identity: Path, output_root: Path, *, reserve: int, timeout: int) -> Path:
+    archive = archive.absolute()
+    private_directory(archive.parent, create=False)
+    encrypted = Bundle.read(archive.parent, encrypted=True)
+    if archive != encrypted.archive:
+        raise InvalidBackup("Indique le fichier .sqlite3.gz.age du lot chiffré.")
+    encrypted.verify_digest()
+    if not identity.is_file():
+        raise BackupError("Le fichier d’identité age est introuvable.", 2)
+
+    with backup_lock(output_root), TemporaryDirectory(prefix=".pending-recovery-", dir=output_root) as work:
+        workspace = Path(work)
+        name = encrypted.directory.name
+        destination = output_root / name
+        if os.path.lexists(destination):
+            raise BackupError("Un lot existe déjà dans le répertoire de récupération.")
+
+        require_space(output_root, encrypted.archive.stat().st_size + reserve)
+        compressed = workspace / "decrypted.sqlite3.gz"
+        run_age(encrypted.archive, compressed, ["--decrypt", "--identity", str(identity.absolute())],
+                timeout=timeout, failure="Déchiffrement age refusé. Vérifie l’identité et l’intégrité du fichier.")
+        snapshot = workspace / SQLITE_NAME
+        unpack_gzip(compressed, snapshot, reserve)
+        compressed.unlink()
+        prepare_restored_database(snapshot, quarantine=True)
+        size = snapshot.stat().st_size
+        require_space(output_root, size + size // 1000 + BLOCK_SIZE + reserve)
+        quarantined = compress_snapshot(snapshot, workspace / name, encrypted.date)
+        quarantined.directory.rename(destination)
+        sync_directory(output_root)
+        return Bundle(destination, encrypted.date).archive
 
 
 def restore_backup(root: Path, archive: Path, engine, *, min_free_bytes: int, quarantine: bool = False) -> str:
@@ -476,6 +606,12 @@ def main(argv: list[str] | None = None) -> int:
     operations = parser.add_subparsers(dest="operation", required=True)
     for kind in ("scheduled", *TIERS):
         operations.add_parser(kind)
+    encrypt = operations.add_parser("encrypt", help="Chiffre un lot local déjà enregistré.")
+    encrypt.add_argument("archive", type=Path)
+    recover = operations.add_parser("recover", help="Déchiffre un lot et prépare une copie en quarantaine sans Docker.")
+    recover.add_argument("archive", type=Path)
+    recover.add_argument("--identity", type=Path, required=True, help="Fichier d’identité age sur la machine de confiance.")
+    recover.add_argument("--output", type=Path, required=True, help="Répertoire privé où publier le lot récupéré.")
     restore = operations.add_parser("restore", help="Restaure vers un nouveau volume de test par défaut.")
     restore.add_argument("archive", type=Path)
     restore.add_argument("--image", help="Image locale à utiliser si le conteneur app est absent.")
@@ -485,19 +621,39 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.operation == "restore" and args.production_candidate and args.confirm != CONFIRM_QUARANTINE:
             raise BackupError("La préparation de production exige la confirmation QUARANTAINE.", 2)
+        if args.operation == "recover":
+            reserve = configured_int("BRAWL_BACKUP_MIN_FREE_MIB", 256) * BLOCK_SIZE
+            archive = recover_backup(
+                args.archive, args.identity, args.output, reserve=reserve, timeout=configured_int("BRAWL_BACKUP_TIMEOUT_SECONDS", 900),
+            )
+            print(f"Lot de récupération vérifié et mis en quarantaine {archive}")
+            return 0
         if os.name == "nt" or os.geteuid() != 0:
             raise BackupError("L’outil Docker s’exécute sous Linux avec sudo.", 2)
         os.umask(0o077)
         plan = Retention.from_environment()
-        engine = DockerVolume(args.project, args.source_volume or f"{args.project}_data",
-                              configured_int("BRAWL_BACKUP_TIMEOUT_SECONDS", 900), getattr(args, "image", None))
+        timeout = configured_int("BRAWL_BACKUP_TIMEOUT_SECONDS", 900)
+        if args.operation == "encrypt":
+            recipient = configured_recipient()
+            if recipient is None:
+                raise BackupError("Active BRAWL_BACKUP_AGE_ENABLED pour chiffrer un lot.", 2)
+            archive = encrypt_backup(args.root, args.archive, recipient, reserve=plan.min_free_bytes, timeout=timeout)
+            print(f"Lot chiffré vérifié {archive}")
+            return 0
+
+        engine = DockerVolume(args.project, args.source_volume or f"{args.project}_data", timeout, getattr(args, "image", None))
         if args.operation == "restore":
             volume = restore_backup(args.root, args.archive, engine, min_free_bytes=plan.min_free_bytes,
                                     quarantine=args.production_candidate)
             print(f"Volume restauré et contrôlé {volume}")
         else:
-            for archive in create_backup(args.root, args.operation, plan, engine):
-                print(f"Sauvegarde vérifiée {archive}")
+            recipient = configured_recipient()
+            for archive in create_backup(args.root, args.operation, plan, engine, age_recipient=recipient, age_timeout=timeout):
+                print(f"Sauvegarde locale vérifiée {archive}")
+                if recipient is not None:
+                    encrypted = args.root / "encrypted" / archive.relative_to(args.root)
+                    encrypted = encrypted.with_name(encrypted.name + ".age")
+                    print(f"Lot chiffré vérifié {encrypted}")
         return 0
     except BackupError as error:
         print(str(error), file=sys.stderr)

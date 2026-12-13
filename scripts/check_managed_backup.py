@@ -1,13 +1,14 @@
 """Vérifie le flux Linux des sauvegardes avec les volumes du test Compose."""
 
 import shutil
+import subprocess
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from app.sqlite_backup import InvalidBackup, verify_database
 from scripts.brawliprout_backup import (
     APP_USER, CHECK_INSTALLED, SQLITE_NAME, BackupError, Bundle, DockerVolume, Retention,
-    create_backup, restore_backup, unpack_verified,
+    create_backup, recover_backup, restore_backup, unpack_verified,
 )
 
 SNAPSHOT_CHECK = """
@@ -112,14 +113,21 @@ def check_rejections(engine, directory, root, bundle, reserve):
 
 
 @contextmanager
-def managed_restore(primary, directory, fixture_args, *, test_systemd):
+def managed_restore(primary, directory, fixture_args, *, test_systemd, test_age):
     engine = AuditedVolume(primary.name, primary.volume)
     fixture = FIXTURE.read_text(encoding="utf-8")
     root = directory / "archives"
     plan = Retention()
+    recipient = None
     try:
+        if test_age:
+            identity = directory / "test-only.agekey"
+            subprocess.run(["age-keygen", "-o", str(identity)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           check=True, timeout=15)
+            recipient = subprocess.check_output(["age-keygen", "-y", str(identity)], stderr=subprocess.DEVNULL,
+                                                text=True, timeout=15).strip()
         primary.run("exec", "-T", "app", "python", "-", "seed", f"/data/{SQLITE_NAME}", *fixture_args, script=fixture)
-        [archive] = create_backup(root, "pre-deploy", plan, engine)
+        [archive] = create_backup(root, "pre-deploy", plan, engine, age_recipient=recipient)
         assert engine.checked_snapshot, "La création de la sauvegarde doit passer par le conteneur audité."
         print("Copie SQLite sous UID/GID 10001, volume source en lecture seule et réseau désactivé.", flush=True)
         check_volume(engine, fixture, primary.volume, "source", fixture_args)
@@ -131,15 +139,24 @@ def managed_restore(primary, directory, fixture_args, *, test_systemd):
         print("Gzip, SHA-256, integrity_check et foreign_key_check vérifiés.", flush=True)
         check_rejections(engine, directory, root, bundle, plan.min_free_bytes)
 
+        quarantine_archive = archive
+        if test_age:
+            encrypted = Bundle.read(root / "encrypted" / "pre-deploy" / archive.parent.name, encrypted=True)
+            quarantine_archive = recover_backup(
+                encrypted.archive, identity, directory / "recovery", reserve=plan.min_free_bytes, timeout=45,
+            )
+            print("Lot .age vérifié, déchiffré et préparé en quarantaine.", flush=True)
+
         if test_systemd:
             from scripts.check_backup_systemd import check_runtime
 
-            check_runtime(primary.name, primary.volume)
+            check_runtime(primary.name, primary.volume, age_recipient=recipient)
 
         with ExitStack() as stack:
             restored_volumes = {primary.volume}
             for mode in ("quarantine", "restored"):
-                volume = restore_backup(root, archive, engine, min_free_bytes=plan.min_free_bytes,
+                source = quarantine_archive if mode == "quarantine" else archive
+                volume = restore_backup(root, source, engine, min_free_bytes=plan.min_free_bytes,
                                         quarantine=mode == "quarantine")
                 assert volume in engine.created_volumes and volume not in restored_volumes, (
                     "Le volume restauré doit être distinct du volume source et de l’autre restauration."

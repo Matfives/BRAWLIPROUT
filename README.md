@@ -320,6 +320,8 @@ docker compose up -d
 
 Sur le VPS OVHcloud, le guide décrit le timer, les copies compressées et vérifiées, la sauvegarde pré-déploiement et la restauration vers un volume isolé. [Sauvegardes automatiques et restauration](docs/sauvegardes-ovh.md)
 
+Les lots locaux validés peuvent aussi produire une copie chiffrée avec `age`. Cette option est désactivée par défaut. Le serveur utilise uniquement le destinataire public et la récupération en quarantaine se fait sur une machine de confiance. [Chiffrement et récupération des sauvegardes](docs/sauvegardes-chiffrees.md)
+
 La commande `app.sqlite_backup` prend un instantané cohérent avec l’API de sauvegarde SQLite pendant que le site tourne. Le fichier obtenu contient l’ensemble des données, dont les comptes, les favoris et les matchs. [API de sauvegarde SQLite dans Python](https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.backup)
 
 Les commandes placent l’instantané dans le volume `data` avant de le copier vers `backups/`. Après une copie réussie, elles retirent cet instantané du volume. Si la copie échoue, le message indique le chemin à reprendre avec `docker compose cp`, même après recréation du conteneur.
@@ -398,6 +400,8 @@ Depuis la racine du dépôt, sur une machine Ubuntu de test équipée de Docker 
 python3 -m scripts.check_backup_systemd
 sudo python3 -m scripts.check_docker_beta --managed-backup --test-systemd
 ```
+
+Avec les exécutables `age` et `age-keygen`, ajoute `--test-age` à la commande Docker pour tester le chiffrement et la récupération avec une clé fictive. Les tests Pytest qui utilisent les exécutables se lancent avec `python -m pytest -q tests/test_encrypted_backup.py`.
 
 Le premier contrôle vérifie la syntaxe des unités et les échéances de 04 h à Paris. Le second crée ses propres données fictives, teste le flux gzip et les restaurations, puis démarre un timer temporaire si systemd tourne comme PID 1. Le guide indique comment lire les erreurs et quels contrôles restent à faire en préproduction. [Validation et restauration](docs/sauvegardes-ovh.md#validation-linux-et-github-actions)
 

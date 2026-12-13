@@ -199,12 +199,12 @@ def check_saved_data(url):
     print(f"Comptes ancien et vérifié, droits, sessions, favori et partie vérifiés sur {url}.", flush=True)
 
 
-def check_managed_backup(primary, directory, primary_url, *, test_systemd):
+def check_managed_backup(primary, directory, primary_url, *, test_systemd, test_age):
     # Import différé pour garder le lancement historique du script inchangé.
     from scripts.check_managed_backup import managed_restore
 
     fixture_args = (USERNAME, LEGACY_USERNAME, PASSWORD, PLAYER_TAG)
-    with managed_restore(primary, Path(directory), fixture_args, test_systemd=test_systemd) as volume:
+    with managed_restore(primary, Path(directory), fixture_args, test_systemd=test_systemd, test_age=test_age) as volume:
         with isolated_project(f"{primary.name}-restore", volume) as restored:
             restored.run("up", "-d", "--build")
             url = restored.url()
@@ -220,9 +220,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--managed-backup", action="store_true", help="Teste le gzip et les restaurations isolées.")
     parser.add_argument("--test-systemd", action="store_true", help="Teste un timer temporaire avec le volume fictif.")
+    parser.add_argument("--test-age", action="store_true", help="Teste le chiffrement avec une identité age temporaire.")
     args = parser.parse_args()
-    if args.test_systemd and not args.managed_backup:
-        parser.error("--test-systemd s’utilise avec --managed-backup.")
+    if (args.test_systemd or args.test_age) and not args.managed_backup:
+        parser.error("--test-systemd et --test-age s’utilisent avec --managed-backup.")
     if args.managed_backup:
         if os.name == "nt" or os.geteuid() != 0:
             parser.error("Utilise sudo python3 -m scripts.check_docker_beta --managed-backup sous Linux.")
@@ -247,7 +248,7 @@ def main():
         check_saved_data(primary_url)
 
         if args.managed_backup:
-            check_managed_backup(primary, directory, primary_url, test_systemd=args.test_systemd)
+            check_managed_backup(primary, directory, primary_url, test_systemd=args.test_systemd, test_age=args.test_age)
         else:
             snapshot = Path(directory) / "backup.sqlite3"
             primary.run("exec", "-T", "app", "python", "-m", "app.sqlite_backup", DB, SNAPSHOT)

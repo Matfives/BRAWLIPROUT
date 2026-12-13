@@ -57,7 +57,7 @@ def systemctl(*args, capture=False):
     ).stdout
 
 
-def wait_for_backup(instance, archives):
+def wait_for_backup(instance, archives, *, encrypted=False):
     from scripts.brawliprout_backup import Bundle
 
     deadline = time.monotonic() + 90
@@ -70,13 +70,15 @@ def wait_for_backup(instance, archives):
         if bundles and status == {"ActiveState": "inactive", "Result": "success"}:
             for directory in bundles:
                 Bundle.read(directory).verify_digest()
+                if encrypted:
+                    Bundle.read(archives / "encrypted" / "daily" / directory.name, encrypted=True).verify_digest()
             return
         time.sleep(0.5)
     subprocess.run(["journalctl", "--no-pager", "-n", "25", "-u", instance], check=False, timeout=15)
     raise AssertionError("Le timer temporaire n’a pas produit de sauvegarde quotidienne vérifiée.")
 
 
-def check_runtime(project, volume):
+def check_runtime(project, volume, *, age_recipient=None):
     if not re.fullmatch(r"brawliprout-beta-[0-9a-f]{12}", project) or volume != f"{project}_data":
         raise ValueError("Seul le nouveau projet Compose fictif est utilisable avec systemd.")
     pid_one = Path("/proc/1/comm")
@@ -94,11 +96,13 @@ def check_runtime(project, volume):
         shutil.copyfile(ROOT / "app" / "sqlite_backup.py", directory / "app" / "sqlite_backup.py")
         shutil.copyfile(ROOT / "scripts" / "brawliprout_backup.py", directory / "brawliprout_backup.py")
         env_file = directory / "backup.conf"
-        env_file.write_text(
+        settings = (
             f"BRAWL_BACKUP_PROJECT={project}\nBRAWL_BACKUP_VOLUME={volume}\nBRAWL_BACKUP_ROOT={archives}\n"
-            "BRAWL_BACKUP_TIMEOUT_SECONDS=45\nBRAWL_BACKUP_MIN_FREE_MIB=1\n",
-            encoding="utf-8",
+            "BRAWL_BACKUP_TIMEOUT_SECONDS=45\nBRAWL_BACKUP_MIN_FREE_MIB=1\n"
         )
+        if age_recipient is not None:
+            settings += f"BRAWL_BACKUP_AGE_ENABLED=1\nBRAWL_BACKUP_AGE_RECIPIENT={age_recipient}\n"
+        env_file.write_text(settings, encoding="utf-8")
         instance = f"{project}-backup@scheduled.service"
         timer_name = f"{project}-backup.timer"
         service = read_unit(SERVICE)
@@ -116,7 +120,7 @@ def check_runtime(project, volume):
         systemctl("daemon-reload")
         stack.callback(systemctl, "stop", timer_name, instance)
         systemctl("start", timer_name)
-        wait_for_backup(instance, archives)
+        wait_for_backup(instance, archives, encrypted=age_recipient is not None)
 
     print("Timer et service temporaires démarrés avec systemd. La sauvegarde planifiée a été vérifiée.", flush=True)
 
