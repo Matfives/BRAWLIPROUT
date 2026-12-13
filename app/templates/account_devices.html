@@ -1,0 +1,51 @@
+<section class="settings-card settings-devices" id="appareils-connectes" aria-labelledby="devices-title">
+  <h2 id="devices-title">Appareils connectés</h2>
+  {% if device_success %}<p class="registration-status settings-success" role="status">{{ device_success }}</p>{% endif %}
+  <p class="settings-copy">Le navigateur et le système affichés sont indicatifs.</p>
+  {% if devices %}
+    <ul class="device-list" role="list">
+      {% for device in devices %}
+        <li class="device-row">
+          <span class="device-icon" aria-hidden="true">{{ icon(device.device_type, 22) }}</span>
+          <div class="device-info">
+            <p class="device-name">
+              <strong>{{ device.browser or ('Navigateur inconnu' if device.operating_system else 'Appareil inconnu') }}</strong>
+              {% if device.operating_system %}<span>{{ device.operating_system }}</span>{% endif %}
+            </p>
+            <dl class="device-dates">
+              <div><dt>Connexion</dt><dd>{{ device_date(device.created_at) }}</dd></div>
+              <div><dt>Dernière activité</dt><dd>{{ device_date(device.last_activity_at) }}</dd></div>
+            </dl>
+          </div>
+          {% if device.is_current %}
+            <span class="settings-badge">Session actuelle</span>
+          {% else %}
+            <form method="post" action="{{ form_path }}">
+              {{ fields('revoke_device') }}
+              <input type="hidden" name="session_id" value="{{ device.public_id }}">
+              <button type="submit" class="ranked-reset" aria-label="Déconnecter {{ device.browser or 'cet appareil' }}{% if device.operating_system %} sur {{ device.operating_system }}{% endif %}">Déconnecter</button>
+            </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="settings-copy">Aucune session active.</p>
+  {% endif %}
+
+  {% if other_devices %}
+    {% if edit == 'appareils' %}
+      <form class="settings-change" method="post" action="{{ form_path }}">
+        {{ fields('revoke_devices') }}
+        <input type="hidden" name="confirmation" value="1">
+        <p class="settings-copy">Les autres appareils devront se reconnecter. Cette session restera ouverte.</p>
+        <div class="settings-actions settings-link">
+          <button type="submit" class="refresh-button roster-apply">Confirmer la déconnexion</button>
+          <a class="ranked-reset" href="{{ form_path }}#appareils-connectes">Annuler</a>
+        </div>
+      </form>
+    {% else %}
+      <a class="ranked-reset settings-link" href="{{ form_path }}?modifier=appareils#appareils-connectes">Déconnecter tous les autres appareils</a>
+    {% endif %}
+  {% endif %}
+</section>

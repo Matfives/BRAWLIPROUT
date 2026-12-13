@@ -1,0 +1,75 @@
+{% macro confirmation_field() %}
+  <div class="roster-filter">
+    <label for="delete-confirmation">Saisis SUPPRIMER pour confirmer</label>
+    <div class="roster-search-box">
+      <input id="delete-confirmation" name="confirmation" type="text" pattern="SUPPRIMER" maxlength="9"
+             autocomplete="off" spellcheck="false" required>
+    </div>
+  </div>
+{% endmacro %}
+
+<section class="settings-card settings-danger" id="zone-de-danger" aria-labelledby="danger-title">
+  <h2 id="danger-title">{{ icon('alert', 20) }} Zone de danger</h2>
+  {% if deletion_success %}<p class="registration-status settings-success" role="status">{{ deletion_success }}</p>{% endif %}
+  <p class="settings-copy">Cette action supprime définitivement ton compte Brawliprout et tes informations personnelles.</p>
+  {% if edit == 'suppression' %}
+    <ul class="deletion-consequences">
+      <li>Tes favoris, tes objectifs de prestige et tes déclarations personnelles de skins sont supprimés.</li>
+      <li>Tous tes appareils sont déconnectés.</li>
+      <li>Les statistiques publiques archivées par tag, dont les parties, les relevés de trophées et les skins observés, sont conservées.</li>
+      <li>Ton compte Brawl Stars reste indépendant de cette opération.</li>
+    </ul>
+    {% if deletion_blocked %}
+      <p class="settings-copy" role="status">{{ last_admin_message }}</p>
+      <a class="ranked-reset settings-link" href="{{ form_path }}#zone-de-danger">Retour aux paramètres</a>
+    {% elif deletion_pending %}
+      <div class="registration-status" id="registration-code-status" data-code-available="{{ 'true' if code_available else 'false' }}">
+        {% if code_available %}
+          <span role="status">Code envoyé à {{ account_email }}</span>
+          <span>Temps restant <strong id="registration-remaining">{{ duration(remaining) }}</strong></span>
+        {% elif not remaining %}
+          <span role="status">Code expiré. Demande un nouveau code.</span>
+        {% else %}
+          <span role="status">Code inactif. Demande un nouveau code.</span>
+        {% endif %}
+      </div>
+      <form class="roster-filters account-form" method="post" action="{{ form_path }}" autocomplete="off" data-busy-label="Suppression…">
+        {{ fields('confirm_deletion') }}
+        <input type="hidden" name="deletion_csrf" value="{{ deletion_csrf }}">
+        {{ otp_field('Code de suppression') }}
+        {{ confirmation_field() }}
+        <button type="submit" class="danger-button danger-primary" data-create-account>Supprimer définitivement mon compte</button>
+      </form>
+      {% if wait_seconds > 0 %}
+        <p class="registration-delay" id="registration-delay">Prochain envoi dans <strong id="registration-wait">{{ duration(wait_seconds) }}</strong></p>
+      {% endif %}
+      <div class="settings-actions settings-link">
+        <form method="post" action="{{ form_path }}" data-busy-label="Envoi…">
+          {{ fields('send_deletion') }}
+          <input type="hidden" name="deletion_csrf" value="{{ deletion_csrf }}">
+          <button type="submit" class="ranked-reset" data-send-code{% if wait_seconds > 0 %} aria-describedby="registration-delay"{% endif %}>Renvoyer le code</button>
+        </form>
+        <form method="post" action="{{ form_path }}">
+          {{ fields('cancel_deletion') }}
+          <input type="hidden" name="deletion_csrf" value="{{ deletion_csrf }}">
+          <button type="submit" class="ranked-reset">Annuler</button>
+        </form>
+      </div>
+    {% else %}
+      <form class="roster-filters account-form" method="post" action="{{ form_path }}" autocomplete="off"
+            data-busy-label="{{ 'Envoi…' if account_email else 'Suppression…' }}">
+        {{ fields('start_deletion' if account_email else 'delete_legacy') }}
+        {{ current_password_field(password_max) }}
+        {% if not account_email %}{{ confirmation_field() }}{% endif %}
+        <div class="settings-actions">
+          <button type="submit" class="danger-button{% if not account_email %} danger-primary{% endif %}">
+            {{ 'Recevoir un code de suppression' if account_email else 'Supprimer définitivement mon compte' }}
+          </button>
+          <a class="ranked-reset" href="{{ form_path }}#zone-de-danger">Annuler</a>
+        </div>
+      </form>
+    {% endif %}
+  {% else %}
+    <a class="danger-button settings-link" href="{{ form_path }}?modifier=suppression#zone-de-danger">Supprimer mon compte</a>
+  {% endif %}
+</section>

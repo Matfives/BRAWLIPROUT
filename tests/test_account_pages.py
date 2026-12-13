@@ -1,13 +1,14 @@
 import re
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import accounts, main
-from app.account_pages import FORM_COOKIE, SESSION_COOKIE
+from app import account_pages, accounts, main
+from app.account_pages import CHALLENGE_COOKIE, REGISTRATION_COOKIE, SESSION_COOKIE
 from app.battle_archive import read_archive
 from app.prestige_goals import read_prestige_goals, save_prestige_goal
 from app.skin_collection import SkinStatus, read_skin_collection, set_manual_skin
@@ -49,9 +50,23 @@ def _csrf(response):
     return match[1]
 
 
-def _enter(client, username, *, path="/inscription", tag=""):
+def _enter(client, username, *, path="/inscription", tag="", dashboard=False):
     params = {"joueur": tag} if tag else {}
+    if dashboard:
+        params["retour"] = "profil"
     form = client.get(path, params=params)
+    if path == "/inscription":
+        email = sha256(username.encode()).hexdigest()[:20] + "@example.com"
+        sent = client.post(path, data={
+            "action": "send", "email": email, "csrf_token": _csrf(form), **params,
+        }, follow_redirects=False)
+        assert sent.status_code == 303
+        address, code = account_pages.ResendEmailSender().messages[-1]
+        assert address == email
+        return client.post(path, data={
+            "action": "complete", "username": username, "password": PASSWORD,
+            "password_confirmation": PASSWORD, "code": code, "csrf_token": _csrf(form),
+        }, follow_redirects=False)
     return client.post(path, data={
         "username": username, "password": PASSWORD, "csrf_token": _csrf(form), **params,
     }, follow_redirects=False)
@@ -72,7 +87,7 @@ def test_favorites_stay_private_and_survive_relogin_without_changing_primary(cli
     monkeypatch.setitem(PLAYERS, "#MATFIVES", ("Matfives", 601, 10400))
     monkeypatch.setitem(PLAYERS, "#9JADE", ("Jade", 732, 10900))
     mathis, requests = client_factory(_reply)
-    camille = TestClient(main.app)
+    camille = TestClient(main.app, client=("192.0.2.2", 50000))
     assert _enter(mathis, "Mathis").status_code == 303
     _set_primary(mathis, "/joueurs/MATFIVES")
 
@@ -149,7 +164,7 @@ def test_two_accounts_choose_the_same_profile_and_change_it_independently(client
     monkeypatch.setenv("BRAWL_LOCAL_DASHBOARD_ENABLED", "0")
     monkeypatch.delenv("BRAWL_PLAYER_TAG")
     mathis, requests = client_factory(_reply)
-    camille = TestClient(main.app)
+    camille = TestClient(main.app, client=("192.0.2.2", 50000))
 
     anonymous = mathis.get("/")
     assert "Tag Brawl Stars" in anonymous.text and 'action="/joueurs"' in anonymous.text
@@ -231,11 +246,9 @@ def test_dashboard_prompts_login_and_profile_selection_even_with_a_configured_ta
     assert login.url.path == "/connexion" and "Tu retrouveras ensuite ton tableau de bord." in login.text
     assert 'href="/inscription?retour=profil"' in login.text
     assert "#MATHIS" not in login.text and requests == []
-    register = client.get("/inscription?retour=profil")
-    chosen = client.post("/inscription", data={
-        "username": "Camille", "password": PASSWORD,
-        "csrf_token": _csrf(register), "retour": "profil",
-    })
+    registration = _enter(client, "Camille", dashboard=True)
+    assert registration.status_code == 303
+    chosen = client.get(registration.headers["location"])
     assert chosen.url.path == "/tableau-de-bord"
     assert "Choisis ton profil principal" in chosen.text
     assert "#MATHIS" not in chosen.text and requests == []
@@ -247,7 +260,7 @@ def test_goals_and_skin_forms_are_bound_to_the_session_and_selected_tag(client_f
     save_prestige_goal(archive_path, "#MATHIS", COLT, "COLT", 8)
     set_manual_skin(archive_path, "#MATHIS", ROCKSTAR_COLT, owned=True)
     first, _ = client_factory(_reply)
-    second = TestClient(main.app)
+    second = TestClient(main.app, client=("192.0.2.2", 50000))
     goal_url = f"/objectifs/{COLT}"
     skin_url = f"/skins/{ROCKSTAR_COLT}/collection?q=rockeur"
     catalogue = "/skins?q=rockeur"
@@ -319,19 +332,29 @@ def test_new_post_actions_require_csrf_and_logout_revokes_the_cookie(client_fact
 
 
 @pytest.mark.parametrize(("scheme", "force_secure"), [("https", "0"), ("http", "1")])
-def test_secure_cookie_attributes(client_factory, monkeypatch, scheme, force_secure):
+def test_secure_cookie_attributes(client_factory, registration_mailer, monkeypatch, scheme, force_secure):
     monkeypatch.setenv("BRAWL_SECURE_COOKIES", force_secure)
     client_factory()
-    client = TestClient(main.app, base_url=f"{scheme}://testserver")
+    client = TestClient(main.app, base_url=f"{scheme}://testserver", client=("192.0.2.1", 50000))
     form = client.get("/inscription")
     form_cookie = form.headers["set-cookie"]
-    assert form_cookie.startswith(f"__Host-{FORM_COOKIE}=")
+    assert form_cookie.startswith(f"__Host-{REGISTRATION_COOKIE}=")
     assert {"secure", "httponly", "samesite=lax", "path=/"} <= set(form_cookie.lower().split("; "))
 
-    guest_token = _csrf(form)
+    guest_token = form.cookies[f"__Host-{REGISTRATION_COOKIE}"]
     # Le proxy HTTPS transmet ce cookie à l'application même si son URL interne est HTTP.
-    created = client.post("/inscription", headers={"cookie": f"__Host-{FORM_COOKIE}={guest_token}"}, data={
-        "username": "Mathis", "password": PASSWORD, "csrf_token": guest_token,
+    cookie_header = f"__Host-{REGISTRATION_COOKIE}={guest_token}"
+    sent = client.post("/inscription", headers={"cookie": cookie_header}, data={
+        "action": "send", "email": "mathis@example.com", "csrf_token": _csrf(form),
+    }, follow_redirects=False)
+    assert sent.status_code == 303
+    [request_cookie] = [value for value in sent.headers.get_list("set-cookie") if value.startswith(f"__Host-{CHALLENGE_COOKIE}=")]
+    assert {"secure", "httponly", "samesite=lax", "path=/"} <= set(request_cookie.lower().split("; "))
+    request_token = sent.cookies[f"__Host-{CHALLENGE_COOKIE}"]
+    created = client.post(
+        "/inscription", headers={"cookie": f"{cookie_header}; __Host-{CHALLENGE_COOKIE}={request_token}"}, data={
+            "action": "complete", "username": "Mathis", "password": PASSWORD, "password_confirmation": PASSWORD,
+            "code": registration_mailer.messages[-1][1], "csrf_token": _csrf(form),
     }, follow_redirects=False)
     assert created.status_code == 303
     session_cookie = created.headers.get_list("set-cookie")[0]
@@ -340,6 +363,9 @@ def test_secure_cookie_attributes(client_factory, monkeypatch, scheme, force_sec
         session_cookie.lower().split("; ")
     )
     assert "domain=" not in session_cookie.lower()
+    cleared = created.headers.get_list("set-cookie")[1:]
+    assert all(any(name in cookie and "Max-Age=0" in cookie for cookie in cleared)
+               for name in (REGISTRATION_COOKIE, CHALLENGE_COOKIE))
 
 
 def test_login_rate_limit_returns_a_delay_and_login_recovers(client_factory, archive_path, monkeypatch):
@@ -363,5 +389,5 @@ def test_login_rate_limit_returns_a_delay_and_login_recovers(client_factory, arc
 def test_auth_return_is_limited_to_public_tags(client_factory):
     client, requests = client_factory()
     response = _enter(client, "Mathis", tag="//example.org")
-    assert response.status_code == 303 and response.headers["location"] == "/"
+    assert response.status_code == 303 and response.headers["location"] == "/tableau-de-bord"
     assert requests == []

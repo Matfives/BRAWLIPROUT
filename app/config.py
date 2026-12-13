@@ -84,6 +84,15 @@ def force_secure_cookies() -> bool:
     return (raw or "").strip().casefold() in {"1", "true", "yes", "on"}
 
 
+def load_email_code_secret() -> bytes:
+    raw = os.environ.get("BRAWL_EMAIL_CODE_SECRET", "")
+    if re.fullmatch(r"[a-fA-F0-9]{64}", raw):
+        secret = bytes.fromhex(raw)
+        if len(set(secret)) > 1:
+            return secret
+    raise ConfigurationError("BRAWL_EMAIL_CODE_SECRET doit contenir 32 octets aléatoires encodés en hexadécimal.")
+
+
 def normalize_tag(value: str) -> str:
     tag = value.strip().upper()
     if not tag.startswith("#"):

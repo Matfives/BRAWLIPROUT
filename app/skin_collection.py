@@ -5,6 +5,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.accounts import _begin_account_scope_write
 from app.config import ConfigurationError, normalize_tag
 from app.presentation import as_dict, integer_or_none
 from app.skin_catalog import skin_catalog_by_id
@@ -68,6 +69,7 @@ def read_skin_collection(path: Path, player_tag: str, *, account_id: int | None 
 
 def set_manual_skin(
     path: Path, player_tag: str, skin_id: int, *, owned: bool, account_id: int | None = None,
+    session_token: str | None = None,
 ) -> None:
     key = (normalize_tag(player_tag), skin_id)
     if not owned and not path.is_file():
@@ -76,6 +78,8 @@ def set_manual_skin(
         if account_id is not None:
             connection.execute("PRAGMA foreign_keys = ON")
             connection.execute(CREATE_ACCOUNT_SKINS)
+            if session_token is not None:
+                _begin_account_scope_write(connection, session_token, account_id, key[0])
             if owned:
                 connection.execute(
                     "INSERT INTO account_skin_declarations VALUES (?, ?, ?) ON CONFLICT DO NOTHING",

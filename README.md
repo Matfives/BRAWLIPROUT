@@ -73,7 +73,7 @@ Le total du profil ouvre **Évolution des trophées** (`/joueurs/TAG/trophees`).
 
 ## Comptes Brawliprout et profil principal
 
-Depuis **Se connecter** en haut à droite, crée un compte avec un pseudo et un mot de passe d’au moins 12 caractères. Sur un profil recherché, clique sur **Définir comme profil principal**. Si tu es déconnecté, connecte-toi ou inscris-toi, puis confirme ton choix sur le profil. Pour le changer, confirme un autre profil.
+Depuis **Se connecter** en haut à droite, ouvre **Créer un compte**. Demande un code par email, puis renseigne le code, ton pseudo et un mot de passe d’au moins 12 caractères. Sur un profil recherché, clique sur **Définir comme profil principal**. Si tu es déconnecté, connecte-toi ou inscris-toi, puis confirme ton choix sur le profil. Pour le changer, confirme un autre profil.
 
 Ouvre le menu de compte avec l’initiale de ton pseudo, puis choisis **Mon profil** (`/tableau-de-bord`). Ce tableau de bord charge le tag principal du compte connecté et retrouve ce choix après reconnexion. Si tu viens de créer ton compte, il te guide vers la recherche. Les liens **Mes brawlers**, **Modes**, **Classé** et **Évolution du compte** utilisent le même joueur.
 
@@ -82,6 +82,193 @@ Les matchs, les relevés et les skins observés dans le jeu sont partagés par t
 Les mots de passe sont hachés avec Argon2id. Les sessions durent sept jours et la déconnexion révoque la session du navigateur. Les formulaires de compte utilisent des jetons CSRF. Sur quinze minutes, la connexion accepte cinq tentatives par pseudo et vingt par adresse IP. [Bibliothèque argon2-cffi](https://argon2-cffi.readthedocs.io/en/stable/).
 
 La configuration Compose HTTPS active les cookies Secure. Pour un lancement direct en HTTP sur `http://127.0.0.1:8000/`, conserve `BRAWL_SECURE_COOKIES=0`.
+
+### Vérification email
+
+L’inscription sur `/inscription` utilise `RegistrationEmailVerification`. Le premier envoi initialise le schéma SQLite. La migration ajoute les champs d’email aux comptes, un index unique pour les emails vérifiés et les tables de demandes, de quotas et de délai du fournisseur. Elle ajoute aussi l’expiration du contexte et le tag de retour aux demandes du sprint 14.1. Les comptes historiques continuent de se connecter avec leur pseudo et leur mot de passe.
+
+`BRAWL_EMAIL_CODE_SECRET` doit contenir 32 octets aléatoires encodés en 64 caractères hexadécimaux. Utilise `secrets.token_hex(32)` pour générer cette clé, distincte de celle de Resend. Une clé absente ou invalide bloque la vérification. Une rotation invalide les codes en cours et laisse les quotas récents du nouveau format en place. Conserve la clé du sprint 14.1 au moins une heure après la mise à jour si des quotas de cet ancien format existent encore.
+
+Les codes à six chiffres expirent après cinq minutes. SQLite stocke uniquement leur empreinte HMAC-SHA256. Le service autorise un envoi toutes les 60 secondes et, sur une heure glissante, cinq envois et cinq essais par email, ainsi que vingt envois et cinquante essais par IP. Une demande qui atteint le fournisseur reste comptée si l’envoi échoue. Le renvoi remplace le code dans le même contexte et conserve les compteurs. La comparaison ignore la casse après normalisation du domaine, en conservant les points et les suffixes `+` de l’adresse. [Normalisation avec email-validator](https://github.com/JoshData/python-email-validator)
+
+`ResendEmailSender` implémente `EmailCodeSender`. Il envoie une version HTML et une version texte à un seul destinataire. Une erreur réseau ou HTTP 5xx déclenche une relance avec la même clé d’idempotence et le même contenu. Après une réponse 429, l’application conserve en SQLite le délai de reprise indiqué par Resend. [Envoi avec Resend](https://resend.com/docs/api-reference/emails/send-email) · [Clés d’idempotence](https://resend.com/docs/dashboard/emails/idempotency-keys) · [Limites de l’API Resend](https://resend.com/changelog/api-rate-limit)
+
+Deux cookies temporaires HttpOnly et SameSite=Lax lient le formulaire à sa demande. Ils expirent après 15 minutes et sont supprimés à la connexion. Le serveur vérifie le CSRF à chaque action, même sans JavaScript. Le pseudo et le mot de passe sont fournis avec le code lors de la création atomique du compte et de sa session. La réponse à la demande de code est identique pour une adresse déjà vérifiée. [Vérification d’email et prévention de l’énumération](https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html)
+
+En production, Uvicorn accepte les en-têtes de proxy de l’adresse `BRAWL_CADDY_IP` sur le réseau privé de Compose. Son port reste privé et les cookies `Secure` sont forcés. Le conteneur ne journalise pas les URL d’accès. Les messages du collecteur restent disponibles. [En-têtes transmis par Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults) · [Proxy et Uvicorn](https://uvicorn.dev/settings/#http)
+
+Le réseau Compose utilise `172.31.240.0/28`, avec Caddy sur `172.31.240.2` et les adresses dynamiques dans `172.31.240.8/29`. Pour le personnaliser, règle ensemble `BRAWL_PROXY_SUBNET`, `BRAWL_PROXY_IP_RANGE` et `BRAWL_CADDY_IP` dans le `.env` de production. La plage dynamique doit rester dans le sous-réseau et exclure l’adresse de Caddy. [Attribution des adresses Docker Compose](https://docs.docker.com/reference/compose-file/networks/#ipam)
+
+#### Tester une inscription avec Resend sous PowerShell
+
+Depuis le dépôt, dans un terminal dédié avec les dépendances installées, lance Uvicorn sur le port 8002. Le test utilise une nouvelle base dans le dossier temporaire Windows et laisse la collecte Supercell désactivée. Utilise une clé Resend autorisée pour le domaine de l’adresse d’envoi.
+
+```powershell
+$env:BRAWL_EMAIL_PROVIDER = 'resend'
+$env:BRAWL_EMAIL_FROM = 'Brawliprout <noreply@mail.brawliprout.fr>'
+$env:BRAWL_EMAIL_CODE_SECRET = .\.venv\Scripts\python.exe -c 'import secrets; print(secrets.token_hex(32))'
+$env:BRAWL_DB_PATH = Join-Path $env:TEMP "brawliprout-inscription-$([guid]::NewGuid()).sqlite3"
+$env:BRAWL_API_TOKEN = ' '
+$env:BRAWL_PLAYER_TAG = ' '
+$env:BRAWL_SECURE_COOKIES = '0'
+$resendCredential = [pscredential]::new('resend', (Read-Host 'Clé API Resend' -AsSecureString))
+try {
+    $env:RESEND_API_KEY = $resendCredential.GetNetworkCredential().Password
+    .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8002 --no-proxy-headers
+}
+finally {
+    $env:RESEND_API_KEY = $null
+    $env:BRAWL_EMAIL_CODE_SECRET = $null
+    $resendCredential = $null
+}
+```
+
+Ouvre [l’inscription locale](http://127.0.0.1:8002/inscription), saisis une adresse que tu contrôles et clique sur **Recevoir mon code** pour déclencher l’envoi. Actualise la page avant de coller le code reçu. Termine l’inscription et vérifie que le tableau de bord s’ouvre. Ferme ce terminal après le test pour revenir à ta configuration habituelle.
+
+#### Test manuel Resend sous PowerShell
+
+Compose transmet `BRAWL_EMAIL_PROVIDER`, `BRAWL_EMAIL_FROM`, `RESEND_API_KEY` et `BRAWL_EMAIL_CODE_SECRET` à l’application. Pour le test manuel, utilise une clé d’envoi Resend autorisée pour le domaine vérifié `mail.brawliprout.fr`. [Clés d’envoi Resend](https://resend.com/docs/dashboard/api-keys/introduction)
+
+Dans un terminal PowerShell dédié, depuis le dépôt, saisis la clé de façon masquée et choisis le destinataire. L’option `--send` autorise l’envoi réel d’un message portant la mention **Test** et un code fictif. La commande fonctionne indépendamment de la base SQLite et de la clé HMAC.
+
+```powershell
+$env:BRAWL_EMAIL_PROVIDER = 'resend'
+$env:BRAWL_EMAIL_FROM = 'Brawliprout <noreply@mail.brawliprout.fr>'
+$resendCredential = [pscredential]::new('resend', (Read-Host 'Clé API Resend' -AsSecureString))
+try {
+    $env:RESEND_API_KEY = $resendCredential.GetNetworkCredential().Password
+    .\.venv\Scripts\python.exe -m app.resend_email --to (Read-Host 'Ton adresse de test') --send
+}
+finally {
+    $env:RESEND_API_KEY = $null
+    $resendCredential = $null
+}
+```
+
+### Récupération du mot de passe
+
+Depuis **Se connecter**, ouvre **Mot de passe oublié ?** (`/mot-de-passe-oublie`). Toute demande pour une adresse valide affiche le même message. Après la réponse HTTP, une tâche recherche l’adresse vérifiée et envoie le code avec Resend si elle la trouve. Les comptes sans adresse vérifiée restent accessibles avec leur pseudo et leur mot de passe. [Récupération de mot de passe selon OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html) · [Tâches après la réponse dans Starlette](https://starlette.dev/background/)
+
+Les demandes de récupération ont leurs propres cookies et leur propre usage `password_reset`. Elles partagent les quotas d’envoi et d’essai de l’inscription par adresse et par IP. La migration ajoute deux colonnes facultatives aux demandes pour lier le code au compte et à la version de son adresse vérifiée. Le code expire en cinq minutes et le renvoi dans le même navigateur invalide le précédent.
+
+Après vérification, SQLite change le hash Argon2id, révoque les sessions du compte et désactive ses demandes de récupération dans la même transaction. Connecte-toi ensuite avec ton nouveau mot de passe. Une notification est envoyée après la mise à jour. Si aucun message n’arrive, attends que le bouton de renvoi soit disponible pour réessayer.
+
+#### Tester la récupération sous PowerShell
+
+Lance le site avec la base temporaire et les variables Resend de la section **Tester une inscription avec Resend sous PowerShell**. Crée un compte de test avec une adresse que tu contrôles et garde sa session ouverte. Dans une fenêtre privée, ouvre la récupération depuis le lien de la page de connexion. Si tu viens de créer le compte, attends 60 secondes après son dernier envoi.
+
+```powershell
+Start-Process 'http://127.0.0.1:8002/connexion'
+.\.venv\Scripts\python.exe -m pytest -q tests/test_password_reset.py tests/test_resend_email.py
+```
+
+Dans la fenêtre privée, demande le code et termine la réinitialisation. Vérifie que le site te ramène à la connexion, que la session du premier navigateur est révoquée et que seul le nouveau mot de passe fonctionne. Contrôle la réception de la notification. Les tests pytest utilisent des expéditeurs simulés.
+
+### Paramètres du compte
+
+Ouvre **Paramètres** depuis le menu de compte. La page affiche le pseudo, le profil Brawl Stars principal et l’état de l’adresse email. Un compte historique peut ajouter une adresse après avoir confirmé son mot de passe et vérifié le code reçu.
+
+Pour modifier une adresse vérifiée, confirme le mot de passe actuel et saisis le code de l’ancienne adresse. Demande ensuite le code de la nouvelle adresse et clique sur **Enregistrer** après l’avoir saisi. L’ancienne adresse reste active jusqu’à cette validation. Les codes expirent après cinq minutes, le renvoi est disponible après 60 secondes et la demande entière expire après 15 minutes. [Recommandations OWASP sur le changement d’adresse](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#changing-a-users-registered-email-address)
+
+Lors d’un ajout ou d’un remplacement d’adresse, ou d’un changement de mot de passe, SQLite révoque les demandes de récupération et renouvelle la session actuelle dans la même transaction. Les autres sessions sont fermées. Le changement de mot de passe annule aussi les vérifications d’adresse en cours. Les notifications prévues pour un remplacement d’adresse ou de mot de passe sont envoyées après la transaction. [Recommandations OWASP sur le renouvellement des sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#renew-the-session-id-after-any-privilege-level-change)
+
+#### Tester les paramètres d’un ancien compte sous PowerShell
+
+Depuis le dépôt, lance ce bloc dans un terminal dédié. Il crée un compte de test sans adresse et lui accorde les droits administrateur dans une base SQLite temporaire. Utilise une clé Resend d’envoi autorisée pour le domaine de l’expéditeur.
+
+```powershell
+$env:BRAWL_DB_PATH = Join-Path $env:TEMP "brawliprout-parametres-$([guid]::NewGuid()).sqlite3"
+$env:BRAWL_API_TOKEN = ' '
+$env:BRAWL_PLAYER_TAG = ' '
+$env:BRAWL_SECURE_COOKIES = '0'
+$env:BRAWL_EMAIL_PROVIDER = 'resend'
+$env:BRAWL_EMAIL_FROM = 'Brawliprout <noreply@mail.brawliprout.fr>'
+$env:BRAWL_EMAIL_CODE_SECRET = .\.venv\Scripts\python.exe -c 'import secrets; print(secrets.token_hex(32))'
+
+$legacyScript = @'
+from getpass import getpass
+from os import environ
+from pathlib import Path
+
+from app.accounts import create_account
+from app.admin_access import set_admin
+
+archive = Path(environ['BRAWL_DB_PATH'])
+password = getpass('Mot de passe de test (12 caractères ou plus) ')
+create_account(archive, 'HistoriqueTest', password)
+set_admin(archive, 'HistoriqueTest', enabled=True)
+'@
+.\.venv\Scripts\python.exe -c $legacyScript
+if ($LASTEXITCODE -ne 0) { throw 'La création du compte de test a échoué.' }
+
+$resendCredential = [pscredential]::new('resend', (Read-Host 'Clé API Resend' -AsSecureString))
+try {
+    $env:RESEND_API_KEY = $resendCredential.GetNetworkCredential().Password
+    .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8002 --no-proxy-headers
+}
+finally {
+    $env:RESEND_API_KEY = $null
+    $env:BRAWL_EMAIL_CODE_SECRET = $null
+    $resendCredential = $null
+}
+```
+
+1. Connecte-toi comme `HistoriqueTest` sur [les paramètres locaux](http://127.0.0.1:8002/parametres). Vérifie que le menu affiche **Administration** et la carte **Adresse email non renseignée**.
+2. Depuis **Ajouter une adresse email**, saisis une adresse que tu contrôles et le mot de passe de test. Vérifie le code reçu et contrôle le badge **Vérifiée** et l’accès à l’administration.
+3. Ouvre une fenêtre privée et connecte-toi au même compte. Depuis le premier navigateur, change l’adresse en utilisant deux boîtes que tu contrôles. Attends 60 secondes après le dernier envoi à l’adresse actuelle si tu viens de l’ajouter. Confirme les deux codes, puis vérifie les notifications, l’accès depuis le premier navigateur et la fermeture de l’autre session.
+4. Change le mot de passe. Réessaie de te connecter avec l’ancien puis avec le nouveau. Les comptes sans email peuvent aussi effectuer ce changement.
+
+Pour lancer la suite avec des fournisseurs email simulés, exécute `.\.venv\Scripts\python.exe -m pytest -q`.
+
+#### Appareils connectés et suppression du compte
+
+Dans **Paramètres**, la session actuelle apparaît en premier. Les autres sont classées par dernière activité. Chaque accès depuis une session valide actualise cette date au plus toutes les cinq minutes, sans prolonger l’expiration de la session. Les anciennes sessions restent utilisables. Leur date de connexion et leur appareil peuvent être inconnus. Le navigateur et le système sont déduits de l’en-tête du navigateur et restent indicatifs. **Déconnecter tous les autres appareils** ouvre une confirmation.
+
+Dans la **Zone de danger**, confirme ton mot de passe puis saisis `SUPPRIMER`. Si ton adresse est vérifiée, tu dois aussi saisir le code reçu par email. Le code expire après cinq minutes et peut être renvoyé après 60 secondes. Le parcours de suppression peut être annulé depuis cette page. Le dernier compte administrateur doit d’abord attribuer les droits à un autre compte.
+
+La suppression retire le compte, ses sessions, son profil principal, ses favoris, ses objectifs personnels, ses déclarations de skins, ses éventuels droits administrateur et ses vérifications associées. Les statistiques partagées par tag, dont les parties, les relevés de trophées et les skins observés, restent disponibles. Les quotas de sécurité suivent leur durée de conservation habituelle. Le collecteur cesse de suivre le tag au cycle suivant si aucun autre compte ni la configuration historique ne le suit encore. Pour un compte avec une adresse vérifiée, une notification est envoyée après la suppression.
+
+#### Tester les appareils et la suppression sous PowerShell
+
+Depuis la racine du dépôt, lance ce bloc dans un terminal dédié. Il démarre le site avec une base temporaire, deux comptes administrateurs fictifs et une configuration vide. Choisis un mot de passe de test différent de tes mots de passe habituels.
+
+```powershell
+$env:BRAWL_DB_PATH = Join-Path $env:TEMP "brawliprout-appareils-$([guid]::NewGuid()).sqlite3"
+$env:BRAWL_SECURE_COOKIES = '0'
+$env:BRAWL_API_TOKEN = ' '
+$env:BRAWL_PLAYER_TAG = ' '
+$env:BRAWL_LOCAL_DASHBOARD_ENABLED = '0'
+$env:BRAWL_UMAMI_WEBSITE_ID = ' '
+$env:BRAWL_EMAIL_PROVIDER = ' '
+
+$previewScript = @'
+from getpass import getpass
+from os import environ
+from pathlib import Path
+
+import uvicorn
+
+from app import accounts, config
+from app.admin_access import set_admin
+
+archive = Path(environ['BRAWL_DB_PATH'])
+config.ENV_FILE = archive.with_suffix('.env-de-test-absent')
+password = getpass('Mot de passe fictif (12 caractères ou plus) ')
+for username in ('DemoA', 'DemoB'):
+    session = accounts.create_account(archive, username, password)
+    accounts.save_primary_profile(archive, session, '#8JADE', 'Jade de test')
+    set_admin(archive, username, enabled=True)
+    accounts.end_session(archive, session)
+
+uvicorn.run('app.main:app', host='127.0.0.1', port=8002, proxy_headers=False)
+'@
+.\.venv\Scripts\python.exe -c $previewScript
+```
+
+1. Connecte `DemoA` dans un navigateur et dans une fenêtre privée, puis ouvre [les paramètres de test](http://127.0.0.1:8002/parametres) dans les deux. Chaque fenêtre doit identifier sa propre **Session actuelle**. Essaie **Déconnecter**, puis recharge les paramètres dans la fenêtre privée.
+2. Reconnecte la deuxième fenêtre et vérifie que **Annuler** préserve les deux sessions. Ouvre de nouveau **Déconnecter tous les autres appareils**, puis confirme. La première session reste ouverte et la seconde doit se reconnecter. Refais le parcours en désactivant JavaScript dans le navigateur.
+3. Ouvre **Supprimer mon compte** pour `DemoA`. Essaie d’abord **Annuler**. Rouvre le formulaire, saisis le mot de passe fictif et `SUPPRIMER`, puis confirme. L’accueil confirme la suppression. Connecte ensuite `DemoB` et vérifie qu’il peut toujours utiliser les paramètres et que la suppression lui est bloquée en tant que dernier administrateur.
+4. Pour vérifier le parcours avec email, exécute `.\.venv\Scripts\python.exe -m pytest -q tests/test_account_deletion.py tests/test_resend_email.py`. Les tests simulent l’envoi du code, les pannes et la notification finale.
 
 ## Mes favoris
 
@@ -130,6 +317,8 @@ docker compose up -d
 ```
 
 ### Sauvegarder la base
+
+Sur le VPS OVHcloud, le guide décrit le timer, les copies compressées et vérifiées, la sauvegarde pré-déploiement et la restauration vers un volume isolé. [Sauvegardes automatiques et restauration](docs/sauvegardes-ovh.md)
 
 La commande `app.sqlite_backup` prend un instantané cohérent avec l’API de sauvegarde SQLite pendant que le site tourne. Le fichier obtenu contient l’ensemble des données, dont les comptes, les favoris et les matchs. [API de sauvegarde SQLite dans Python](https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.backup)
 
@@ -197,9 +386,24 @@ py scripts/check_docker_beta.py
 
 Sous Linux, utilise `python3 scripts/check_docker_beta.py`. Le script utilise deux projets isolés sur des ports attribués par Docker. Il vérifie l’accueil, la fermeture de `/local`, la connexion, le favori Jade et la partie fictive après recréation du conteneur, puis après sauvegarde et restauration. Il utilise un jeton Supercell vide et supprime ses projets et volumes à la fin, même si une vérification échoue.
 
+Sur une machine Linux de test où les ports 80 et 443 sont libres, lance `bash scripts/check_docker_https.sh`. Le scénario vérifie le réseau par défaut puis un réseau personnalisé, les recréations séparées, le redémarrage, la conservation de SQLite et des certificats, les redirections HTTPS et les quotas de deux adresses clientes.
+
+### Valider les sauvegardes automatiques sous Linux
+
+Le workflow **Validation Docker de la bêta** exécute un job de sauvegarde indépendant sur les PR vers `dev` et `main`. Dans **Actions**, utilise **Run workflow** dès que `workflow_dispatch` est disponible sur la branche par défaut. Le job ne nécessite aucun secret et ne publie aucune sauvegarde. [Déclenchement manuel dans GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+
+Depuis la racine du dépôt, sur une machine Ubuntu de test équipée de Docker Compose, lance ces deux commandes.
+
+```bash
+python3 -m scripts.check_backup_systemd
+sudo python3 -m scripts.check_docker_beta --managed-backup --test-systemd
+```
+
+Le premier contrôle vérifie la syntaxe des unités et les échéances de 04 h à Paris. Le second crée ses propres données fictives, teste le flux gzip et les restaurations, puis démarre un timer temporaire si systemd tourne comme PID 1. Le guide indique comment lire les erreurs et quels contrôles restent à faire en préproduction. [Validation et restauration](docs/sauvegardes-ovh.md#validation-linux-et-github-actions)
+
 ## Déploiement HTTPS sur OVHcloud
 
-Le parcours principal utilise un VPS-1 sous Ubuntu. Le guide couvre la connexion depuis Windows, la restauration et son contrôle via un tunnel SSH, puis le DNS et le démarrage HTTPS. GitHub Actions vérifie Caddy avec un certificat interne sur `brawliprout.localhost`. [Guide OVHcloud](docs/deploiement-ovh.md)
+Le parcours principal utilise un VPS-1 sous Ubuntu. Le guide couvre la connexion depuis Windows, la restauration et son contrôle via un tunnel SSH, puis le DNS et le démarrage HTTPS. GitHub Actions vérifie Caddy avec un certificat interne sur `brawliprout.localhost`. Pour une installation existante, suis la procédure de recréation du réseau qui conserve les volumes. [Guide OVHcloud](docs/deploiement-ovh.md) · [Migrer le réseau Docker](docs/deploiement-ovh.md#migrer-un-réseau-docker-existant)
 
 Pour une VM Oracle, suis le [guide Oracle](docs/deploiement-oracle.md).
 
@@ -484,7 +688,7 @@ tests/                # Tests isolés et réponses API simulées
 ## Audience et administration
 
 Le suivi Umami Cloud est facultatif (`BRAWL_UMAMI_WEBSITE_ID` et `BRAWL_UMAMI_DOMAINS`).
-Les pages sont regroupées par type sans transmettre les tags, les pseudos ou les paramètres de recherche.
+Il est réservé à la navigation publique anonyme. Les pages sont regroupées par type sans transmettre les tags, les pseudos ou les paramètres de recherche.
 L’espace `/admin` présente les comptes, les archives et les derniers résultats de collecte disponibles.
 Ses droits sont accordés à un compte existant uniquement depuis le serveur.
 

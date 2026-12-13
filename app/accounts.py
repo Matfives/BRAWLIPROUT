@@ -17,6 +17,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from app.config import normalize_tag
 
 SESSION_SECONDS = 7 * 24 * 60 * 60
+ACTIVITY_INTERVAL_SECONDS = 5 * 60
 ATTEMPT_WINDOW_SECONDS = 15 * 60
 PASSWORD_MIN, PASSWORD_MAX = 12, 128
 PASSWORDS = PasswordHasher()  # Argon2id, profil RFC 9106 faible mémoire.
@@ -48,9 +49,21 @@ SCHEMA = """
         PRIMARY KEY (account_id, player_tag)
     );
 """
+_SESSION_DEVICE_COLUMNS = (
+    ("public_id", "TEXT"),
+    ("created_at", "INTEGER"),
+    ("last_activity_at", "INTEGER"),
+    ("browser", "TEXT"),
+    ("operating_system", "TEXT"),
+    ("device_type", "TEXT"),
+)
 
 
 class AccountError(ValueError):
+    pass
+
+
+class AccountScopeExpired(AccountError):
     pass
 
 
@@ -66,6 +79,45 @@ class Account:
 class FavoritePlayer:
     tag: str
     name: str
+
+
+@dataclass(frozen=True)
+class SessionDevice:
+    browser: str | None = None
+    operating_system: str | None = None
+    device_type: str | None = None
+
+
+@dataclass(frozen=True)
+class ConnectedDevice:
+    public_id: str
+    created_at: int | None
+    last_activity_at: int | None
+    browser: str | None
+    operating_system: str | None
+    device_type: str | None
+    is_current: bool
+
+
+def session_device(user_agent: str) -> SessionDevice:
+    """Ne conserve que les catégories indicatives détectées à la connexion."""
+    agent = user_agent[:1024].lower()
+    browser = next((name for tokens, name in (
+        (("edg/", "edge/", "edga/", "edgios/"), "Edge"),
+        (("firefox/", "fxios/"), "Firefox"),
+        (("chrome/", "chromium/", "crios/"), "Chrome"),
+        (("safari/",), "Safari"),
+    ) if any(token in agent for token in tokens)), None)
+    if "ipad" in agent or ("macintosh" in agent and "mobile/" in agent):
+        return SessionDevice(browser, "iOS", "tablet")
+    if "iphone" in agent or "ipod" in agent:
+        return SessionDevice(browser, "iOS", "phone")
+    if "android" in agent:
+        return SessionDevice(browser, "Android", "phone" if "mobile" in agent else "tablet")
+    system = next((name for token, name in (
+        ("windows", "Windows"), ("mac os", "macOS"), ("linux", "Linux"),
+    ) if token in agent), None)
+    return SessionDevice(browser, system, "desktop" if system else None)
 
 
 def new_token() -> str:
@@ -84,11 +136,39 @@ def _username(value: str) -> str:
     return normalize("NFKC", value).strip()
 
 
+def _session_devices_ready(connection: sqlite3.Connection) -> bool:
+    return connection.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'brawliprout_sessions_public_id'",
+    ).fetchone() is not None
+
+
+def _migrate_session_devices(connection: sqlite3.Connection) -> None:
+    # Une version antérieure peut avoir ajouté des sessions après la migration.
+    if _session_devices_ready(connection) and connection.execute(
+        "SELECT 1 FROM brawliprout_sessions WHERE public_id IS NULL LIMIT 1",
+    ).fetchone() is None:
+        return
+    with connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if not _session_devices_ready(connection):
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(brawliprout_sessions)")}
+            for column, definition in _SESSION_DEVICE_COLUMNS:
+                if column not in columns:
+                    connection.execute(f"ALTER TABLE brawliprout_sessions ADD COLUMN {column} {definition}")
+            connection.execute("CREATE UNIQUE INDEX brawliprout_sessions_public_id ON brawliprout_sessions(public_id)")
+        history = connection.execute("SELECT token_hash FROM brawliprout_sessions WHERE public_id IS NULL").fetchall()
+        connection.executemany(
+            "UPDATE brawliprout_sessions SET public_id = ? WHERE token_hash = ?",
+            ((token_urlsafe(16), token_hash) for (token_hash,) in history),
+        )
+
+
 @contextmanager
-def _write_accounts(path: Path):
-    with closing(sqlite3.connect(path)) as connection, connection:
+def _write_accounts(path: Path, *, timeout: float = 5.0):
+    with closing(sqlite3.connect(path, timeout=timeout)) as connection, connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.executescript(SCHEMA)
+        _migrate_session_devices(connection)
         yield connection
 
 
@@ -102,47 +182,70 @@ def reserve_attempt(path: Path, ip: str, *, username: str | None = None) -> int:
         limits = {f"inscription:ip:{ip}": 10}
     else:
         limits = {f"connexion:ip:{ip}": 20, f"connexion:pseudo:{_username(username).casefold()}": 5}
-    limits = {_digest(subject): limit for subject, limit in limits.items()}
     with _write_accounts(path) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        now = int(time())
-        connection.execute("DELETE FROM brawliprout_attempt_limits WHERE expires_at <= ?", (now,))
-        retry_after = 0
-        for subject, limit in limits.items():
-            row = connection.execute(
-                "SELECT attempts, expires_at FROM brawliprout_attempt_limits WHERE subject = ?", (subject,),
-            ).fetchone()
-            if row is not None and row[0] >= limit:
-                retry_after = max(retry_after, row[1] - now)
-        if retry_after:
-            return retry_after
-        connection.executemany(
-            """
-            INSERT INTO brawliprout_attempt_limits (subject, attempts, expires_at) VALUES (?, 1, ?)
-            ON CONFLICT(subject) DO UPDATE SET attempts = attempts + 1
-            """,
-            ((subject, now + ATTEMPT_WINDOW_SECONDS) for subject in limits),
-        )
-        return 0
+        return _reserve_attempts(connection, limits, int(time()))
 
 
-def _add_session(connection: sqlite3.Connection, account_id: int) -> str:
+def _reserve_attempts(connection: sqlite3.Connection, limits: dict[str, int], now: int) -> int:
+    subjects = {_digest(subject): limit for subject, limit in limits.items()}
+    connection.execute("DELETE FROM brawliprout_attempt_limits WHERE expires_at <= ?", (now,))
+    retry_after = 0
+    for subject, limit in subjects.items():
+        row = connection.execute(
+            "SELECT attempts, expires_at FROM brawliprout_attempt_limits WHERE subject = ?", (subject,),
+        ).fetchone()
+        if row is not None and row[0] >= limit:
+            retry_after = max(retry_after, row[1] - now)
+    if retry_after:
+        return retry_after
+    connection.executemany(
+        """
+        INSERT INTO brawliprout_attempt_limits (subject, attempts, expires_at) VALUES (?, 1, ?)
+        ON CONFLICT(subject) DO UPDATE SET attempts = attempts + 1
+        """,
+        ((subject, now + ATTEMPT_WINDOW_SECONDS) for subject in subjects),
+    )
+    return 0
+
+
+def _add_session(connection: sqlite3.Connection, account_id: int, device: SessionDevice | None = None) -> str:
     token = new_token()
     now = int(time())
+    device = device or SessionDevice()
     connection.execute("DELETE FROM brawliprout_sessions WHERE expires_at <= ?", (now,))
     connection.execute(
-        "INSERT INTO brawliprout_sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)",
-        (_digest(token), account_id, now + SESSION_SECONDS),
+        """
+        INSERT INTO brawliprout_sessions
+            (token_hash, account_id, expires_at, public_id, created_at, last_activity_at, browser, operating_system, device_type)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (_digest(token), account_id, now + SESSION_SECONDS, token_urlsafe(16), now, now,
+         device.browser, device.operating_system, device.device_type),
     )
     return token
 
 
-def create_account(path: Path, username: str, password: str) -> str:
+def _rotate_session(connection: sqlite3.Connection, account_id: int, device: SessionDevice | None = None) -> str:
+    connection.execute("DELETE FROM brawliprout_sessions WHERE account_id = ?", (account_id,))
+    return _add_session(connection, account_id, device)
+
+
+def validate_registration(username: str, password: str) -> str:
     username = _username(username)
     if not re.fullmatch(r"[\w.-]{3,32}", username):
         raise AccountError("Choisis un pseudo de 3 à 32 caractères parmi les lettres, chiffres, points, tirets et tirets bas.")
+    validate_password(password)
+    return username
+
+
+def validate_password(password: str) -> None:
     if not PASSWORD_MIN <= len(password) <= PASSWORD_MAX:
         raise AccountError(f"Choisis un mot de passe de {PASSWORD_MIN} à {PASSWORD_MAX} caractères.")
+
+
+def create_account(path: Path, username: str, password: str) -> str:
+    username = validate_registration(username, password)
     password_hash = PASSWORDS.hash(password)
     with _write_accounts(path) as connection:
         created = connection.execute(
@@ -162,7 +265,7 @@ def _dummy_hash() -> str:
     return PASSWORDS.hash(new_token())
 
 
-def authenticate(path: Path, username: str, password: str) -> str | None:
+def authenticate(path: Path, username: str, password: str, *, device: SessionDevice | None = None) -> str | None:
     if not 1 <= len(password) <= PASSWORD_MAX:
         return None
     # La route réserve d'abord une tentative et initialise les tables si besoin.
@@ -180,12 +283,17 @@ def authenticate(path: Path, username: str, password: str) -> str | None:
     account_id, password_hash = row
     fresh_hash = PASSWORDS.hash(password) if PASSWORDS.check_needs_rehash(password_hash) else None
     with _write_accounts(path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        # Une réinitialisation peut avoir eu lieu pendant la vérification Argon2id.
+        if connection.execute(
+            "SELECT 1 FROM brawliprout_accounts WHERE id = ? AND password_hash = ?", (account_id, password_hash),
+        ).fetchone() is None:
+            return None
         if fresh_hash is not None:
             connection.execute(
-                "UPDATE brawliprout_accounts SET password_hash = ? WHERE id = ? AND password_hash = ?",
-                (fresh_hash, account_id, password_hash),
+                "UPDATE brawliprout_accounts SET password_hash = ? WHERE id = ?", (fresh_hash, account_id),
             )
-        return _add_session(connection, account_id)
+        return _add_session(connection, account_id, device)
 
 
 def read_account(path: Path, token: str) -> Account | None:
@@ -206,6 +314,82 @@ def read_account(path: Path, token: str) -> Account | None:
             return None
         raise
     return Account(*row) if row is not None else None
+
+
+def record_session_activity(path: Path, token: str) -> None:
+    if not valid_token(token) or not path.is_file():
+        return
+    digest, now = _digest(token), int(time())
+    stale = "token_hash = ? AND expires_at > ? AND (last_activity_at IS NULL OR last_activity_at <= ?)"
+    try:
+        with _read_accounts(path) as connection:
+            if connection.execute(f"SELECT 1 FROM brawliprout_sessions WHERE {stale}",
+                                  (digest, now, now - ACTIVITY_INTERVAL_SECONDS)).fetchone() is None:
+                return
+    except sqlite3.OperationalError as error:
+        if str(error) == "no such table: brawliprout_sessions":
+            return
+        if str(error) != "no such column: last_activity_at":
+            raise
+    with _write_accounts(path, timeout=0.1) as connection:
+        now = int(time())
+        connection.execute(
+            f"UPDATE brawliprout_sessions SET last_activity_at = ? WHERE {stale}",
+            (now, digest, now, now - ACTIVITY_INTERVAL_SECONDS),
+        )
+
+
+def connected_devices(path: Path, token: str) -> list[ConnectedDevice]:
+    if not valid_token(token) or not path.is_file():
+        return []
+    digest, now = _digest(token), int(time())
+    with _read_accounts(path) as connection:
+        return [ConnectedDevice(*row[:-1], is_current=bool(row[-1])) for row in connection.execute(
+            """
+            SELECT s.public_id, s.created_at, s.last_activity_at, s.browser, s.operating_system, s.device_type,
+                   s.token_hash = caller.token_hash AS is_current
+            FROM brawliprout_sessions s
+            JOIN brawliprout_sessions caller ON caller.account_id = s.account_id
+            WHERE caller.token_hash = ? AND caller.expires_at > ? AND s.expires_at > ?
+            ORDER BY is_current DESC, s.last_activity_at DESC, s.created_at DESC, s.public_id
+            """,
+            (digest, now, now),
+        )]
+
+
+def revoke_devices(path: Path, token: str, public_id: str | None = None) -> int | None:
+    """Révoque les autres sessions. None indique que la session appelante a expiré."""
+    if not valid_token(token):
+        return None
+    if public_id is not None and not re.fullmatch(r"[a-zA-Z0-9_-]{22}", public_id):
+        return 0
+    with _write_accounts(path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        digest, now = _digest(token), int(time())
+        current = connection.execute(
+            "SELECT account_id FROM brawliprout_sessions WHERE token_hash = ? AND expires_at > ?", (digest, now),
+        ).fetchone()
+        if current is None:
+            return None
+        return connection.execute(
+            """
+            DELETE FROM brawliprout_sessions
+            WHERE account_id = ? AND token_hash != ? AND expires_at > ? AND (? IS NULL OR public_id = ?)
+            """,
+            (current[0], digest, now, public_id, public_id),
+        ).rowcount
+
+
+def _begin_account_scope_write(connection: sqlite3.Connection, token: str, account_id: int, player_tag: str) -> None:
+    connection.execute("BEGIN IMMEDIATE")
+    if connection.execute(
+        """
+        SELECT 1 FROM brawliprout_sessions s JOIN brawliprout_accounts a ON a.id = s.account_id
+        WHERE s.token_hash = ? AND s.expires_at > ? AND a.id = ? AND a.primary_tag = ?
+        """,
+        (_digest(token), int(time()), account_id, player_tag),
+    ).fetchone() is None:
+        raise AccountScopeExpired("Ta session ou ton profil a changé. Recharge la page et réessaie.")
 
 
 def end_session(path: Path, token: str) -> None:

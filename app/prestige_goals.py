@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from app.accounts import _begin_account_scope_write
 from app.config import normalize_tag
 from app.trophy_history import (
     BrawlerTrophyObservation,
@@ -158,7 +159,7 @@ def _where(parameters: dict) -> str:
 
 def save_prestige_goal(
     path: Path, player_tag: str, brawler_id: int, brawler_name: str, target_prestige: int,
-    *, account_id: int | None = None,
+    *, account_id: int | None = None, session_token: str | None = None,
 ) -> None:
     if type(brawler_id) is not int or not 1 <= brawler_id <= SQLITE_MAX_INTEGER:
         raise ValueError("ID de brawler invalide.")
@@ -173,6 +174,8 @@ def save_prestige_goal(
     with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.executescript(CREATE_ACCOUNT_GOALS if account_id is not None else CREATE_GOALS)
+        if account_id is not None and session_token is not None:
+            _begin_account_scope_write(connection, session_token, account_id, owner["player_tag"])
         # La mise à jour conserve la date de création. Deux soumissions suivent la même clé.
         connection.execute(
             f"""
@@ -249,13 +252,17 @@ def mark_reached_goals(path: Path, player_tag: str, profile: dict, *, account_go
                 raise
 
 
-def remove_prestige_goal(path: Path, player_tag: str, brawler_id: int, *, account_id: int | None = None) -> None:
+def remove_prestige_goal(
+    path: Path, player_tag: str, brawler_id: int, *, account_id: int | None = None, session_token: str | None = None,
+) -> None:
     if not path.is_file():
         return
     table, parameters = _goal_owner(player_tag, account_id)
     parameters["brawler_id"] = brawler_id
     uri = path.resolve().as_uri() + "?mode=rw"
     with closing(sqlite3.connect(uri, uri=True)) as connection, connection:
+        if account_id is not None and session_token is not None:
+            _begin_account_scope_write(connection, session_token, account_id, parameters["player_tag"])
         try:
             connection.execute(f"DELETE FROM {table} WHERE {_where(parameters)}", parameters)
         except sqlite3.OperationalError as error:

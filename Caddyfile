@@ -1,3 +1,5 @@
-https://{$BRAWL_HOSTNAME} {
+https://{$BRAWL_HOSTNAME} {$BRAWL_CADDY_ALIASES} {
+	@alias not host {$BRAWL_HOSTNAME}
+	redir @alias https://{$BRAWL_HOSTNAME}{uri} 308
 	reverse_proxy app:8000
 }

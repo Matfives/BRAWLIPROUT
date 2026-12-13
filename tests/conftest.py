@@ -1,12 +1,18 @@
 import json
+import secrets
 from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config, main
+from app import account_pages, config
 from app.collection import Collector
+
+# Avant les fixtures, l'import de l'application ne doit pas ouvrir le .env réel.
+with patch.dict("os.environ", BRAWL_DB_PATH=".pytest_cache/initial.sqlite3"):
+    from app import main
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TEST_TOKEN = "jeton-fictif-secret-pour-les-tests"
@@ -27,6 +33,12 @@ def isolated_config(monkeypatch, tmp_path):
     monkeypatch.delenv("BRAWL_COLLECT_INTERVAL_SECONDS", raising=False)
     monkeypatch.delenv("BRAWL_LOCAL_DASHBOARD_ENABLED", raising=False)
     monkeypatch.delenv("BRAWL_SECURE_COOKIES", raising=False)
+    monkeypatch.delenv("BRAWL_EMAIL_CODE_SECRET", raising=False)
+    monkeypatch.delenv("BRAWL_EMAIL_PROVIDER", raising=False)
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.delenv("BRAWL_EMAIL_FROM", raising=False)
+    monkeypatch.delenv("BRAWL_UMAMI_WEBSITE_ID", raising=False)
+    monkeypatch.delenv("BRAWL_UMAMI_DOMAINS", raising=False)
 
 
 @pytest.fixture
@@ -63,9 +75,69 @@ def collector_factory(archive_path, profile, battlelog):
 
 
 @pytest.fixture
-def client_factory(collector_factory):
+def registration_mailer(monkeypatch, isolated_config):
+    class Mailer:
+        def __init__(self):
+            self.messages = []
+            self.failure = None
+            self.reset_messages = []
+            self.notifications = []
+            self.reset_failure = None
+            self.notification_failure = None
+            self.settings_codes = []
+            self.email_notifications = []
+            self.settings_failure = None
+            self.password_notifications = []
+            self.deletion_codes = []
+            self.deletion_notifications = []
+            self.deletion_failure = None
+
+        def send_code(self, email, code):
+            self.messages.append((email, code))
+            if self.failure is not None:
+                raise self.failure
+
+        def send_password_reset_code(self, email, code):
+            self.reset_messages.append((email, code))
+            if self.reset_failure is not None:
+                raise self.reset_failure
+
+        def send_password_changed(self, email, *, keep_current_session=False):
+            notifications = self.password_notifications if keep_current_session else self.notifications
+            notifications.append(email)
+            if self.notification_failure is not None:
+                raise self.notification_failure
+
+        def send_account_email_code(self, email, code, *, previous):
+            self.settings_codes.append((email, code, previous))
+            if self.settings_failure is not None:
+                raise self.settings_failure
+
+        def send_email_changed(self, email):
+            self.email_notifications.append(email)
+            if self.notification_failure is not None:
+                raise self.notification_failure
+
+        def send_account_deletion_code(self, email, code):
+            self.deletion_codes.append((email, code))
+            if self.deletion_failure is not None:
+                raise self.deletion_failure
+
+        def send_account_deleted(self, email):
+            self.deletion_notifications.append(email)
+            if self.notification_failure is not None:
+                raise self.notification_failure
+
+    mailer = Mailer()
+    monkeypatch.setenv("BRAWL_EMAIL_CODE_SECRET", secrets.token_hex(32))
+    monkeypatch.setattr(account_pages, "ResendEmailSender", lambda: mailer)
+    return mailer
+
+
+@pytest.fixture
+def client_factory(collector_factory, registration_mailer):
     def make_client(handler=None):
         _, requests = collector_factory(handler)
-        return TestClient(main.app), requests
+        return TestClient(main.app, client=("192.0.2.1", 50000)), requests
 
     return make_client
