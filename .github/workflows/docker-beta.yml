@@ -39,3 +39,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends age
       - name: Tester la sauvegarde, la restauration et le timer avec Docker
         run: sudo python3 -u -m scripts.check_docker_beta --managed-backup --test-systemd --test-age
+      - name: Tester les transferts S3 avec le simulateur HTTPS local
+        run: |
+          python3 -m venv "$RUNNER_TEMP/offsite-tests"
+          "$RUNNER_TEMP/offsite-tests/bin/python" -m pip install -r requirements-dev.txt
+          "$RUNNER_TEMP/offsite-tests/bin/python" -m pytest -q tests/test_offsite_backup.py

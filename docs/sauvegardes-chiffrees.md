@@ -2,7 +2,7 @@
 
 Quand le chiffrement est activé, chaque sauvegarde locale validée produit aussi un lot sous `/var/backups/brawliprout/encrypted/{daily,weekly,pre-deploy}/`. Chaque lot contient un fichier `.sqlite3.gz.age` et son `.sha256`. Les deux fichiers sont publiés ensemble après le succès de `age` et la vérification de leur empreinte. Les durées de conservation des trois catégories s’appliquent aux lots chiffrés.
 
-Les sauvegardes gzip locales restent disponibles pour le parcours existant. Si `age` échoue, le service signale un échec et conserve la sauvegarde locale vérifiée. Le futur transfert hors site devra prendre exclusivement des lots chiffrés complets dans `encrypted/`. À cette étape, les deux copies restent sur le même disque. [Sauvegardes locales et rétention](sauvegardes-ovh.md)
+Les sauvegardes gzip locales restent disponibles pour le parcours existant. Si `age` échoue, le service signale un échec et conserve la sauvegarde locale vérifiée. Le service d’externalisation prend exclusivement les lots chiffrés complets dans `encrypted/`. Les deux copies restent sur le même disque tant que le transfert n’a pas abouti. [Sauvegardes locales et rétention](sauvegardes-ovh.md) · [Configurer l’externalisation](sauvegardes-externalisees.md)
 
 ## Installer age
 

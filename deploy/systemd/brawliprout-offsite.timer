@@ -1,0 +1,10 @@
+[Unit]
+Description=Rattrapage des externalisations de sauvegardes Brawliprout
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=brawliprout-offsite.service
+
+[Install]
+WantedBy=timers.target

@@ -3,6 +3,7 @@
 !app/
 !app/**
 **/.env*
+**/offsite-credentials.json
 **/*.sqlite*
 **/*.db
 **/*.db-*

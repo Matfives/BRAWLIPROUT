@@ -322,6 +322,8 @@ Sur le VPS OVHcloud, le guide décrit le timer, les copies compressées et véri
 
 Les lots locaux validés peuvent aussi produire une copie chiffrée avec `age`. Cette option est désactivée par défaut. Le serveur utilise uniquement le destinataire public et la récupération en quarantaine se fait sur une machine de confiance. [Chiffrement et récupération des sauvegardes](docs/sauvegardes-chiffrees.md)
 
+Un service distinct peut envoyer les lots chiffrés vers un stockage compatible S3. L’envoi est désactivé par défaut. Le guide décrit la configuration, les permissions à imposer chez le fournisseur et les contrôles des copies distantes. [Externalisation des sauvegardes](docs/sauvegardes-externalisees.md)
+
 La commande `app.sqlite_backup` prend un instantané cohérent avec l’API de sauvegarde SQLite pendant que le site tourne. Le fichier obtenu contient l’ensemble des données, dont les comptes, les favoris et les matchs. [API de sauvegarde SQLite dans Python](https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.backup)
 
 Les commandes placent l’instantané dans le volume `data` avant de le copier vers `backups/`. Après une copie réussie, elles retirent cet instantané du volume. Si la copie échoue, le message indique le chemin à reprendre avec `docker compose cp`, même après recréation du conteneur.

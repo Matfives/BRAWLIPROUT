@@ -273,4 +273,4 @@ Pour revenir en arrière, arrête `caddy` et `app` avec `compose_repris`, puis u
 
 ## Limite des copies locales
 
-Gzip compresse les données et le SHA-256 vérifie les octets. Le chiffrement facultatif avec `age` prépare des lots distincts pour une future copie hors site. Les lots restent sur le même VPS et peuvent disparaître avec son stockage tant qu’ils n’ont pas été copiés ailleurs. [Chiffrement, clés et récupération](sauvegardes-chiffrees.md)
+Gzip compresse les données et le SHA-256 vérifie les octets. Les lots chiffrés restent sur le même VPS tant que leur externalisation n’a pas été confirmée. L’envoi facultatif utilise un service indépendant et une identité limitée à la création d’objets chiffrés. [Chiffrement, clés et récupération](sauvegardes-chiffrees.md) · [Configurer le transfert S3](sauvegardes-externalisees.md)

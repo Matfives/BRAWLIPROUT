@@ -57,6 +57,21 @@ def configured_recipient() -> str | None:
     return None
 
 
+def configured_reader_gid() -> int | None:
+    group = os.environ.get("BRAWL_BACKUP_AGE_READER_GROUP")
+    if not group:
+        return None
+    try:
+        import grp
+
+        gid = grp.getgrnam(group).gr_gid
+        if gid != 0:
+            return gid
+    except (ImportError, KeyError):
+        pass
+    raise BackupError("Le groupe dédié à la lecture des lots chiffrés est invalide.", 2)
+
+
 @dataclass(frozen=True)
 class Retention:
     daily_days: int = 7
@@ -283,16 +298,49 @@ def run_age(source: Path, destination: Path, args: list[str], *, timeout: int, f
         os.fsync(output.fileno())
 
 
+def encrypted_directory(path: Path, reader_gid: int | None) -> None:
+    if os.name == "nt":
+        private_directory(path)
+        return
+    path.mkdir(mode=0o700, exist_ok=True)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o027:
+        raise BackupError("Le dossier des lots chiffrés est insuffisamment protégé.", 2)
+    if reader_gid is not None and info.st_gid != reader_gid:
+        os.chown(path, -1, reader_gid, follow_symlinks=False)
+    mode = 0o750 if reader_gid is not None else 0o700
+    if stat.S_IMODE(info.st_mode) != mode:
+        path.chmod(mode)
+
+
+def share_bundle(bundle: Bundle, reader_gid: int) -> None:
+    if all((path.stat().st_gid, stat.S_IMODE(path.stat().st_mode)) == (reader_gid, mode)
+           for path, mode in ((bundle.directory, 0o750), (bundle.archive, 0o640), (bundle.checksum, 0o640))):
+        return
+    bundle.verify_digest()
+    for path in (bundle.archive, bundle.checksum):
+        os.chown(path, -1, reader_gid, follow_symlinks=False)
+        path.chmod(0o640)
+    encrypted_directory(bundle.directory, reader_gid)
+
+
 def publish_encrypted(root: Path, bundle: Bundle, tiers: list[str], work: Path, recipient: str,
-                      *, reserve: int, timeout: int) -> list[Path]:
+                      *, reserve: int, timeout: int, reader_gid: int | None = None) -> list[Path]:
     if not AGE_RECIPIENT.fullmatch(recipient):
         raise BackupError("Indique une clé publique age native dans BRAWL_BACKUP_AGE_RECIPIENT.", 2)
     bundle.verify_digest()
     encrypted_root = root / "encrypted"
-    private_directory(encrypted_root)
+    encrypted_directory(encrypted_root, reader_gid)
     name = bundle.directory.name
     for tier in TIERS:
-        private_directory(encrypted_root / tier)
+        directory = encrypted_root / tier
+        encrypted_directory(directory, reader_gid)
+        if reader_gid is not None:
+            for existing in recognized_bundles(directory, encrypted=True):
+                try:
+                    share_bundle(existing, reader_gid)
+                except InvalidBackup:
+                    continue
     if any(os.path.lexists(encrypted_root / tier / name) for tier in tiers):
         raise BackupError("Ce lot chiffré existe déjà.")
 
@@ -307,11 +355,14 @@ def publish_encrypted(root: Path, bundle: Bundle, tiers: list[str], work: Path, 
     pending = [encrypted.directory]
     if len(tiers) == 2:
         pending.append(link_bundle(encrypted, work / "age-weekly" / name))
+    if reader_gid is not None:
+        for directory in pending:
+            share_bundle(Bundle(directory, bundle.date, encrypted=True), reader_gid)
     return publish_bundles(encrypted_root, tiers, pending)
 
 
 def create_backup(root: Path, kind: str, plan: Retention, source, *, now: datetime | None = None,
-                  age_recipient: str | None = None, age_timeout: int = 900) -> list[Path]:
+                  age_recipient: str | None = None, age_timeout: int = 900, reader_gid: int | None = None) -> list[Path]:
     if kind not in ("scheduled", *TIERS):
         raise BackupError("Type de sauvegarde invalide.", 2)
     with backup_lock(root):
@@ -346,7 +397,7 @@ def create_backup(root: Path, kind: str, plan: Retention, source, *, now: dateti
             if age_recipient is not None:
                 encrypted = publish_encrypted(
                     root, Bundle(published[0], stamp), tiers, workspace, age_recipient,
-                    reserve=plan.min_free_bytes, timeout=age_timeout,
+                    reserve=plan.min_free_bytes, timeout=age_timeout, reader_gid=reader_gid,
                 )
                 prune(root / "encrypted", plan, stamp, set(encrypted), encrypted=True)
         prune(root, plan, stamp, set(published))
@@ -377,7 +428,8 @@ def unpack_gzip(archive: Path, destination: Path, reserve: int) -> None:
         raise InvalidBackup("Le fichier gzip est corrompu.") from None
 
 
-def encrypt_backup(root: Path, archive: Path, recipient: str, *, reserve: int, timeout: int) -> Path:
+def encrypt_backup(root: Path, archive: Path, recipient: str, *, reserve: int, timeout: int,
+                   reader_gid: int | None = None) -> Path:
     root = root.absolute()
     archive = archive.absolute()
     tier = archive.parent.parent
@@ -391,7 +443,8 @@ def encrypt_backup(root: Path, archive: Path, recipient: str, *, reserve: int, t
         verify_database(snapshot)
         snapshot.unlink()
         bundle = Bundle.read(archive.parent)
-        [directory] = publish_encrypted(root, bundle, [tier.name], work, recipient, reserve=reserve, timeout=timeout)
+        [directory] = publish_encrypted(root, bundle, [tier.name], work, recipient, reserve=reserve, timeout=timeout,
+                                        reader_gid=reader_gid)
         return Bundle(directory, bundle.date, encrypted=True).archive
 
 
@@ -637,7 +690,8 @@ def main(argv: list[str] | None = None) -> int:
             recipient = configured_recipient()
             if recipient is None:
                 raise BackupError("Active BRAWL_BACKUP_AGE_ENABLED pour chiffrer un lot.", 2)
-            archive = encrypt_backup(args.root, args.archive, recipient, reserve=plan.min_free_bytes, timeout=timeout)
+            archive = encrypt_backup(args.root, args.archive, recipient, reserve=plan.min_free_bytes, timeout=timeout,
+                                     reader_gid=configured_reader_gid())
             print(f"Lot chiffré vérifié {archive}")
             return 0
 
@@ -648,7 +702,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Volume restauré et contrôlé {volume}")
         else:
             recipient = configured_recipient()
-            for archive in create_backup(args.root, args.operation, plan, engine, age_recipient=recipient, age_timeout=timeout):
+            gid = configured_reader_gid() if recipient is not None else None
+            for archive in create_backup(args.root, args.operation, plan, engine, age_recipient=recipient,
+                                         age_timeout=timeout, reader_gid=gid):
                 print(f"Sauvegarde locale vérifiée {archive}")
                 if recipient is not None:
                     encrypted = args.root / "encrypted" / archive.relative_to(args.root)

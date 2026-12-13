@@ -27,7 +27,8 @@ def read_unit(path):
 
 def check_units():
     subprocess.run(
-        ["systemd-analyze", "--recursive-errors=no", "verify", str(SERVICE), str(TIMER)],
+        ["systemd-analyze", "--recursive-errors=no", "verify", str(SERVICE), str(TIMER),
+         str(UNITS / "brawliprout-offsite.service"), str(UNITS / "brawliprout-offsite.timer")],
         check=True, timeout=30,
     )
     timer = read_unit(TIMER)["Timer"]

@@ -12,3 +12,5 @@ BRAWL_BACKUP_TIMEOUT_SECONDS=900
 # 1 chiffre les lots validés avec age. Seule la clé publique dédiée est attendue ici.
 BRAWL_BACKUP_AGE_ENABLED=0
 BRAWL_BACKUP_AGE_RECIPIENT=
+# Groupe Unix dédié, facultatif. Il obtient uniquement un accès en lecture aux lots chiffrés.
+BRAWL_BACKUP_AGE_READER_GROUP=
