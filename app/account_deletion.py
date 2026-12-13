@@ -13,6 +13,7 @@ from app import accounts, email_verification as codes
 from app.account_security import AccountSecurity, EmailDelivery, SecurityError, _Credentials, _session_credentials
 from app.admin_access import SCHEMA as ADMIN_SCHEMA
 from app.config import ConfigurationError, load_email_code_secret
+from app.sqlite_backup import RETIRE_DELETION_CODE
 
 _TABLE = """
     CREATE TABLE IF NOT EXISTS brawliprout_account_deletions (
@@ -23,14 +24,6 @@ _TABLE = """
         expires_at INTEGER NOT NULL,
         code_hash BLOB
     )
-"""
-_RETIRE_CODES = """
-    CREATE TRIGGER IF NOT EXISTS brawliprout_account_deletions_retire_code
-    AFTER DELETE ON brawliprout_account_deletions
-    BEGIN
-        UPDATE brawliprout_email_verifications SET state = 'retired'
-        WHERE context_hash = OLD.context_hash AND purpose = 'account_deletion';
-    END
 """
 LAST_ADMIN_MESSAGE = "Attribue les droits administrateur à un autre compte avant de supprimer celui-ci."
 _PRIVATE_TABLES = (
@@ -140,7 +133,7 @@ class AccountDeletion:
         with self.security._transaction() as (connection, now):
             connection.execute(ADMIN_SCHEMA)
             connection.execute(_TABLE)
-            connection.execute(_RETIRE_CODES)
+            connection.execute(RETIRE_DELETION_CODE)
             connection.execute(
                 """
                 DELETE FROM brawliprout_account_deletions

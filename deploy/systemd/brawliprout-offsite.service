@@ -1,0 +1,27 @@
+[Unit]
+Description=Externalisation des sauvegardes chiffrées Brawliprout
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/brawliprout/offsite.conf
+
+[Service]
+Type=oneshot
+User=brawliprout-offsite
+Group=brawliprout-offsite
+UMask=0077
+EnvironmentFile=/etc/brawliprout/offsite.conf
+WorkingDirectory=/usr/local/libexec/brawliprout
+ExecStart=/usr/bin/env /usr/local/libexec/brawliprout/offsite-venv/bin/python -Es /usr/local/libexec/brawliprout/brawliprout_offsite.py
+StateDirectory=brawliprout-offsite
+StateDirectoryMode=0700
+BindReadOnlyPaths=-/var/backups/brawliprout/encrypted:/run/brawliprout-encrypted
+InaccessiblePaths=-/run/docker.sock
+TimeoutStartSec=45min
+TimeoutStopSec=30s
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

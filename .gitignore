@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+offsite-credentials.json
+recovery-credentials.json
 .venv/
 venv/
 
@@ -10,6 +12,10 @@ venv/
 *.sqlite3-*
 *.sqlite3.gz
 *.sqlite3.gz.sha256
+*.age
+*.age.sha256
+*.agekey
+*.agepub
 /data/
 /backups/
 

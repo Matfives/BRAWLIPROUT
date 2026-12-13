@@ -33,5 +33,31 @@ jobs:
           persist-credentials: false
       - name: Vérifier la syntaxe et le calendrier systemd
         run: python3 -m scripts.check_backup_systemd
+      - name: Installer age depuis Ubuntu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age
       - name: Tester la sauvegarde, la restauration et le timer avec Docker
-        run: sudo python3 -u -m scripts.check_docker_beta --managed-backup --test-systemd
+        run: sudo python3 -u -m scripts.check_docker_beta --managed-backup --test-systemd --test-age
+      - name: Tester les transferts S3 avec le simulateur HTTPS local
+        run: |
+          python3 -m venv "$RUNNER_TEMP/offsite-tests"
+          "$RUNNER_TEMP/offsite-tests/bin/python" -m pip install -r requirements-dev.txt
+          "$RUNNER_TEMP/offsite-tests/bin/python" -m pytest -q tests/test_offsite_backup.py tests/test_offsite_recovery.py
+
+  disaster-recovery:
+    name: Exercice de reprise après perte du VPS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer age et le client S3
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age
+          python3 -m venv "$RUNNER_TEMP/disaster-recovery"
+          "$RUNNER_TEMP/disaster-recovery/bin/python" -m pip install -r requirements-offsite.txt
+      - name: Perdre la source fictive et reprendre en HTTPS privé
+        run: sudo "$RUNNER_TEMP/disaster-recovery/bin/python" -u -m scripts.check_disaster_recovery

@@ -77,7 +77,7 @@ sudo find /var/backups/brawliprout/daily /var/backups/brawliprout/weekly /var/ba
 sudo du -sh /var/backups/brawliprout
 ```
 
-Les codes `65`, `69`, `73`, `75` et `130` indiquent respectivement un problème de données ou de vérification, un échec Docker, un disque insuffisant, un verrou occupé et une interruption. Le journal indique le résultat et le chemin du lot. Il ne contient pas les données SQLite.
+Les codes `65`, `69`, `73`, `75` et `130` indiquent respectivement un problème de données ou de vérification, un échec d’un outil (Docker ou age), un disque insuffisant, un verrou occupé et une interruption. Le journal indique le résultat et le chemin du lot. Il ne contient pas les données SQLite.
 
 Pour conditionner une mise à jour à la sauvegarde, utilise les commandes suivantes. Après une restauration en production, ta commande Compose doit inclure la surcharge du volume restauré décrite plus bas.
 
@@ -152,6 +152,8 @@ Pour le reproduire, lance depuis la racine du dépôt sur un hôte Ubuntu de tes
 python3 -m scripts.check_backup_systemd
 sudo python3 -m scripts.check_docker_beta --managed-backup --test-systemd
 ```
+
+Le job GitHub Actions installe aussi `age` et ajoute `--test-age`. Cette option teste la production du lot chiffré par le timer, puis le déchiffrement sur la machine de test et l’import de la copie en quarantaine dans un nouveau volume. [Préparer une récupération de lot chiffré](sauvegardes-chiffrees.md)
 
 Le premier script utilise `systemd-analyze verify` sur les unités du dépôt. Il vérifie aussi le rattrapage configuré et les échéances UTC de part et d’autre des changements d’heure à Paris. Ces contrôles sont statiques. [Vérification et calendrier systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd-analyze.html)
 
@@ -271,4 +273,4 @@ Pour revenir en arrière, arrête `caddy` et `app` avec `compose_repris`, puis u
 
 ## Limite des copies locales
 
-Gzip compresse les données et le SHA-256 vérifie les octets. Les copies locales restent sur le même VPS et peuvent disparaître avec son stockage. Une extension future pourra répliquer les lots vérifiés vers un stockage hors site chiffré, avec les clés gardées séparément, une rétention définie et un exercice de restauration régulier.
+Gzip compresse les données et le SHA-256 vérifie les octets. Les lots chiffrés restent sur le même VPS tant que leur externalisation n’a pas été confirmée. L’envoi facultatif utilise un service indépendant et une identité limitée à la création d’objets chiffrés. [Chiffrement, clés et récupération](sauvegardes-chiffrees.md) · [Configurer le transfert S3](sauvegardes-externalisees.md)

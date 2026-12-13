@@ -3,8 +3,14 @@
 !app/
 !app/**
 **/.env*
+**/offsite-credentials.json
+**/recovery-credentials.json
 **/*.sqlite*
 **/*.db
 **/*.db-*
+**/*.age
+**/*.age.sha256
+**/*.agekey
+**/*.agepub
 **/__pycache__/
 **/*.py[cod]
