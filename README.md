@@ -97,6 +97,8 @@ Deux cookies temporaires HttpOnly et SameSite=Lax lient le formulaire à sa dema
 
 En production, Uvicorn accepte les en-têtes de proxy de l’adresse `BRAWL_CADDY_IP` sur le réseau privé de Compose. Son port reste privé et les cookies `Secure` sont forcés. Le conteneur ne journalise pas les URL d’accès. Les messages du collecteur restent disponibles. [En-têtes transmis par Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults) · [Proxy et Uvicorn](https://uvicorn.dev/settings/#http)
 
+Le réseau Compose utilise `172.31.240.0/28`, avec Caddy sur `172.31.240.2` et les adresses dynamiques dans `172.31.240.8/29`. Pour le personnaliser, règle ensemble `BRAWL_PROXY_SUBNET`, `BRAWL_PROXY_IP_RANGE` et `BRAWL_CADDY_IP` dans le `.env` de production. La plage dynamique doit rester dans le sous-réseau et exclure l’adresse de Caddy. [Attribution des adresses Docker Compose](https://docs.docker.com/reference/compose-file/networks/#ipam)
+
 #### Tester une inscription avec Resend sous PowerShell
 
 Depuis le dépôt, dans un terminal dédié avec les dépendances installées, lance Uvicorn sur le port 8002. Le test utilise une nouvelle base dans le dossier temporaire Windows et laisse la collecte Supercell désactivée. Utilise une clé Resend autorisée pour le domaine de l’adresse d’envoi.
@@ -384,6 +386,8 @@ py scripts/check_docker_beta.py
 
 Sous Linux, utilise `python3 scripts/check_docker_beta.py`. Le script utilise deux projets isolés sur des ports attribués par Docker. Il vérifie l’accueil, la fermeture de `/local`, la connexion, le favori Jade et la partie fictive après recréation du conteneur, puis après sauvegarde et restauration. Il utilise un jeton Supercell vide et supprime ses projets et volumes à la fin, même si une vérification échoue.
 
+Sur une machine Linux de test où les ports 80 et 443 sont libres, lance `bash scripts/check_docker_https.sh`. Le scénario vérifie le réseau par défaut puis un réseau personnalisé, les recréations séparées, le redémarrage, la conservation de SQLite et des certificats, les redirections HTTPS et les quotas de deux adresses clientes.
+
 ### Valider les sauvegardes automatiques sous Linux
 
 Le workflow **Validation Docker de la bêta** exécute un job de sauvegarde indépendant sur les PR vers `dev` et `main`. Dans **Actions**, utilise **Run workflow** dès que `workflow_dispatch` est disponible sur la branche par défaut. Le job ne nécessite aucun secret et ne publie aucune sauvegarde. [Déclenchement manuel dans GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
@@ -399,7 +403,7 @@ Le premier contrôle vérifie la syntaxe des unités et les échéances de 04 h 
 
 ## Déploiement HTTPS sur OVHcloud
 
-Le parcours principal utilise un VPS-1 sous Ubuntu. Le guide couvre la connexion depuis Windows, la restauration et son contrôle via un tunnel SSH, puis le DNS et le démarrage HTTPS. GitHub Actions vérifie Caddy avec un certificat interne sur `brawliprout.localhost`. [Guide OVHcloud](docs/deploiement-ovh.md)
+Le parcours principal utilise un VPS-1 sous Ubuntu. Le guide couvre la connexion depuis Windows, la restauration et son contrôle via un tunnel SSH, puis le DNS et le démarrage HTTPS. GitHub Actions vérifie Caddy avec un certificat interne sur `brawliprout.localhost`. Pour une installation existante, suis la procédure de recréation du réseau qui conserve les volumes. [Guide OVHcloud](docs/deploiement-ovh.md) · [Migrer le réseau Docker](docs/deploiement-ovh.md#migrer-un-réseau-docker-existant)
 
 Pour une VM Oracle, suis le [guide Oracle](docs/deploiement-oracle.md).
 

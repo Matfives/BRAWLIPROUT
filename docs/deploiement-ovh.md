@@ -173,10 +173,34 @@ Avant la bascule, compare la configuration Caddy en service avec `Caddyfile` et 
 
 Le Compose versionné sert `BRAWL_HOSTNAME` comme nom canonique. Pour Brawliprout, configure `BRAWL_HOSTNAME=brawliprout.fr` et `BRAWL_CADDY_ALIASES=www.brawliprout.fr`. Si le domaine OVH doit rester accessible, ajoute son nom DNS exact dans `BRAWL_CADDY_ALIASES`, séparé par un espace. Chaque alias doit pointer vers le proxy et disposer de son certificat avant que la redirection HTTPS vers le domaine canonique puisse fonctionner. Les chemins et les paramètres sont conservés. Versionne les règles propres au site et conserve la liste des noms sans secret dans la configuration de déploiement. [Adresses et variables du Caddyfile](https://caddyserver.com/docs/caddyfile/concepts)
 
-Le réseau Compose réserve `BRAWL_CADDY_IP` à Caddy. Uvicorn utilise cette même adresse pour décider quels en-têtes de proxy accepter. Si le sous-réseau par défaut chevauche un réseau du VPS, choisis ensemble `BRAWL_PROXY_SUBNET` et une `BRAWL_CADDY_IP` libre dans ce sous-réseau. Si tu conserves un Caddy installé hors de Compose, vérifie son adresse source effective et adapte l’autorisation Uvicorn dans ta configuration versionnée. Contrôle les quotas depuis deux adresses clientes distinctes en préproduction. [Réglages HTTP d’Uvicorn](https://uvicorn.dev/settings/#http)
+Compose fixe l’adresse de Caddy à `172.31.240.2` dans le sous-réseau `172.31.240.0/28`. Docker attribue les adresses dynamiques, dont celle de l’application, dans `172.31.240.8/29`. Uvicorn accepte les en-têtes de proxy de la seule adresse `BRAWL_CADDY_IP`. Si tu conserves un Caddy installé hors de Compose, vérifie son adresse source effective et adapte l’autorisation Uvicorn dans ta configuration versionnée. Contrôle les quotas depuis deux adresses clientes distinctes en préproduction. [IPAM Docker Compose](https://docs.docker.com/reference/compose-file/networks/#ipam) · [Réglages HTTP d’Uvicorn](https://uvicorn.dev/settings/#http)
+
+Si ce sous-réseau chevauche un réseau de la machine, choisis ensemble `BRAWL_PROXY_SUBNET`, `BRAWL_PROXY_IP_RANGE` et `BRAWL_CADDY_IP` dans `.env`. La plage dynamique doit être incluse dans le sous-réseau. L’adresse de Caddy doit être une adresse hôte libre, distincte de la passerelle et située hors de cette plage. L’application refuse de démarrer si le plan est incohérent.
 
 Renseigne `BRAWL_EMAIL_PROVIDER=resend`, `BRAWL_EMAIL_FROM`, `RESEND_API_KEY` et `BRAWL_EMAIL_CODE_SECRET` dans le `.env` de l’application. Les deux clés doivent être distinctes. Compose fournit ces variables uniquement au conteneur `app`. Les envois réels se valident avec un compte fictif et un destinataire de test sur une instance privée. Vérifie aussi les cookies `Secure`, `HttpOnly` et `SameSite=Lax`, et la désactivation de `/local`.
 
 Crée un instantané avant la mise à jour et restaure-le sur un volume de test. L’ouverture des comptes et des paramètres applique les migrations SQLite de façon relançable. Vérifie `PRAGMA integrity_check` et `PRAGMA foreign_key_check` sur la copie avant et après. Répète le parcours avec un compte historique, un compte vérifié et un administrateur.
 
 En cas de retour à une version d’avant la vérification email, garde l’accès au site privé pendant le retour arrière. Cette version expose son ancien formulaire d’inscription sans vérification et ne permet pas de gérer les nouveaux parcours. Revenir au binaire précédent avec la base migrée est différent de restaurer un instantané ancien. Une restauration remplace les écritures intervenues depuis la sauvegarde et peut réintroduire des comptes supprimés depuis.
+
+### Migrer un réseau Docker existant
+
+Prévois une courte interruption pendant la recréation du réseau. Fais d’abord une [sauvegarde SQLite vérifiée](sauvegardes-ovh.md). Dans le terminal SSH du serveur, garde le même nom de projet et la même configuration de volumes. Si le site utilise une base restaurée, conserve aussi la surcharge `compose.restore.yaml` et la valeur de `BRAWL_RESTORE_VOLUME` utilisées par l’instance active.
+
+Depuis la racine du dépôt, vérifie le plan avec les trois valeurs prévues dans `.env`. L’exemple utilise les valeurs par défaut.
+
+```bash
+python3 -m app.proxy_network 172.31.240.0/28 172.31.240.8/29 172.31.240.2
+compose_prod config --quiet
+```
+
+Recrée ensuite le réseau du projet. `down` conserve les volumes nommés de SQLite et de Caddy, ainsi que tout volume externe. [Comportement de docker compose down](https://docs.docker.com/reference/cli/docker/compose/down/)
+
+```bash
+compose_prod down && compose_prod up -d --build
+sudo docker network inspect brawliprout-prod_proxy \
+    --format '{{range .IPAM.Config}}{{println .Subnet .IPRange}}{{end}}'
+compose_prod ps
+```
+
+Vérifie le sous-réseau et la plage affichés, puis retrouve l’historique sur le tableau de bord. Contrôle HTTPS et les alias, le certificat, les cookies `Secure` et le retour `404` sur `/local/tableau-de-bord`.

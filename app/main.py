@@ -61,6 +61,7 @@ from app.presentation import (
     present_trophy_progress,
     prestige_level_total,
 )
+from app.proxy_network import validate_configured_proxy_network
 from app.ranked_stats import COMPARISON_SORTS, RANKED_PERIODS, RankedFilters, read_ranked_report
 from app.skin_catalog import (
     SKIN_IMAGES_PATH,
@@ -96,6 +97,7 @@ TROPHY_PERIODS = {
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_configured_proxy_network()
     collector = app.state.collector
     collector.archive_path.parent.mkdir(parents=True, exist_ok=True)
     schedule = asyncio.create_task(
