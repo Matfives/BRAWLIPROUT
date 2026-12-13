@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -448,7 +449,8 @@ def encrypt_backup(root: Path, archive: Path, recipient: str, *, reserve: int, t
         return Bundle(directory, bundle.date, encrypted=True).archive
 
 
-def recover_backup(archive: Path, identity: Path, output_root: Path, *, reserve: int, timeout: int) -> Path:
+def recover_backup(archive: Path, identity: Path, output_root: Path, *, reserve: int, timeout: int,
+                   timings: dict[str, float] | None = None) -> Path:
     archive = archive.absolute()
     private_directory(archive.parent, create=False)
     encrypted = Bundle.read(archive.parent, encrypted=True)
@@ -467,12 +469,18 @@ def recover_backup(archive: Path, identity: Path, output_root: Path, *, reserve:
 
         require_space(output_root, encrypted.archive.stat().st_size + reserve)
         compressed = workspace / "decrypted.sqlite3.gz"
+        start = monotonic()
         run_age(encrypted.archive, compressed, ["--decrypt", "--identity", str(identity.absolute())],
                 timeout=timeout, failure="Déchiffrement age refusé. Vérifie l’identité et l’intégrité du fichier.")
+        if timings is not None:
+            timings["dechiffrement"] = monotonic() - start
         snapshot = workspace / SQLITE_NAME
         unpack_gzip(compressed, snapshot, reserve)
         compressed.unlink()
+        start = monotonic()
         prepare_restored_database(snapshot, quarantine=True)
+        if timings is not None:
+            timings["controles_sqlite_et_quarantaine"] = monotonic() - start
         size = snapshot.stat().st_size
         require_space(output_root, size + size // 1000 + BLOCK_SIZE + reserve)
         quarantined = compress_snapshot(snapshot, workspace / name, encrypted.date)

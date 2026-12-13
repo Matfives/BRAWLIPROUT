@@ -4,6 +4,7 @@
 !app/**
 **/.env*
 **/offsite-credentials.json
+**/recovery-credentials.json
 **/*.sqlite*
 **/*.db
 **/*.db-*

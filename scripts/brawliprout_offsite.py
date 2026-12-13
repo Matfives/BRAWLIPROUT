@@ -41,6 +41,28 @@ def https_origin(url: str) -> tuple[str, int]:
     raise BackupError("Une origine HTTPS valide est requise pour le stockage.", 2)
 
 
+def storage_configuration(namespace: str):
+    endpoint = os.environ.get(f"{namespace}_ENDPOINT", "")
+    https_origin(endpoint)
+    if urlsplit(endpoint).path not in ("", "/") or "?" in endpoint or "#" in endpoint:
+        raise BackupError("Le point d’accès S3 doit contenir uniquement l’origine HTTPS.", 2)
+    bucket = os.environ.get(f"{namespace}_BUCKET", "")
+    region = os.environ.get(f"{namespace}_REGION", "")
+    prefix = os.environ.get(f"{namespace}_PREFIX", "brawliprout")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket) or ".." in bucket:
+        raise BackupError("Le nom du bucket est invalide.", 2)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", region):
+        raise BackupError("Une région S3 explicite est requise.", 2)
+    if len(prefix) > 160 or not all(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", part) for part in prefix.split("/")):
+        raise BackupError("Le préfixe S3 doit être dédié et composé de segments simples.", 2)
+    ca_file = os.environ.get(f"{namespace}_CA_FILE") or None
+    if ca_file:
+        path = Path(ca_file)
+        if not path.is_absolute() or path.resolve() != path or not path.is_file() or not protected(path.stat()):
+            raise BackupError("Le fichier d’autorités TLS doit être régulier, accessible et protégé.", 2)
+    return endpoint.rstrip("/"), region, bucket, prefix, ca_file
+
+
 @dataclass(frozen=True)
 class Settings:
     endpoint: str
@@ -58,32 +80,14 @@ class Settings:
     def from_environment(cls):
         if not configured_int("BRAWL_OFFSITE_ENABLED", 0, minimum=0, maximum=1):
             return None
-        endpoint = os.environ.get("BRAWL_OFFSITE_ENDPOINT", "")
-        https_origin(endpoint)
-        parsed = urlsplit(endpoint)
-        if parsed.path not in ("", "/") or "?" in endpoint or "#" in endpoint:
-            raise BackupError("Le point d’accès S3 doit contenir uniquement l’origine HTTPS.", 2)
-        bucket = os.environ.get("BRAWL_OFFSITE_BUCKET", "")
-        region = os.environ.get("BRAWL_OFFSITE_REGION", "")
-        prefix = os.environ.get("BRAWL_OFFSITE_PREFIX", "brawliprout")
-        if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket) or ".." in bucket:
-            raise BackupError("Le nom du bucket est invalide.", 2)
-        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", region):
-            raise BackupError("Une région S3 explicite est requise.", 2)
-        if len(prefix) > 160 or not all(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", part) for part in prefix.split("/")):
-            raise BackupError("Le préfixe S3 doit être dédié et composé de segments simples.", 2)
-        ca_file = os.environ.get("BRAWL_OFFSITE_CA_FILE") or None
-        if ca_file:
-            path = Path(ca_file)
-            if not path.is_absolute() or path.resolve() != path or not path.is_file() or not protected(path.stat()):
-                raise BackupError("Le fichier d’autorités TLS doit être régulier, accessible et protégé.", 2)
+        endpoint, region, bucket, prefix, ca_file = storage_configuration("BRAWL_OFFSITE")
         source = Path(os.environ.get("BRAWL_OFFSITE_SOURCE", "/run/brawliprout-encrypted"))
         state = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/brawliprout-offsite"))
         if (not source.is_absolute() or not state.is_absolute() or source in (state, *state.parents)
                 or source.resolve() != source or state.resolve() != state):
             raise BackupError("Les chemins du stockage local doivent être absolus et séparés.", 2)
         return cls(
-            endpoint.rstrip("/"), region, bucket, prefix, source, state, ca_file,
+            endpoint, region, bucket, prefix, source, state, ca_file,
             configured_int("BRAWL_OFFSITE_CONNECT_TIMEOUT", 5, maximum=60),
             configured_int("BRAWL_OFFSITE_READ_TIMEOUT", 60, maximum=300),
             configured_int("BRAWL_OFFSITE_MAX_ATTEMPTS", 4, maximum=8),
@@ -93,7 +97,7 @@ class Settings:
 @contextmanager
 def open_regular(path: Path):
     info = path.lstat()
-    if not stat.S_ISREG(info.st_mode):
+    if not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
         raise InvalidBackup("Un fichier régulier est requis.")
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
     with os.fdopen(os.open(path, flags), "rb") as source:
@@ -122,19 +126,21 @@ def private_credential(directory: Path, info: os.stat_result) -> bool:
     )
 
 
-def credentials() -> dict:
-    directory = os.environ.get("CREDENTIALS_DIRECTORY")
-    if not directory or not Path(directory).is_absolute():
-        raise BackupError("Le fichier d’identifiants systemd est requis.", 2)
-    credential_directory = Path(directory)
+def read_identity(path: Path, *, systemd: bool = False) -> dict:
     try:
-        with open_regular(credential_directory / CREDENTIAL_ID) as (source, info):
-            if not private_credential(credential_directory, info):
+        if not path.is_absolute() or path.resolve() != path:
+            raise InvalidBackup("Chemin d’identité invalide.")
+        with open_regular(path) as (source, info):
+            if systemd:
+                private = private_credential(path.parent, info)
+            else:
+                private = os.name == "nt" or (info.st_uid == os.geteuid() and not info.st_mode & 0o077)
+            if not private:
                 raise BackupError("Les identifiants doivent être réservés à leur propriétaire.", 2)
             raw = source.read(16385)
         data = json.loads(raw) if len(raw) <= 16384 else None
     except (OSError, InvalidBackup, UnicodeError, json.JSONDecodeError):
-        raise BackupError("Le fichier d’identifiants systemd est inaccessible ou invalide.", 2) from None
+        raise BackupError("Le fichier d’identifiants S3 est inaccessible ou invalide.", 2) from None
     if not isinstance(data, dict) or not {"access_key_id", "secret_access_key"} <= data.keys() <= {
         "access_key_id", "secret_access_key", "session_token",
     } or not all(isinstance(value, str) and re.fullmatch(r"[\x21-\x7e]+", value) for value in data.values()):
@@ -142,12 +148,19 @@ def credentials() -> dict:
     return data
 
 
-def create_client(settings: Settings, identity: dict):
+def credentials() -> dict:
+    directory = os.environ.get("CREDENTIALS_DIRECTORY")
+    if not directory or not Path(directory).is_absolute():
+        raise BackupError("Le fichier d’identifiants systemd est requis.", 2)
+    return read_identity(Path(directory) / CREDENTIAL_ID, systemd=True)
+
+
+def create_client(settings, identity: dict, *, read_only: bool = False):
     try:
         import boto3
         from botocore.config import Config
     except ImportError:
-        raise BackupError("Installe les dépendances du service d’externalisation.", 2) from None
+        raise BackupError("Installe les dépendances S3 de requirements-offsite.txt.", 2) from None
 
     for library in ("boto3", "botocore", "urllib3"):
         logging.getLogger(library).setLevel(logging.CRITICAL)
@@ -162,10 +175,12 @@ def create_client(settings: Settings, identity: dict):
         ),
     )
     origin = https_origin(settings.endpoint)
+    methods = {"GetObject", "ListObjectsV2", "ListObjectVersions"} if read_only else {"PutObject"}
+    verb = "GET" if read_only else "PUT"
 
-    def enforce_origin(request, **_kwargs):
-        if request.method != "PUT" or https_origin(request.url) != origin:
-            raise BackupError("Le SDK a tenté de quitter l’origine HTTPS configurée.", 69)
+    def enforce_origin(request, event_name, **_kwargs):
+        if request.method != verb or event_name.rsplit(".", 1)[-1] not in methods or https_origin(request.url) != origin:
+            raise BackupError("Le SDK a tenté une opération hors de l’origine ou du périmètre S3 autorisé.", 69)
 
     def refuse_redirect(response, **_kwargs):
         if response and (response[0].status_code in (301, 302, 307, 308) or
@@ -173,7 +188,7 @@ def create_client(settings: Settings, identity: dict):
             raise BackupError("Redirection S3 refusée. Vérifie le point d’accès et la région du bucket.", 69)
 
     client.meta.events.register("before-send.s3", enforce_origin)
-    client.meta.events.register_first("needs-retry.s3.PutObject", refuse_redirect)
+    client.meta.events.register_first("needs-retry.s3", refuse_redirect)
     return client
 
 

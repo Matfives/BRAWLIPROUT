@@ -19,7 +19,7 @@ from botocore.stub import ANY, Stubber
 
 from scripts import brawliprout_backup as backups
 from scripts import brawliprout_offsite as offsite
-from offsite_s3_fixture import IDENTITY, certificate, serve_s3
+from scripts.offsite_s3_fixture import IDENTITY, certificate, serve_s3
 from test_automated_backup import PLAN, WHEN, source_database
 from test_encrypted_backup import age_keys, encrypted_backup, sealed_bundle
 

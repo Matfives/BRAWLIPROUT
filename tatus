@@ -1,0 +1,37 @@
+warning: in the working copy of 'app/account_deletion.py', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/app/account_deletion.py b/app/account_deletion.py[m
+[1mindex 83f1720..62338aa 100644[m
+[1m--- a/app/account_deletion.py[m
+[1m+++ b/app/account_deletion.py[m
+[36m@@ -13,6 +13,7 @@[m [mfrom app import accounts, email_verification as codes[m
+ from app.account_security import AccountSecurity, EmailDelivery, SecurityError, _Credentials, _session_credentials[m
+ from app.admin_access import SCHEMA as ADMIN_SCHEMA[m
+ from app.config import ConfigurationError, load_email_code_secret[m
+[32m+[m[32mfrom app.sqlite_backup import RETIRE_DELETION_CODE[m
+ [m
+ _TABLE = """[m
+     CREATE TABLE IF NOT EXISTS brawliprout_account_deletions ([m
+[36m@@ -24,14 +25,6 @@[m [m_TABLE = """[m
+         code_hash BLOB[m
+     )[m
+ """[m
+[31m-_RETIRE_CODES = """[m
+[31m-    CREATE TRIGGER IF NOT EXISTS brawliprout_account_deletions_retire_code[m
+[31m-    AFTER DELETE ON brawliprout_account_deletions[m
+[31m-    BEGIN[m
+[31m-        UPDATE brawliprout_email_verifications SET state = 'retired'[m
+[31m-        WHERE context_hash = OLD.context_hash AND purpose = 'account_deletion';[m
+[31m-    END[m
+[31m-"""[m
+ LAST_ADMIN_MESSAGE = "Attribue les droits administrateur à un autre compte avant de supprimer celui-ci."[m
+ _PRIVATE_TABLES = ([m
+     "brawliprout_sessions", "brawliprout_favorites", "brawliprout_admins", "account_prestige_goals",[m
+[36m@@ -140,7 +133,7 @@[m [mclass AccountDeletion:[m
+         with self.security._transaction() as (connection, now):[m
+             connection.execute(ADMIN_SCHEMA)[m
+             connection.execute(_TABLE)[m
+[31m-            connection.execute(_RETIRE_CODES)[m
+[32m+[m[32m            connection.execute(RETIRE_DELETION_CODE)[m
+             connection.execute([m
+                 """[m
+                 DELETE FROM brawliprout_account_deletions[m

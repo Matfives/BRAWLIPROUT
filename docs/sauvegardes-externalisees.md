@@ -158,7 +158,7 @@ Les erreurs conservent les copies locales dans leur fenêtre de rétention. Une 
 
 ## Vérification indépendante, rotation et incident
 
-Sur l’ordinateur de confiance, liste les objets avec l’identité de restauration et télécharge les deux fichiers d’un lot sous leur nom d’origine, dans un répertoire privé portant l’horodatage du lot. Fais correspondre le SHA-256 de l’archive au fichier `.sha256` et à la clé distante. Contrôle la version et la date de rétention chez le fournisseur. Lance ensuite `recover` avec la clé `age` hors ligne pour vérifier le déchiffrement et SQLite. [Vérifier et récupérer un lot chiffré](sauvegardes-chiffrees.md#récupérer-après-la-perte-du-vps)
+Sur l’ordinateur de confiance, utilise `scripts.brawliprout_recovery` avec l’identité de restauration pour inventorier les lots et télécharger une paire explicite, éventuellement par version. La commande compare l’empreinte de l’archive au manifeste et à la clé distante. Contrôle la provenance, la version et la rétention chez le fournisseur avant de lancer `recover` avec la clé `age` hors ligne. [Plan de reprise après perte du VPS](plan-reprise-activite.md)
 
 Pour changer les identifiants d’envoi, crée un remplacement avec la même politique, mets à jour le fichier privé puis contrôle un nouveau lot fictif avant de révoquer l’ancien. Les reçus sont associés au stockage et aux clés d’objet. Conserve-les si le bucket et le point d’accès restent identiques. Les clés `age` suivent leur propre rotation.
 
@@ -177,4 +177,4 @@ python3 -m venv .venv
 python3 -m scripts.check_backup_systemd
 ```
 
-Le fournisseur reste à choisir. Ses politiques effectives, Object Lock, la rétention, les plafonds de facturation et le contrôle indépendant des versions doivent être validés sur un bucket de test avant activation. La procédure complète de reprise après disparition du VPS viendra au sprint suivant.
+Le fournisseur reste à choisir. Ses politiques effectives, Object Lock, la rétention, les plafonds de facturation et le contrôle indépendant des versions doivent être validés sur un bucket de test avant activation. [Exercice de reconstruction et de reprise](plan-reprise-activite.md#exercer-la-reprise)

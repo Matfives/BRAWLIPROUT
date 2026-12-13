@@ -83,6 +83,8 @@ Ajoute `--root` avant `encrypt` si le service utilise un autre répertoire de sa
 
 ## Récupérer après la perte du VPS
 
+Pour un lot externalisé, le plan de reprise couvre le choix de la version S3, le téléchargement et la reconstruction privée sur un serveur neuf. [Plan de reprise](plan-reprise-activite.md)
+
 1. Récupère le répertoire horodaté entier avec le fichier `.age` et son `.sha256`. Choisis un lot dont tu connais la provenance et la date. Après un incident, pars d’un lot antérieur à la compromission présumée. Le SHA-256 détecte les altérations de la copie et `age` vérifie le contenu lors du déchiffrement. La provenance du lot doit être vérifiée séparément.
 2. Sur l’ordinateur de confiance, place le lot reçu sous le dossier privé. Depuis la racine du dépôt, lance `recover`. Cette commande vérifie l’empreinte, déchiffre, ouvre le gzip, contrôle le schéma SQLite, `integrity_check` et `foreign_key_check`, puis prépare la base en quarantaine. Le lot obtenu conserve les historiques et neutralise les sessions, les demandes de code et les anciens accès. Le résultat est un nouveau dossier horodaté contenant un `.sqlite3.gz` et son `.sha256`.
 

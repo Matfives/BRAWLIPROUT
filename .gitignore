@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 offsite-credentials.json
+recovery-credentials.json
 .venv/
 venv/
 
