@@ -6,10 +6,19 @@ from uuid import UUID
 
 from fastapi import Request
 
+from app.account_pages import current_session
 from app.config import ConfigurationError, _read_local_env
+
+PRIVATE_ROUTES = (
+    '/admin', '/local', '/connexion', '/deconnexion', '/inscription', '/mot-de-passe-oublie',
+    '/parametres', '/tableau-de-bord', '/objectifs',
+)
 
 
 def analytics_context(request: Request) -> dict:
+    route = getattr(request.scope.get('route'), 'path', '')
+    if request.method != 'GET' or not route or route.startswith(PRIVATE_ROUTES) or current_session(request) is not None:
+        return {'umami': None}
     try:
         local = _read_local_env()
     except ConfigurationError:
@@ -17,9 +26,7 @@ def analytics_context(request: Request) -> dict:
     website = os.environ.get('BRAWL_UMAMI_WEBSITE_ID', local.get('BRAWL_UMAMI_WEBSITE_ID')) or ''
     domains = os.environ.get('BRAWL_UMAMI_DOMAINS', local.get('BRAWL_UMAMI_DOMAINS')) or ''
     allowed = {domain.strip().lower() for domain in domains.split(',') if domain.strip()}
-    route = getattr(request.scope.get('route'), 'path', '')
-    if (request.method != 'GET' or request.url.hostname not in allowed
-            or not route or route.startswith(('/admin', '/local', '/connexion', '/inscription'))):
+    if request.url.hostname not in allowed:
         return {'umami': None}
     try:
         website = str(UUID(website))

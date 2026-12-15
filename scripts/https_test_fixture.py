@@ -1,0 +1,102 @@
+"""Vérifie les données fictives et les requêtes du scénario Compose HTTPS."""
+
+import ssl
+import sys
+from contextlib import closing
+from hashlib import sha256
+from http.client import HTTPConnection, HTTPSConnection
+from urllib.parse import urlencode
+
+CA_FILE = "/test-ca.crt"
+PROBE_USER = "ProxyFictif"
+TAG = "#8HTTPS"
+BATTLE = {
+    "battleTime": "20261208T114500.000Z",
+    "event": {"mode": "brawlBall", "map": "Terrain fictif HTTPS"},
+    "battle": {"type": "ranked", "result": "victory", "trophyChange": 8},
+}
+
+
+def seed_archive():
+    from app.battle_archive import save_battles
+    from app.config import load_database_path
+
+    assert save_battles(load_database_path(), TAG, [BATTLE]) == 1, "La partie fictive n’a pas été archivée."
+
+
+def check_archive():
+    from app.battle_archive import read_archive
+    from app.config import load_database_path
+
+    assert read_archive(load_database_path(), TAG) == (1, [BATTLE]), "La partie fictive a changé après redémarrage."
+
+
+class FixtureTLSConnection(HTTPSConnection):
+    def __init__(self, hostname, address, ca_file):
+        super().__init__(hostname, context=ssl.create_default_context(cafile=ca_file), timeout=5)
+        self.address = address
+
+    def connect(self):
+        raw_socket = self._create_connection((self.address, self.port), self.timeout)
+        self.sock = self._context.wrap_socket(raw_socket, server_hostname=self.host)
+
+
+def print_fingerprints(ca_file, *hostnames):
+    for hostname in hostnames:
+        with closing(FixtureTLSConnection(hostname, "127.0.0.1", ca_file)) as connection:
+            connection.connect()
+            print(sha256(connection.sock.getpeercert(binary_form=True)).hexdigest())
+
+
+def login_probe(connection):
+    from http.cookies import SimpleCookie
+    from re import search
+
+    headers = {"X-Forwarded-For": "192.0.2.90"}
+    connection.request("GET", "/connexion", headers=headers)
+    with connection.getresponse() as response:
+        assert response.status == 200, "Le formulaire de connexion est inaccessible."
+        cookie = SimpleCookie(response.getheader("Set-Cookie"))["__Host-brawliprout_csrf"]
+        csrf = search(rb'name="csrf_token" value="([^"]+)"', response.read())
+    assert csrf is not None, "Le jeton CSRF manque au formulaire."
+    headers["Cookie"] = f"{cookie.key}={cookie.value}"
+    headers["Content-Type"] = "application/x-www-form-urlencoded"
+    for token, status in (("incorrect", 403), (csrf[1].decode(), 401)):
+        form = urlencode({"csrf_token": token, "username": PROBE_USER, "password": "mot-de-passe-fictif"})
+        connection.request("POST", "/connexion", form, headers)
+        with connection.getresponse() as response:
+            assert response.status == status, "Résultat inattendu du contrôle CSRF ou du login fictif."
+            response.read()
+
+
+def probe_client(hostname, caddy_ip, backend_ip=None):
+    with closing(FixtureTLSConnection(hostname, caddy_ip, CA_FILE)) as connection:
+        login_probe(connection)
+    if backend_ip:
+        with closing(HTTPConnection(backend_ip, 8000, timeout=5)) as connection:
+            login_probe(connection)
+
+
+def check_attempts(first_client, second_client):
+    from app.config import load_database_path
+    from app.sqlite_backup import open_read_only
+
+    expected = {
+        f"connexion:ip:{first_client}": 2,
+        f"connexion:ip:{second_client}": 1,
+        f"connexion:pseudo:{PROBE_USER.casefold()}": 3,
+    }
+    with closing(open_read_only(load_database_path())) as db:
+        recorded = dict(db.execute("SELECT subject, attempts FROM brawliprout_attempt_limits"))
+    assert recorded == {sha256(key.encode()).hexdigest(): count for key, count in expected.items()}, (
+        "Les quotas doivent distinguer les deux clients et ignorer l’en-tête injecté."
+    )
+
+
+if __name__ == "__main__":
+    operation, *args = sys.argv[1:]
+    actions = {
+        "seed": seed_archive, "archive": check_archive, "fingerprints": print_fingerprints,
+        "probe": probe_client, "attempts": check_attempts,
+    }
+    actions[operation](*args)

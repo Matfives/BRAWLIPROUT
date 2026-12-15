@@ -1,0 +1,50 @@
+{% macro duration(seconds) %}{{ '%02d:%02d' | format(seconds // 60, seconds % 60) }}{% endmacro %}
+
+{% macro otp_field(label) %}
+  <div class="roster-filter">
+    <label for="registration-code">{{ label }}</label>
+    <div class="roster-search-box registration-otp">
+      <input id="registration-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+             pattern="[0-9]{6}" maxlength="6" required aria-describedby="registration-code-help">
+      <div class="registration-otp-cells" aria-hidden="true" hidden>
+        {% for _ in range(6) %}<span></span>{% endfor %}
+      </div>
+    </div>
+    <span id="registration-code-help">Les six chiffres du message. Tu peux coller le code entier.</span>
+  </div>
+{% endmacro %}
+
+{% macro current_password_field(maximum) %}
+  <div class="roster-filter">
+    <label for="settings-current-password">Mot de passe actuel</label>
+    <div class="roster-search-box">
+      <input id="settings-current-password" name="current_password" type="password"
+             autocomplete="current-password" maxlength="{{ maximum }}" required>
+    </div>
+  </div>
+{% endmacro %}
+
+{% macro password_fields(minimum, maximum, label='Mot de passe', current_password=false) %}
+  <div class="roster-filter">
+    <label for="registration-password">{{ label }}</label>
+    <div class="roster-search-box">
+      <input id="registration-password" name="password" type="password" autocomplete="new-password"
+             minlength="{{ minimum }}" maxlength="{{ maximum }}" required aria-describedby="registration-password-help">
+      <button type="button" class="registration-password-toggle" hidden
+              aria-controls="{% if current_password %}settings-current-password {% endif %}registration-password registration-confirmation">Afficher</button>
+    </div>
+    <span id="registration-password-help">{{ minimum }} à {{ maximum }} caractères.</span>
+    <div class="registration-strength" hidden>
+      <label for="registration-strength">Robustesse estimée</label>
+      <meter id="registration-strength" min="0" max="4" value="0" aria-describedby="registration-strength-text"></meter>
+      <span id="registration-strength-text">En attente du mot de passe</span>
+    </div>
+  </div>
+  <div class="roster-filter">
+    <label for="registration-confirmation">Confirme ton mot de passe</label>
+    <div class="roster-search-box">
+      <input id="registration-confirmation" name="password_confirmation" type="password" autocomplete="new-password"
+             minlength="{{ minimum }}" maxlength="{{ maximum }}" required>
+    </div>
+  </div>
+{% endmacro %}

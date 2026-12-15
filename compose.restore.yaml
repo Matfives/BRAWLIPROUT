@@ -1,0 +1,5 @@
+# Surcharge pour contrôler ou utiliser un volume préparé par la restauration.
+volumes:
+  data:
+    external: true
+    name: "${BRAWL_RESTORE_VOLUME:?Indique le nom du volume restauré}"

@@ -1,0 +1,16 @@
+# Configuration de la sauvegarde, sans clé API ni valeur du .env applicatif.
+BRAWL_BACKUP_ROOT=/var/backups/brawliprout
+BRAWL_BACKUP_PROJECT=brawliprout-prod
+BRAWL_BACKUP_VOLUME=brawliprout-prod_data
+BRAWL_BACKUP_DAILY_DAYS=7
+BRAWL_BACKUP_WEEKLY_WEEKS=4
+BRAWL_BACKUP_PRE_DEPLOY_DAYS=14
+# 0 = lundi, 6 = dimanche. Le jour est évalué en heure de Paris.
+BRAWL_BACKUP_WEEKLY_DAY=6
+BRAWL_BACKUP_MIN_FREE_MIB=256
+BRAWL_BACKUP_TIMEOUT_SECONDS=900
+# 1 chiffre les lots validés avec age. Seule la clé publique dédiée est attendue ici.
+BRAWL_BACKUP_AGE_ENABLED=0
+BRAWL_BACKUP_AGE_RECIPIENT=
+# Groupe Unix dédié, facultatif. Il obtient uniquement un accès en lecture aux lots chiffrés.
+BRAWL_BACKUP_AGE_READER_GROUP=

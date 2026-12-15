@@ -1,0 +1,11 @@
+[Unit]
+Description=Sauvegarde quotidienne de Brawliprout à 04 h heure de Paris
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Europe/Paris
+AccuracySec=1s
+Persistent=true
+Unit=brawliprout-backup@scheduled.service
+
+[Install]
+WantedBy=timers.target

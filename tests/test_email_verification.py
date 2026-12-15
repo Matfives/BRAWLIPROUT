@@ -195,10 +195,11 @@ def test_send_cooldown_and_rolling_hour_persist_across_contexts_and_restarts(flo
     assert restarted.request_code(EMAIL, context=context, ip=IP)
 
 
-def test_send_ip_limit_across_addresses_and_ipv4_mapped_ipv6(flow):
+def test_send_ip_limit_across_addresses_and_ipv4_mapped_ipv6(flow, monkeypatch):
     service, _, sender, context = flow
     for index in range(IP_SEND_LIMIT):
         service.request_code(f"jade{index}@example.com", context=context, ip=IP)
+    monkeypatch.setenv("BRAWL_EMAIL_CODE_SECRET", secrets.token_hex(32))
     with pytest.raises(EmailCodeRateLimited) as denied:
         service.request_code(EMAIL, context=context, ip=f"::ffff:{IP}")
     assert denied.value.retry_after == 3600 and len(sender.messages) == IP_SEND_LIMIT
@@ -225,6 +226,40 @@ def test_attempt_limit_survives_resend_and_a_new_context(flow, archive_path):
     clock.now += 3600
     fresh = restarted.request_code(EMAIL, context=other_context, ip=OTHER_IP)
     assert _finish(restarted, fresh, sender.code, other_context, ip=OTHER_IP)
+
+
+def test_rotating_the_code_secret_invalidates_codes_and_preserves_quotas(flow, monkeypatch):
+    service, clock, sender, context = flow
+    before = service.request_code(EMAIL, context=context, ip=IP)
+    previous_code = sender.code
+    for _ in range(EMAIL_CHECK_LIMIT - 1):
+        assert _finish(service, before, "invalide", context) is None
+
+    monkeypatch.setenv("BRAWL_EMAIL_CODE_SECRET", secrets.token_hex(32))
+    assert _finish(service, before, previous_code, context) is None
+    with pytest.raises(EmailCodeRateLimited) as denied:
+        service.request_code(EMAIL, context=context, ip=OTHER_IP)
+    assert denied.value.retry_after == 60
+
+    clock.now += 60
+    after = service.request_code(EMAIL, context=context, ip=OTHER_IP)
+    assert _finish(service, after, "invalide", context, ip=OTHER_IP) is None
+    assert _finish(service, after, sender.code, context, ip=OTHER_IP) is None
+
+
+def test_recent_legacy_quota_events_still_count_with_their_original_secret(flow, archive_path):
+    service, clock, sender, context = flow
+    migrate_email_verification(archive_path)
+    subject = email_verification._mac(config.load_email_code_secret(), "limit-email", EMAIL.casefold())
+    with closing(sqlite3.connect(archive_path)) as db, db:
+        db.execute(
+            "INSERT INTO brawliprout_email_rate_events (action, subject, occurred_at) VALUES ('send', ?, ?)",
+            (subject, clock.now - 59),
+        )
+    with pytest.raises(EmailCodeRateLimited) as denied:
+        service.request_code(EMAIL, context=context, ip=IP)
+    assert denied.value.retry_after == 1
+    assert sender.messages == []
 
 
 def test_fifth_check_can_succeed_and_ip_limit_is_shared(flow):

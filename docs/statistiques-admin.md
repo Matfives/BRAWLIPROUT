@@ -39,7 +39,7 @@ Ajouter les deux variables suivantes, ou remplacer leurs valeurs si elles existe
 
 ```dotenv
 BRAWL_UMAMI_WEBSITE_ID=4341fb32-ff83-4afa-9955-2901b45ffe2e
-BRAWL_UMAMI_DOMAINS=vps-cea2129f.vps.ovh.ca
+BRAWL_UMAMI_DOMAINS=brawliprout.fr
 ```
 
 L’identifiant du site Umami est public : ce n’est ni une clé API ni un mot de passe.
@@ -66,20 +66,19 @@ compose_prod exec -T app python -m app.admin_access revoke Matfives
 ```
 
 Ne pas utiliser `docker compose down -v` : cela supprimerait les volumes persistants.
-Pour revenir au code précédent, conserver les volumes et redéployer le commit précédent.
-La table additive des droits ne modifie aucune table existante.
+Pour une mise à jour ou un retour arrière du compte Brawliprout, suivre les contrôles SQLite et les consignes du [guide OVHcloud](deploiement-ovh.md#mettre-à-jour-un-site-déjà-en-ligne).
 
 ## Vérifier Umami
 
-1. Ouvrir le site public dans un navigateur sans bloqueur, DNT ou GPC pour ce test.
+1. Ouvrir le site public déconnecté dans un navigateur sans bloqueur, DNT ou GPC pour ce test.
 2. Consulter l’accueil puis une fiche joueur.
 3. Se connecter à https://cloud.umami.is/ et sélectionner Brawliprout.
 4. Vérifier les événements sur `/` et `/joueurs/detail`. Les valeurs des tags ne sont pas envoyées.
 5. Vérifier qu’un compte ordinaire reçoit un refus sur `/admin`, et qu’un visiteur est redirigé vers la connexion.
 
 Le suivi est désactivé si l’identifiant est vide/invalide ou le domaine absent de la liste.
-Les écrans de connexion, inscription, admin et `/local` ne chargent pas le tracker.
-Les autres pages envoient uniquement le patron du chemin (paramètres remplacés par `detail`),
+Les parcours d’authentification, les paramètres, l’administration et l’espace local excluent le suivi. Une session ouverte désactive aussi le suivi, y compris sur l’accueil et les profils publics.
+Les pages publiques anonymes envoient le patron du chemin (paramètres remplacés par `detail`),
 un titre fixe, l’origine du référent, la langue et la taille d’écran. Aucune query string,
 aucun pseudo, identifiant de compte ou tag de joueur n’est transmis dans l’événement.
 Les préférences DNT/GPC et `localStorage['umami.disabled'] = '1'` sont respectées.
@@ -89,12 +88,9 @@ Ce filtrage ne constitue pas une garantie de conformité réglementaire ni une m
 Le bouton Umami ouvre le tableau de bord privé du service, avec sa propre connexion.
 Aucun lien de partage public n’est activé et aucune clé API Cloud payante n’est nécessaire.
 
-## Passage ultérieur à brawliprout.fr
+## Domaine canonique
 
-Après acquisition et configuration DNS/HTTPS, modifier le domaine du même site dans Umami,
-puis `BRAWL_UMAMI_DOMAINS` sur le VPS (domaines exacts séparés par des virgules pendant la transition).
-Conserver le même `BRAWL_UMAMI_WEBSITE_ID` pour conserver les statistiques. Redéployer pour appliquer
-les variables d’environnement Compose. Le présent changement n’achète ni ne configure le domaine.
+Renseigner le domaine canonique du site dans Umami et dans `BRAWL_UMAMI_DOMAINS`. Si plusieurs domaines servent l’application pendant une transition, les séparer par des virgules. Conserver le même `BRAWL_UMAMI_WEBSITE_ID` pour garder l’historique d’audience. Redéployer pour appliquer les variables d’environnement Compose.
 
 ## Vérifications de développement
 

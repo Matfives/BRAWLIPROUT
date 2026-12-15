@@ -129,3 +129,39 @@ def test_umami_excludes_private_routes_and_normalizes_player_paths(client_factor
     set_admin(archive_path, 'Matfives', enabled=True)
     assert 'id="brawl-analytics"' not in client.get('/admin').text
     assert 'id="brawl-analytics"' not in client.get('/local/tableau-de-bord').text
+
+
+def test_umami_only_loads_on_anonymous_pages_without_account_data(client_factory, archive_path, monkeypatch):
+    configure_umami(monkeypatch)
+    client, _ = client_factory()
+    assert 'id="brawl-analytics"' in client.get('/').text
+    token = sign_in(client, archive_path, 'CompteTest')
+    assert accounts.save_primary_profile(archive_path, token, '#2ABC123', 'Jade de test')
+    set_admin(archive_path, 'CompteTest', enabled=True)
+    for path in ('/', '/tableau-de-bord', '/objectifs', '/skins', '/joueurs/2ABC123', '/parametres', '/admin'):
+        response = client.get(path)
+        assert response.status_code == 200 and 'Menu du compte CompteTest' in response.text
+        assert 'id="brawl-analytics"' not in response.text
+        assert response.headers['cache-control'] == 'no-store'
+        assert response.headers['referrer-policy'] == 'no-referrer'
+
+
+def test_invalid_private_query_returns_a_generic_uncacheable_error(client_factory, archive_path, monkeypatch):
+    configure_umami(monkeypatch)
+    client, requests = client_factory()
+    sign_in(client, archive_path, 'CompteTest')
+    set_admin(archive_path, 'CompteTest', enabled=True)
+    response = client.get('/admin', params={'page': 'marqueur-confidentiel@example.net'})
+    assert response.status_code == 422 and response.json() == {'detail': 'Requête invalide.'}
+    assert response.headers['cache-control'] == 'no-store'
+    assert response.headers['referrer-policy'] == 'no-referrer'
+    assert not requests
+
+
+def test_invalid_public_search_does_not_render_accidentally_pasted_private_data(client_factory, monkeypatch):
+    configure_umami(monkeypatch)
+    visitor, requests = client_factory()
+    marker = 'marqueur-confidentiel@example.net'
+    response = visitor.get('/joueurs', params={'tag': marker})
+    assert response.status_code == 400 and 'Tag du joueur invalide' in response.text
+    assert marker not in response.text and not requests

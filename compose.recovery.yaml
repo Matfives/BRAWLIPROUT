@@ -1,0 +1,8 @@
+# Surcharge finale pour vérifier le candidat via Caddy depuis le serveur ou un tunnel SSH.
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:${BRAWL_RECOVERY_HTTPS_PORT:-8443}:443"
+    environment:
+      BRAWL_HOSTNAME: brawliprout-recovery.localhost
+      BRAWL_CADDY_ALIASES: ""

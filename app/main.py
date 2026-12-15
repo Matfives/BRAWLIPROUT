@@ -8,7 +8,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -17,8 +18,9 @@ from app.account_prestige_trophies import (
     AccountPrestigeTrophyHistory, read_account_prestige_trophy_history,
 )
 from app.admin_pages import admin_page_context, admin_router
+from app.settings_pages import settings_router
 from app.analytics import analytics_context
-from app.accounts import read_favorites, save_primary_profile, set_favorite
+from app.accounts import AccountScopeExpired, read_favorites, save_primary_profile, set_favorite
 from app.battle_archive import (
     BRAWLER_HISTORY_LIMIT,
     RANKED_HISTORY_LIMIT,
@@ -59,6 +61,7 @@ from app.presentation import (
     present_trophy_progress,
     prestige_level_total,
 )
+from app.proxy_network import validate_configured_proxy_network
 from app.ranked_stats import COMPARISON_SORTS, RANKED_PERIODS, RankedFilters, read_ranked_report
 from app.skin_catalog import (
     SKIN_IMAGES_PATH,
@@ -94,6 +97,7 @@ TROPHY_PERIODS = {
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_configured_proxy_network()
     collector = app.state.collector
     collector.archive_path.parent.mkdir(parents=True, exist_ok=True)
     schedule = asyncio.create_task(
@@ -110,6 +114,25 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="BRAWLIPROUT", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.state.collector = Collector(load_database_path())
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="static")
+
+
+@app.middleware("http")
+async def protect_account_responses(request: Request, call_next):
+    response = await call_next(request)
+    if getattr(request.state, "account_session", None) is not None:
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_request: Request, _error: RequestValidationError) -> Response:
+    return JSONResponse(
+        {"detail": "Requête invalide."}, status_code=422,
+        headers={**NO_STORE, "Referrer-Policy": "no-referrer"},
+    )
+
+
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context])
 templates.env.globals.update(
     brawler_display_name=brawler_display_name, brawler_portrait_path=brawler_portrait_path, player_url=player_url,
@@ -137,7 +160,10 @@ def home(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="home.html",
-        context={"favorites": favorites, "favorites_error": favorites_error},
+        context={
+            "favorites": favorites, "favorites_error": favorites_error,
+            "account_deleted": session is None and request.query_params.get("compte") == "supprime",
+        },
         headers=NO_STORE,
     )
 
@@ -265,7 +291,7 @@ def _searched_tag(request: Request, raw_tag: str) -> str | HTMLResponse:
         return normalize_tag(raw_tag)
     except ConfigurationError:
         return _player_lookup_error(
-            request, raw_tag, "Tag du joueur invalide", "Saisis un tag avec ou sans #, sans espace à l’intérieur.", 400,
+            request, "", "Tag du joueur invalide", "Saisis un tag avec ou sans #, sans espace à l’intérieur.", 400,
         )
 
 
@@ -718,11 +744,14 @@ async def update_skin_collection(
     if action not in ("add", "remove"):
         raise HTTPException(status_code=422, detail="Action de collection inconnue.")
 
+    session_token = current_session(request).token if scope.account_id is not None else None
     try:
         await asyncio.to_thread(
             set_manual_skin, request.app.state.collector.archive_path, scope.tag, skin_id,
-            owned=action == "add", account_id=scope.account_id,
+            owned=action == "add", account_id=scope.account_id, session_token=session_token,
         )
+    except AccountScopeExpired as error:
+        raise HTTPException(409, str(error), headers=NO_STORE) from None
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="La collection locale de skins est indisponible.") from None
 
@@ -894,9 +923,12 @@ async def update_prestige_goal(request: Request, brawler_id: int):
         player_path(request, "prestige_goals"), status_code=303, headers={"Cache-Control": "no-store"}
     )
 
+    session_token = current_session(request).token if scope.account_id is not None else None
     try:
         if action == "remove":
-            await asyncio.to_thread(remove_prestige_goal, path, player_tag, brawler_id, account_id=scope.account_id)
+            await asyncio.to_thread(
+                remove_prestige_goal, path, player_tag, brawler_id, account_id=scope.account_id, session_token=session_token,
+            )
             return saved
         if action != "save":
             return _goal_error(request, brawler_id, "Action inconnue.", 422)
@@ -920,7 +952,12 @@ async def update_prestige_goal(request: Request, brawler_id: int):
             return _goal_error(request, brawler_id, f"Choisis le prestige {current + 1} ou un palier supérieur.", 422)
 
         name = brawler["name"] if brawler and brawler["name"] != "—" else (goal.brawler_name if goal else "")
-        await asyncio.to_thread(save_prestige_goal, path, player_tag, brawler_id, name, target, account_id=scope.account_id)
+        await asyncio.to_thread(
+            save_prestige_goal, path, player_tag, brawler_id, name, target,
+            account_id=scope.account_id, session_token=session_token,
+        )
+    except AccountScopeExpired as error:
+        raise HTTPException(409, str(error), headers=NO_STORE) from None
     except sqlite3.Error:
         return _goal_error(request, brawler_id, "L’archive des objectifs n’est pas accessible.", 503)
     return saved
@@ -1133,5 +1170,6 @@ app.include_router(local_pages)
 app.include_router(player_pages)
 app.include_router(public_stats)
 app.include_router(account_router(templates))
+app.include_router(settings_router(templates))
 
 app.include_router(admin_router(templates))
