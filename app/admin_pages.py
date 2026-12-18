@@ -1,18 +1,25 @@
-"""Tableau de bord privé, en lecture seule."""
+"""Administration en lecture seule, accessible aux administrateurs autorisés."""
 
 import asyncio
+import shutil
 import sqlite3
-from contextlib import closing
-from pathlib import Path
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
-from app.account_pages import current_session
+from app.account_pages import current_session, read_account_form, require_csrf
 from app.admin_access import is_admin
+from app.admin_stats import database_sizes, read_accounts, read_data, read_overview
+from app.config import ConfigurationError, load_player_tag
+from app.presentation import PARIS, present_mode
 
-PRIVATE_HEADERS = {'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow'}
-PAGE_SIZE = 50
+PRIVATE_HEADERS = {'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer'}
+SECTIONS = (
+    ('', 'Vue d’ensemble'), ('utilisateurs', 'Utilisateurs'), ('tracking', 'Tracking et collecteur'),
+    ('api', 'API Supercell'), ('donnees', 'Parties et données'), ('infrastructure', 'Sauvegardes et infrastructure'),
+    ('umami', 'Audience Umami'),
+)
 
 
 def admin_page_context(request: Request) -> dict:
@@ -30,51 +37,128 @@ def require_admin(request: Request):
         raise HTTPException(403, 'Accès réservé à l’administrateur.', headers=PRIVATE_HEADERS)
 
 
-def read_overview(path: Path, page: int) -> dict:
-    with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
-        db.row_factory = sqlite3.Row
-        db.execute('BEGIN')
-        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        count = lambda sql: db.execute(sql).fetchone()[0]
-        total = count('SELECT COUNT(*) FROM brawliprout_accounts')
-        pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
-        page = min(page, pages)
-        return {
-            'account_count': total,
-            'tracked_count': count('SELECT COUNT(DISTINCT primary_tag) FROM brawliprout_accounts'),
-            'favorite_count': count('SELECT COUNT(*) FROM brawliprout_favorites') if 'brawliprout_favorites' in tables else 0,
-            'battle_count': count('SELECT COUNT(*) FROM battles') if 'battles' in tables else 0,
-            'archived_player_count': count('SELECT COUNT(DISTINCT player_tag) FROM battles') if 'battles' in tables else 0,
-            'accounts': [dict(row) for row in db.execute(
-                'SELECT id, username, primary_tag FROM brawliprout_accounts ORDER BY id LIMIT ? OFFSET ?',
-                (PAGE_SIZE, (page - 1) * PAGE_SIZE),
-            )],
-            'page': page, 'pages': pages,
-        }
+async def _read_stats(function, *args):
+    try:
+        return await asyncio.to_thread(function, *args)
+    except (sqlite3.Error, OSError):
+        raise HTTPException(503, 'Statistiques momentanément indisponibles.', headers=PRIVATE_HEADERS) from None
+
+
+def _infrastructure(path):
+    sizes = database_sizes(path)
+    try:
+        disk = shutil.disk_usage(path.parent).free
+    except OSError:
+        disk = None
+    return {'sizes': sizes, 'free_bytes': disk}
+
+
+def _process_peak_memory():
+    # Sous Linux, ru_maxrss représente le pic de mémoire résidente en Kio.
+    import sys
+    if sys.platform != 'linux':
+        return None
+    import resource
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+
+
+def _scheduled_tags(tags):
+    try:
+        legacy = load_player_tag()
+    except ConfigurationError:
+        legacy = None
+    scheduled = set(tags)
+    if legacy:
+        scheduled.add(legacy)
+    return legacy, scheduled
+
+
+def _tracked_state(collector, tags, now):
+    legacy, scheduled = _scheduled_tags(tags)
+    threshold = 2 * collector.metrics.interval if collector.metrics.interval else None
+    failed = stale = unknown = 0
+    for tag in scheduled:
+        result = collector.latest(tag)
+        if result is None:
+            unknown += 1
+        elif not result.complete:
+            failed += 1
+        elif threshold is not None and result.fetched_at is not None:
+            stale += (now - result.fetched_at).total_seconds() > threshold
+        else:
+            unknown += 1
+    return {'legacy': legacy, 'scheduled': len(scheduled), 'failed': failed,
+            'stale': stale if threshold is not None else None, 'unknown': unknown}
 
 
 def admin_router(templates) -> APIRouter:
     router = APIRouter(prefix='/admin', dependencies=[Depends(require_admin)])
+    templates.env.filters.update(
+        game_mode_name=present_mode,
+        iso_timestamp=lambda stamp: _timestamp(stamp).isoformat(),
+        local_timestamp=lambda stamp: _timestamp(stamp).astimezone(PARIS).strftime('%d/%m/%Y à %H:%M'),
+    )
+
+    def render(request, section, **data):
+        return templates.TemplateResponse(
+            request=request, name='admin.html', headers=PRIVATE_HEADERS,
+            context={'section': section, 'sections': SECTIONS, **data},
+        )
 
     @router.get('', response_class=HTMLResponse)
-    async def admin_dashboard(request: Request, page: int = Query(1, ge=1, le=1000000)):
+    async def admin_dashboard(request: Request):
         collector = request.app.state.collector
-        try:
-            overview = await asyncio.to_thread(read_overview, collector.archive_path, page)
-        except sqlite3.Error:
-            raise HTTPException(503, 'Statistiques momentanément indisponibles.', headers=PRIVATE_HEADERS) from None
-        for account in overview['accounts']:
-            tag = account['primary_tag']
-            result = collector.latest(tag) if tag else None
-            account['collected_at'] = result.fetched_at if result else None
-            account['collection_status'] = (
-                'Aucun profil principal' if not tag else
-                'En cours' if collector.is_collecting(tag) else
-                'Pas encore observée depuis le redémarrage' if result is None else
-                'Erreur ou collecte partielle' if any((result.profile_error, result.battles_error,
-                                                       result.archive_error, result.trophy_error)) else
-                'Réussie'
-            )
-        return templates.TemplateResponse(request=request, name='admin.html', context=overview, headers=PRIVATE_HEADERS)
+        now = datetime.now(timezone.utc)
+        overview = await _read_stats(read_overview, collector.archive_path, now)
+        sizes = await asyncio.to_thread(database_sizes, collector.archive_path)
+        _, scheduled = _scheduled_tags(overview['tags'])
+        return render(request, '', **overview, sizes=sizes, scheduled=len(scheduled), metrics=collector.metrics)
+
+    @router.api_route('/utilisateurs', methods=['GET', 'POST'], response_class=HTMLResponse)
+    async def admin_accounts(request: Request, page: int = Query(1, ge=1, le=1000000)):
+        query, verification, tracking, order = '', 'all', 'all', 'registered'
+        if request.method == 'POST':
+            fields = await read_account_form(request)
+            require_csrf(fields, current_session(request).csrf_token)
+            query = fields.get('query', '').strip()
+            verification = fields.get('verification', 'all')
+            tracking = fields.get('tracking', 'all')
+            order = fields.get('order', 'registered')
+            raw_page = fields.get('page', '1')
+            if (len(query) > 254 or verification not in ('all', 'yes', 'no') or tracking not in ('all', 'yes', 'no')
+                or order not in ('registered', 'activity') or not raw_page.isascii() or not raw_page.isdecimal()
+                or len(raw_page) > 7 or not 1 <= int(raw_page) <= 1000000):
+                raise HTTPException(422, 'Filtres invalides.', headers=PRIVATE_HEADERS)
+            page = int(raw_page)
+        path = request.app.state.collector.archive_path
+        data = await _read_stats(read_accounts, path, query, verification, tracking, order, page, datetime.now(timezone.utc))
+        return render(request, 'utilisateurs', **data, query=query, verification=verification, tracking=tracking, order=order)
+
+    @router.get('/{section}', response_class=HTMLResponse)
+    async def admin_section(request: Request, section: str, days: int = Query(7)):
+        if section not in {'tracking', 'api', 'donnees', 'infrastructure', 'umami'}:
+            raise HTTPException(404, 'Section introuvable.', headers=PRIVATE_HEADERS)
+        if days not in (1, 7, 30):
+            raise HTTPException(422, 'Période invalide.', headers=PRIVATE_HEADERS)
+        collector = request.app.state.collector
+        now = datetime.now(timezone.utc)
+        if section == 'tracking':
+            data = await _read_stats(read_overview, collector.archive_path, now)
+            data.update(_tracked_state(collector, data['tags'], now))
+        elif section == 'donnees':
+            data = await _read_stats(read_data, collector.archive_path, now, days)
+            data['sizes'] = await asyncio.to_thread(database_sizes, collector.archive_path)
+        elif section == 'api':
+            data = {'api_rows': collector.metrics.api_summary(days * 24)}
+        elif section == 'infrastructure':
+            data = await asyncio.to_thread(_infrastructure, collector.archive_path)
+            data['peak_memory'] = _process_peak_memory()
+        else:
+            data = {}
+        return render(request, section, **data, metrics=collector.metrics, now=now, days=days)
 
     return router
+
+
+def _timestamp(value):
+    return datetime.fromtimestamp(value, timezone.utc) if isinstance(value, int) else value

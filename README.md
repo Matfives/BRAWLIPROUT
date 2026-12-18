@@ -712,7 +712,10 @@ tests/                # Tests isolés et réponses API simulées
 
 Le suivi Umami Cloud est facultatif (`BRAWL_UMAMI_WEBSITE_ID` et `BRAWL_UMAMI_DOMAINS`).
 Il est réservé à la navigation publique anonyme. Les pages sont regroupées par type sans transmettre les tags, les pseudos ou les paramètres de recherche.
-L’espace `/admin` présente les comptes, les archives et les derniers résultats de collecte disponibles.
+L’espace `/admin` présente la croissance des comptes, les profils suivis, les cycles du collecteur,
+les appels Supercell et les archives SQLite. La section **Utilisateurs** est paginée et permet
+de rechercher un compte sans mettre son adresse email dans l’URL. Les métriques en mémoire
+repartent à zéro à chaque redémarrage du processus.
 Ses droits sont accordés à un compte existant uniquement depuis le serveur.
 
 Voir [le guide de déploiement, d’activation et de vérification](docs/statistiques-admin.md).
