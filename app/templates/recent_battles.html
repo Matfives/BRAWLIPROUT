@@ -33,7 +33,7 @@
     <span class="empty-icon">{{ icon('history', 30) }}</span>
     {% if config_error %}
     <h3>Tes parties apparaîtront ici</h3>
-    <p>Configure ton accès à l’API pour retrouver tes cinq dernières parties.</p>
+    <p>{{ 'Réessaie plus tard pour retrouver tes cinq dernières parties.' if player_scope.account_id is not none else 'Configure ton accès à l’API pour retrouver tes cinq dernières parties.' }}</p>
     {% elif collection_in_progress and not fetched_at %}
     <h3>Collecte en cours</h3>
     <p>Clique sur « Actualiser » pour afficher le résultat de cette collecte.</p>
@@ -46,6 +46,6 @@
 
   <div class="history-meta">
     <span>Heures affichées : Europe/Paris</span>
-    {% if fetched_at %}<span>Dernière récupération : {{ fetched_at }}</span>{% endif %}
+    {% if fetched_at and not battles_error and (searched_tag or player_scope.account_id is none) %}<span>Dernière récupération : {{ fetched_at }}</span>{% endif %}
   </div>
 </section>

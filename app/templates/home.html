@@ -9,6 +9,21 @@
     {% if account_deleted %}<p class="registration-status settings-success" role="status">Ton compte Brawliprout a été supprimé.</p>{% endif %}
     <p class="intro-text" id="player-search-help">Colle le tag du joueur, avec ou sans #, pour consulter son profil et ses brawlers.</p>
     {% include 'player_search.html' %}
+    {% if signed_in_account and signed_in_account.primary_tag %}
+    <a class="tracking-shortcut" href="{{ url_for('dashboard').path }}">
+      {{ icon('check') }} <span>Suivi automatique activé pour <strong>{{ signed_in_account.primary_tag }}</strong></span>
+      <span class="tracking-link">Voir ma progression</span>
+    </a>
+    {% else %}
+    <ol class="tracking-steps" aria-label="Comment suivre ta progression">
+      <li>Recherche ton tag Brawl Stars.</li>
+      {% if not signed_in_account %}
+      <li>Crée ton compte gratuit ou connecte-toi.</li>
+      {% endif %}
+      <li>Active le suivi automatique sur ta fiche.</li>
+      <li>Retrouve ta progression et tes statistiques dans « Mon profil ».</li>
+    </ol>
+    {% endif %}
     {% if favorites %}
     <section class="home-favorites" aria-labelledby="favorites-title">
       <h2 id="favorites-title">Mes favoris</h2>

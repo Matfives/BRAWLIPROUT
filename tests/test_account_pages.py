@@ -1,4 +1,5 @@
 import re
+import sqlite3
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -74,9 +75,22 @@ def _enter(client, username, *, path="/inscription", tag="", dashboard=False):
 
 def _set_primary(client, path):
     page = client.get(path)
-    assert "Définir comme profil principal</button>" in page.text
+    action = f'method="post" action="{path}/profil-principal"'
+    assert action in page.text
+    form = page.text.split(action, 1)[1].split("</form>", 1)[0]
+    csrf = _csrf(page)
+    assert f'name="csrf_token" value="{csrf}"' in form
+    data = {"csrf_token": csrf}
+    previous = page.context["signed_in_account"].primary_tag
+    if previous:
+        assert f'name="confirm_replace" value="{previous}"' in form
+        assert "Confirmer le remplacement</button>" in form
+        data["confirm_replace"] = previous
+    else:
+        assert "Activer le suivi automatique</button>" in form
+        assert 'name="confirm_replace"' not in page.text
     response = client.post(
-        path + "/profil-principal", data={"csrf_token": _csrf(page)}, follow_redirects=False,
+        path + "/profil-principal", data=data, follow_redirects=False,
     )
     assert response.status_code == 303 and response.headers["location"] == path
 
@@ -138,7 +152,7 @@ def test_favorites_stay_private_and_survive_relogin_without_changing_primary(cli
     assert "<h2>Matfives</h2>" in fresh_browser.get("/tableau-de-bord").text
 
 
-def test_favoriting_as_a_guest_returns_to_the_profile_to_confirm(client_factory):
+def test_favoriting_as_a_guest_returns_to_the_profile_to_confirm(client_factory, archive_path):
     client, requests = client_factory(_reply)
     profile = client.get(FRIEND)
     login_path = "/connexion?joueur=8JADE"
@@ -157,7 +171,52 @@ def test_favoriting_as_a_guest_returns_to_the_profile_to_confirm(client_factory)
     assert "Mes favoris" not in client.get("/").text
     confirmed = client.post(FRIEND + "/favori", data={"csrf_token": _csrf(returned), "action": "add"})
     assert "Retirer des favoris</button>" in confirmed.text and len(requests) == 2
+    assert "sans activer son suivi automatique" in confirmed.text
+    assert accounts.read_primary_tags(archive_path) == set()
     assert "Choisis ton profil principal" in client.get("/tableau-de-bord").text
+
+
+def test_login_returns_to_activation_and_replacement_requires_the_current_tag(
+    client_factory, archive_path, monkeypatch,
+):
+    monkeypatch.delenv("BRAWL_PLAYER_TAG")
+    client, requests = client_factory(_reply)
+    accounts.create_account(archive_path, "Camille", PASSWORD)
+    login = client.get("/connexion?joueur=mathis")
+    assert 'name="joueur" value="MATHIS"' in login.text
+    signed_in = _enter(client, "Camille", path="/connexion", tag="mathis")
+    assert signed_in.headers["location"] == MATHIS
+    pending = client.get(signed_in.headers["location"])
+    assert "Active ton suivi automatique" in pending.text and "deviendra ton profil principal" in pending.text
+    assert "Se connecter pour activer le suivi" not in pending.text
+    assert accounts.read_primary_tags(archive_path) == set()
+    home = client.get("/")
+    assert "Active le suivi automatique" in home.text and "Crée ton compte" not in home.text
+    _set_primary(client, MATHIS)
+    previous_history = read_archive(archive_path, "#MATHIS")
+    assert previous_history[0] == 2
+
+    other = client.get(FRIEND)
+    assert "un seul profil" in other.text and "Activer le suivi automatique" not in other.text
+    assert '<details class="tracking-replace">' in other.text
+    assert "Jade (#8JADE) remplacera Mathis (#MATHIS)" in other.text
+    assert "L’historique sera conservé" in other.text and "Ton compte ne suivra plus #MATHIS" in other.text
+    assert "un autre compte ou le serveur" in other.text
+    path = FRIEND + "/profil-principal"
+    assert client.post(path, data={"confirm_replace": "#MATHIS"}).status_code == 403
+    for fields in ({}, {"confirm_replace": "#ANCIEN"}):
+        conflict = client.post(path, data={"csrf_token": _csrf(other), **fields})
+        assert conflict.status_code == 409 and "Remplacement non confirmé" in conflict.text
+        assert accounts.read_primary_tags(archive_path) == {"#MATHIS"}
+    _set_primary(client, FRIEND)
+    assert accounts.read_primary_tags(archive_path) == {"#8JADE"}
+    assert read_archive(archive_path, "#MATHIS") == previous_history
+    assert len(requests) == 4
+    active_home = client.get("/")
+    assert "Suivi automatique activé pour" in active_home.text and "#8JADE" in active_home.text
+    assert "Active le suivi automatique" not in active_home.text
+    assert client.post("/deconnexion", data={"csrf_token": _csrf(active_home)}).status_code == 200
+    assert accounts.read_primary_tags(archive_path) == {"#8JADE"}
 
 
 def test_two_accounts_choose_the_same_profile_and_change_it_independently(client_factory, archive_path, monkeypatch):
@@ -175,7 +234,7 @@ def test_two_accounts_choose_the_same_profile_and_change_it_independently(client
     })
     public = mathis.get("/joueurs", params={"tag": " #mathis "})
     assert public.url.path == MATHIS and "<h1>Mathis</h1>" in public.text
-    assert 'href="/connexion?joueur=MATHIS">Définir comme profil principal</a>' in public.text
+    assert 'href="/connexion?joueur=MATHIS">Se connecter pour activer le suivi</a>' in public.text
     login = mathis.get("/connexion?joueur=MATHIS")
     assert 'href="/inscription?joueur=MATHIS"' in login.text
 
@@ -184,7 +243,9 @@ def test_two_accounts_choose_the_same_profile_and_change_it_independently(client
     assert "Choisis ton profil principal" in mathis.get("/tableau-de-bord").text
     _set_primary(mathis, MATHIS)
     assert len(requests) == 2  # La confirmation réutilise le profil déjà reçu.
-    assert ">Profil principal</span>" in mathis.get(MATHIS).text
+    active = mathis.get(MATHIS)
+    assert "Suivi automatique activé" in active.text and "ton profil principal" in active.text
+    assert "/profil-principal" not in active.text and "Activer le suivi automatique" not in active.text
     friend_page = mathis.get(FRIEND)
     assert "<h1>Jade</h1>" in friend_page.text and 'href="/tableau-de-bord">Mon profil</a>' in friend_page.text
     mathis_home = mathis.get("/")
@@ -251,6 +312,8 @@ def test_dashboard_prompts_login_and_profile_selection_even_with_a_configured_ta
     chosen = client.get(registration.headers["location"])
     assert chosen.url.path == "/tableau-de-bord"
     assert "Choisis ton profil principal" in chosen.text
+    assert "Activer le suivi automatique" in chosen.text and 'action="/joueurs"' in chosen.text
+    assert "Suivi automatique activé" not in chosen.text
     assert "#MATHIS" not in chosen.text and requests == []
     assert client.get("/brawlers").url.path == "/tableau-de-bord"
 
@@ -305,9 +368,62 @@ def test_account_dashboard_reads_archived_stats_after_restart_during_an_api_outa
     restarted.cookies.set(SESSION_COOKIE, client.cookies[SESSION_COOKIE])
     page = restarted.get("/tableau-de-bord")
     assert page.status_code == 200 and "DERNIER TOTAL RELEVÉ" in page.text
+    assert "Suivi automatique activé" in page.text and "La dernière collecte a échoué" in page.text
+    assert "Dernière collecte réussie" not in page.text and "Dernière récupération" not in page.text
     assert "<h2>Mathis</h2>" in page.text and "Arène de Mathis" in page.text
     assert page.context["profile"]["trophies"] == "10\u202f400"
     assert len(requests) == 2
+
+
+def test_dashboard_only_dates_a_complete_collection_and_separates_tracking_from_availability(
+    client_factory, archive_path, monkeypatch,
+):
+    client, requests = client_factory(_reply)
+    token = accounts.create_account(archive_path, "Camille", PASSWORD)
+    client.cookies.set(SESSION_COOKIE, token)
+    assert accounts.save_primary_profile(archive_path, token, "#MATHIS", "Mathis")
+    collector = main.app.state.collector
+    with monkeypatch.context() as patch:
+        patch.delenv("BRAWL_API_TOKEN")
+        unavailable = client.get("/tableau-de-bord")
+        assert "Suivi automatique activé" in unavailable.text and "Collecte indisponible" in unavailable.text
+        assert "Dernière collecte réussie" not in unavailable.text and "BRAWL_API_TOKEN" not in unavailable.text
+    with monkeypatch.context() as patch:
+        patch.setattr(collector, "is_collecting", lambda tag: tag == "#MATHIS")
+        collecting = client.get("/tableau-de-bord")
+        assert "Suivi automatique activé" in collecting.text and "Collecte en cours" in collecting.text
+        assert "Dernière collecte réussie" not in collecting.text and not requests
+
+    success = client.get("/tableau-de-bord")
+    stamp = collector.latest("#MATHIS").fetched_at
+    assert "Suivi automatique activé" in success.text and "Tu peux fermer le site" in success.text
+    assert "Dernière collecte réussie" in success.text and f'datetime="{stamp.isoformat()}"' in success.text
+    assert "Collecte en cours" not in success.text and "15 minutes" not in success.text
+    assert len(requests) == 2
+
+
+@pytest.mark.parametrize("failure", ["profile", "battlelog", "archive", "trophies", "missing_total"])
+def test_dashboard_does_not_report_partial_results_as_success(client_factory, archive_path, monkeypatch, failure):
+    def reply(request):
+        section = "battlelog" if request.url.path.endswith("/battlelog") else "profile"
+        if failure == "missing_total" and section == "profile":
+            return httpx.Response(200, json={"tag": "#MATHIS", "name": "Mathis"})
+        return httpx.Response(503) if failure == section else _reply(request)
+
+    def fail_write(*args):
+        raise sqlite3.OperationalError("Erreur simulée")
+
+    client, _ = client_factory(reply)
+    token = accounts.create_account(archive_path, "Camille", PASSWORD)
+    client.cookies.set(SESSION_COOKIE, token)
+    assert accounts.save_primary_profile(archive_path, token, "#MATHIS", "Mathis")
+    if failure in ("archive", "trophies"):
+        write = "save_battles" if failure == "archive" else "save_trophy_points"
+        monkeypatch.setattr(f"app.collection.{write}", fail_write)
+    page = client.get("/tableau-de-bord")
+    assert main.app.state.collector.latest("#MATHIS").fetched_at is not None
+    assert "Suivi automatique activé" in page.text and "Dernière collecte incomplète" in page.text
+    assert "Dernière collecte réussie" not in page.text and "Dernière récupération" not in page.text
 
 
 def test_new_post_actions_require_csrf_and_logout_revokes_the_cookie(client_factory):

@@ -397,16 +397,19 @@ def end_session(path: Path, token: str) -> None:
         connection.execute("DELETE FROM brawliprout_sessions WHERE token_hash = ?", (_digest(token),))
 
 
-def save_primary_profile(path: Path, token: str, tag: str, name: str) -> bool:
+def save_primary_profile(
+    path: Path, token: str, tag: str, name: str, *, expected_tag: str | None = None,
+) -> bool:
+    """Vérifie le profil confirmé dans la même écriture, y compris pour le premier choix."""
     with _write_accounts(path) as connection:
         updated = connection.execute(
             """
             UPDATE brawliprout_accounts SET primary_tag = ?, primary_name = ?
-            WHERE id = (
+            WHERE primary_tag IS ? AND id = (
                 SELECT account_id FROM brawliprout_sessions WHERE token_hash = ? AND expires_at > ?
             )
             """,
-            (normalize_tag(tag), name, _digest(token), int(time())),
+            (normalize_tag(tag), name, expected_tag, _digest(token), int(time())),
         )
         return updated.rowcount == 1
 

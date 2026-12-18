@@ -27,6 +27,9 @@
     <li{% if masked_email %} aria-current="step"{% endif %}>{{ 'Nouveau mot de passe' if is_reset else 'Vérification et compte' }}</li>
   </ol>
   <h1 id="registration-title">{{ heading }}</h1>
+  {% if return_tag %}
+    <p class="intro-text">Après l’inscription, tu reviendras sur la fiche de {{ return_tag }} pour confirmer ton choix.</p>
+  {% endif %}
   {% if masked_email %}
     {% if is_reset %}
       <p class="intro-text">Si un compte est associé à cette adresse, tu recevras un code de récupération.</p>

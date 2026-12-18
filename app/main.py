@@ -168,7 +168,9 @@ def home(request: Request):
     )
 
 
-async def _profile_context(collector: Collector, player_tag: str | None, result: CollectionResult | None) -> dict:
+async def _profile_context(
+    collector: Collector, player_tag: str | None, result: CollectionResult | None, *, public: bool = False,
+) -> dict:
     snapshot = result or CollectionResult()
     context = {
         "profile": present_profile(snapshot.profile) if snapshot.profile is not None else None,
@@ -190,7 +192,9 @@ async def _profile_context(collector: Collector, player_tag: str | None, result:
         context["trophy_progress"] = "Suivi des trophées indisponible."
     elif snapshot.trophy_progress is not None:
         progress = snapshot.trophy_progress
-        context["trophy_progress"] = present_trophy_progress(progress.delta, progress.started_at, progress.only_baseline)
+        context["trophy_progress"] = present_trophy_progress(
+            progress.delta, progress.started_at, progress.only_baseline, public=public,
+        )
     if player_tag is None:
         return context
 
@@ -239,14 +243,20 @@ async def dashboard(request: Request, refresh: bool = False, player_tag: str | N
             result = await collector.collect(settings, "manuelle", update_legacy=scope.account_id is None)
         else:
             collection_in_progress = collecting
-            if result is None:
-                result = CollectionResult()
 
     context = await _profile_context(collector, player_tag, result)
     raw_profile = result.profile if result is not None else None
+    # fetched_at peut aussi dater une réponse partielle (profil ou journal seul).
+    complete = (
+        result is not None and raw_profile is not None and result.items is not None
+        and result.trophy_progress is not None and result.archive_count is not None
+        and not any((result.profile_error, result.battles_error, result.archive_error, result.trophy_error))
+    )
     context.update(
         config_error=config_error,
         collection_in_progress=collection_in_progress,
+        collection_error=result is not None and not complete,
+        last_success_at=result.fetched_at if complete else None,
         player_collection=summarize_player_collection(raw_profile) if raw_profile is not None else PlayerCollection(),
         equipment_totals=read_equipment_totals(),
     )
@@ -343,7 +353,7 @@ async def searched_player_profile(request: Request, tag: str):
         return lookup
     player_tag, result = lookup
     collector = request.app.state.collector
-    context = await _profile_context(collector, player_tag, result)
+    context = await _profile_context(collector, player_tag, result, public=True)
     session = await asyncio.to_thread(current_session, request)
     if session is not None:
         try:
@@ -377,7 +387,17 @@ async def set_primary_profile(request: Request, tag: str):
     session = await asyncio.to_thread(current_session, request)
     if session is None:
         return RedirectResponse(login_path, status_code=303, headers=headers)
-    require_csrf(await read_account_form(request), session.csrf_token)
+    fields = await read_account_form(request)
+    require_csrf(fields, session.csrf_token)
+    profile_path = request.url_for("searched_player_profile", tag=player_tag[1:]).path
+    current_tag = session.account.primary_tag
+    if current_tag == player_tag:
+        return RedirectResponse(profile_path, status_code=303, headers=headers)
+    if fields.get("confirm_replace") != current_tag:
+        return _player_lookup_error(
+            request, player_tag, "Remplacement non confirmé",
+            "Ton profil principal reste inchangé. Relance la recherche et vérifie le joueur à remplacer.", 409,
+        )
 
     result = await _public_profile_snapshot(request, player_tag)
     if isinstance(result, Response):
@@ -386,11 +406,16 @@ async def set_primary_profile(request: Request, tag: str):
     try:
         saved = await asyncio.to_thread(
             save_primary_profile, request.app.state.collector.archive_path, session.token, player_tag, name,
+            expected_tag=current_tag,
         )
     except sqlite3.Error:
         raise HTTPException(503, ACCOUNT_UNAVAILABLE, headers=headers) from None
-    profile_path = request.url_for("searched_player_profile", tag=player_tag[1:]).path
-    return RedirectResponse(profile_path if saved else login_path, status_code=303, headers=headers)
+    if not saved:
+        return _player_lookup_error(
+            request, player_tag, "Choix non enregistré",
+            "Ta session ou ton profil principal a changé. Relance la recherche pour confirmer ton choix.", 409,
+        )
+    return RedirectResponse(profile_path, status_code=303, headers=headers)
 
 
 @app.post("/joueurs/{tag}/favori")

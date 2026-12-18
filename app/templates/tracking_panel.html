@@ -1,0 +1,66 @@
+{% set primary = signed_in_account.primary_tag if signed_in_account else none %}
+{% set active = primary and (not searched_tag or primary == searched_tag) %}
+<section class="tracking-panel{% if active %} tracking-active{% endif %}" aria-labelledby="tracking-title">
+  {% if active %}
+  <div class="tracking-copy">
+    <h2 id="tracking-title">{{ icon('check', 22) }} Suivi automatique activé</h2>
+    <p>Les parties de ton profil principal sont enregistrées même quand tu es déconnecté. Tu peux fermer le site.</p>
+  </div>
+  {% if searched_tag %}
+  <a class="ranked-reset" href="{{ url_for('dashboard').path }}">Voir ma progression</a>
+  {% else %}
+  <div class="tracking-status" role="status">
+    {% if config_error %}
+    <strong class="tracking-error">Collecte indisponible. Réessaie plus tard.</strong>
+    {% elif collection_in_progress %}
+    <strong>Collecte en cours.</strong>
+    {% elif profile_error and battles_error %}
+    <strong class="tracking-error">La dernière collecte a échoué. Réessaie plus tard.</strong>
+    {% elif collection_error %}
+    <strong class="tracking-error">Dernière collecte incomplète. Réessaie plus tard.</strong>
+    {% endif %}
+    {% if last_success_at %}
+    <span>Dernière collecte réussie</span>
+    <time datetime="{{ last_success_at.isoformat() }}">{{ last_success_at | paris_datetime }} (Paris)</time>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% elif primary %}
+  <div class="tracking-copy">
+    <h2 id="tracking-title">{{ icon('refresh', 22) }} Suivi automatique</h2>
+    <p>Tu suis déjà <strong>{{ signed_in_account.primary_name }} ({{ primary }})</strong>. Ton compte peut suivre un seul profil à la fois.</p>
+  </div>
+  <details class="tracking-replace">
+    <summary>Remplacer mon profil principal</summary>
+    <form method="post" action="{{ url_for('set_primary_profile', tag=searched_tag[1:]).path }}">
+      <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+      <p id="replacement-warning">
+        <strong>{{ profile.name }} ({{ searched_tag }}) remplacera {{ signed_in_account.primary_name }} ({{ primary }}).</strong>
+        L’historique sera conservé. Ton compte ne suivra plus {{ primary }}.
+        La collecte de ce joueur continuera seulement si un autre compte ou le serveur le suit aussi.
+      </p>
+      <button class="refresh-button roster-apply" type="submit" name="confirm_replace" value="{{ primary }}" aria-describedby="replacement-warning">Confirmer le remplacement</button>
+    </form>
+  </details>
+  {% else %}
+  <div class="tracking-copy">
+    <h2 id="tracking-title">{{ icon('refresh', 22) }} Active ton suivi automatique</h2>
+    {% if signed_in_account %}
+    <p><strong>{{ profile.name }} ({{ searched_tag }})</strong> deviendra ton profil principal. Ses parties seront enregistrées automatiquement, même hors connexion.</p>
+    {% else %}
+    <p>Avec un compte gratuit, tu peux enregistrer tes parties automatiquement et suivre ta progression.</p>
+    {% endif %}
+  </div>
+  {% if signed_in_account %}
+  <form method="post" action="{{ url_for('set_primary_profile', tag=searched_tag[1:]).path }}">
+    <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+    <button type="submit" class="refresh-button roster-apply">Activer le suivi automatique</button>
+  </form>
+  {% else %}
+  <div class="tracking-actions">
+    <a class="refresh-button roster-apply" href="{{ url_for('account_login').path }}?joueur={{ searched_tag[1:] }}">Se connecter pour activer le suivi</a>
+    <a class="tracking-link" href="{{ url_for('account_register').path }}?joueur={{ searched_tag[1:] }}">Créer un compte gratuit</a>
+  </div>
+  {% endif %}
+  {% endif %}
+</section>

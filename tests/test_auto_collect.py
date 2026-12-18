@@ -13,18 +13,20 @@ from app import collection, config, main
 from conftest import TEST_TOKEN
 
 
-def test_interval_defaults_to_ten_minutes_and_can_be_set_in_dotenv(monkeypatch):
-    assert config.load_collect_interval() == 600
+def test_interval_defaults_to_fifteen_minutes_and_can_be_set_in_dotenv(monkeypatch):
+    assert config.load_collect_interval() == 900
     config.ENV_FILE.write_text("BRAWL_COLLECT_INTERVAL_SECONDS=30\n", encoding="utf-8")
     assert config.load_collect_interval() == 30
     monkeypatch.setenv("BRAWL_COLLECT_INTERVAL_SECONDS", "15")
     assert config.load_collect_interval() == 15
+    monkeypatch.setenv("BRAWL_COLLECT_INTERVAL_SECONDS", "  ")
+    assert config.load_collect_interval() == 900
 
 
 @pytest.mark.parametrize("value", ["0", "-1", "inf", "nan", "invalide"])
 def test_invalid_interval_keeps_the_default(monkeypatch, value, caplog):
     monkeypatch.setenv("BRAWL_COLLECT_INTERVAL_SECONDS", value)
-    assert config.load_collect_interval() == 600
+    assert config.load_collect_interval() == 900
     assert "BRAWL_COLLECT_INTERVAL_SECONDS invalide" in caplog.text
 
 

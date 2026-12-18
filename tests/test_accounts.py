@@ -48,7 +48,9 @@ def test_preferences_for_one_tag_are_independent_and_preserve_existing_battles(a
     assert accounts.save_primary_profile(archive_path, first, " 8jade ", "Jade")
     assert accounts.save_primary_profile(archive_path, second, "#8JADE", "Jade")
     assert accounts.read_account(archive_path, first).primary_tag == accounts.read_account(archive_path, second).primary_tag == "#8JADE"
-    assert accounts.save_primary_profile(archive_path, second, "9sacha", "Sacha")
+    assert not accounts.save_primary_profile(archive_path, second, "9sacha", "Sacha")
+    assert accounts.save_primary_profile(archive_path, second, "9sacha", "Sacha", expected_tag="#8JADE")
+    assert not accounts.save_primary_profile(archive_path, second, "8jade", "Jade", expected_tag="#8JADE")
     accounts.end_session(archive_path, first)
 
     reconnexion = accounts.authenticate(archive_path, "mathis", PASSWORD)

@@ -116,12 +116,12 @@ def test_preferences_are_reread_each_cycle_and_survive_restart(
         initial_archive = read_archive(archive_path, MATFIVES)
         assert initial_archive[0] == 1
 
-        assert accounts.save_primary_profile(archive_path, mathis, JADE, "Jade")
+        assert accounts.save_primary_profile(archive_path, mathis, JADE, "Jade", expected_tag=MATFIVES)
         requests.clear()
         await _collect_cycle(collector, 600)
         assert_collected_once(requests, MATFIVES, JADE)
 
-        assert accounts.save_primary_profile(archive_path, camille, JADE, "Jade")
+        assert accounts.save_primary_profile(archive_path, camille, JADE, "Jade", expected_tag=MATFIVES)
         requests.clear()
         await _collect_cycle(collector, 600)
         assert_collected_once(requests, JADE)
