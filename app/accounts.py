@@ -28,7 +28,8 @@ SCHEMA = """
         username_key TEXT NOT NULL UNIQUE,
         password_hash TEXT NOT NULL,
         primary_tag TEXT,
-        primary_name TEXT
+        primary_name TEXT,
+        created_at INTEGER
     );
     CREATE TABLE IF NOT EXISTS brawliprout_sessions (
         token_hash TEXT PRIMARY KEY NOT NULL,
@@ -248,16 +249,24 @@ def create_account(path: Path, username: str, password: str) -> str:
     username = validate_registration(username, password)
     password_hash = PASSWORDS.hash(password)
     with _write_accounts(path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        ensure_account_created_at(connection)
         created = connection.execute(
             """
-            INSERT INTO brawliprout_accounts (username, username_key, password_hash) VALUES (?, ?, ?)
+            INSERT INTO brawliprout_accounts (username, username_key, password_hash, created_at) VALUES (?, ?, ?, ?)
             ON CONFLICT(username_key) DO NOTHING
             """,
-            (username, username.casefold(), password_hash),
+            (username, username.casefold(), password_hash, int(time())),
         )
         if not created.rowcount:
             raise AccountError("Ce pseudo est déjà utilisé.")
         return _add_session(connection, created.lastrowid)
+
+
+def ensure_account_created_at(connection: sqlite3.Connection) -> None:
+    """À appeler dans une transaction d’écriture, sans dater les anciens comptes."""
+    if "created_at" not in {row[1] for row in connection.execute("PRAGMA table_info(brawliprout_accounts)")}:
+        connection.execute("ALTER TABLE brawliprout_accounts ADD COLUMN created_at INTEGER")
 
 
 @cache
@@ -397,16 +406,19 @@ def end_session(path: Path, token: str) -> None:
         connection.execute("DELETE FROM brawliprout_sessions WHERE token_hash = ?", (_digest(token),))
 
 
-def save_primary_profile(path: Path, token: str, tag: str, name: str) -> bool:
+def save_primary_profile(
+    path: Path, token: str, tag: str, name: str, *, expected_tag: str | None = None,
+) -> bool:
+    """Vérifie le profil confirmé dans la même écriture, y compris pour le premier choix."""
     with _write_accounts(path) as connection:
         updated = connection.execute(
             """
             UPDATE brawliprout_accounts SET primary_tag = ?, primary_name = ?
-            WHERE id = (
+            WHERE primary_tag IS ? AND id = (
                 SELECT account_id FROM brawliprout_sessions WHERE token_hash = ? AND expires_at > ?
             )
             """,
-            (normalize_tag(tag), name, _digest(token), int(time())),
+            (normalize_tag(tag), name, expected_tag, _digest(token), int(time())),
         )
         return updated.rowcount == 1
 

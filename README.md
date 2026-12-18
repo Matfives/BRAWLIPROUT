@@ -1,7 +1,7 @@
 # BRAWLIPROUT
 
 Tracker personnel Brawl Stars en **Python / FastAPI**, avec une page HTML/CSS en français.
-À l’adresse **http://127.0.0.1:8000/**, recherche un joueur par tag pour consulter son profil et ses brawlers. Connecte-toi puis choisis ton profil principal pour retrouver ses trophées, son historique et ses cinq dernières parties dans **Mon profil**.
+À l’adresse **http://127.0.0.1:8000/**, recherche un joueur par tag pour consulter son profil et ses brawlers. Pour suivre ta progression, connecte-toi puis clique sur **Activer le suivi automatique** sur ta fiche. Retrouve tes trophées, ton historique et tes cinq dernières parties dans **Mon profil**.
 
 Chaque partie présente sa date et son heure, son mode, sa carte, ton brawler, le résultat
 ou le classement en Showdown, et la variation de trophées si l’API la fournit.
@@ -37,7 +37,7 @@ Renseigne ton jeton dans `.env`. Ajoute ton tag si tu utilises aussi l’espace 
 ```dotenv
 BRAWL_API_TOKEN=
 BRAWL_PLAYER_TAG=
-BRAWL_COLLECT_INTERVAL_SECONDS=600
+BRAWL_COLLECT_INTERVAL_SECONDS=900
 BRAWL_LOCAL_DASHBOARD_ENABLED=1
 BRAWL_SECURE_COOKIES=0
 ```
@@ -73,9 +73,12 @@ Le total du profil ouvre **Évolution des trophées** (`/joueurs/TAG/trophees`).
 
 ## Comptes Brawliprout et profil principal
 
-Depuis **Se connecter** en haut à droite, ouvre **Créer un compte**. Demande un code par email, puis renseigne le code, ton pseudo et un mot de passe d’au moins 12 caractères. Sur un profil recherché, clique sur **Définir comme profil principal**. Si tu es déconnecté, connecte-toi ou inscris-toi, puis confirme ton choix sur le profil. Pour le changer, confirme un autre profil.
+1. Recherche ton tag Brawl Stars sur l’accueil.
+2. Sous la carte du joueur, sélectionne **Se connecter pour activer le suivi** ou **Créer un compte gratuit**. Pour t’inscrire, demande un code par email, puis renseigne le code, ton pseudo et un mot de passe d’au moins 12 caractères. Le site conserve le tag pendant la connexion et la vérification email, y compris si tu redemandes le code.
+3. De retour sur la fiche, vérifie le tag et clique sur **Activer le suivi automatique**. Ce choix définit ton profil principal. Tu peux te déconnecter et fermer le site.
+4. Ouvre le menu de compte avec l’initiale de ton pseudo, puis **Mon profil** (`/tableau-de-bord`). Sans profil principal, tu peux y rechercher directement ton tag. Sinon, **Mes brawlers**, **Modes**, **Classé** et **Évolution du compte** utilisent le joueur choisi.
 
-Ouvre le menu de compte avec l’initiale de ton pseudo, puis choisis **Mon profil** (`/tableau-de-bord`). Ce tableau de bord charge le tag principal du compte connecté et retrouve ce choix après reconnexion. Si tu viens de créer ton compte, il te guide vers la recherche. Les liens **Mes brawlers**, **Modes**, **Classé** et **Évolution du compte** utilisent le même joueur.
+Ton compte suit un seul profil. Pour en changer, ouvre la fiche du nouveau joueur, sélectionne **Remplacer mon profil principal**, vérifie les deux tags et clique sur **Confirmer le remplacement**. L’historique de l’ancien joueur reste disponible. Si ton profil a changé dans un autre onglet, relance la recherche pour confirmer le nouveau choix.
 
 Les matchs, les relevés et les skins observés dans le jeu sont partagés par tag dans `battles.sqlite3`. Chaque compte conserve ses propres objectifs et déclarations de skins pour chaque tag choisi. Les formulaires refusent une modification si le profil principal a changé depuis leur ouverture.
 
@@ -274,7 +277,7 @@ uvicorn.run('app.main:app', host='127.0.0.1', port=8002, proxy_headers=False)
 
 Sur le profil public d’un joueur, clique sur **Ajouter aux favoris**. Si tu es déconnecté, connecte-toi puis confirme ton choix sur la fiche. Une fois le joueur ajouté, **Mes favoris** affiche son pseudo et son tag sous le formulaire de recherche de l’accueil. **Retirer des favoris** sur sa fiche supprime le raccourci.
 
-Les favoris sont enregistrés par compte dans `battles.sqlite3`, avec le pseudo observé à l’ajout. L’accueil les lit dans SQLite. Le menu **Mon profil** continue d’ouvrir le profil principal choisi séparément.
+Les favoris sont des raccourcis. Les ajouter ou les retirer ne change ni ton profil principal ni le suivi automatique. Ils sont enregistrés par compte dans `battles.sqlite3`, avec le pseudo observé à l’ajout. L’accueil les lit dans SQLite. Le menu **Mon profil** continue d’ouvrir le profil principal choisi séparément.
 
 ## Vérifier sur le port 8001
 
@@ -435,11 +438,23 @@ le serveur suit le nouveau tag au cycle suivant. L’archive de l’ancien tag r
 continue tant qu’un autre compte ou le réglage historique le suit. La collecte met à jour les objectifs
 des comptes pour les joueurs suivis et réserve la mise à jour des anciens objectifs locaux au tag historique.
 
-Les joueurs sont collectés successivement. Le serveur attend **10 minutes** par défaut après chaque cycle.
+Les joueurs sont collectés successivement. Par défaut, le serveur attend **15 minutes (900 secondes)**
+après la fin de chaque cycle. La durée du cycle et les éventuelles pauses demandées par Supercell
+peuvent donc allonger le délai entre deux collectes d’un même joueur.
 Dans `.env`, `BRAWL_COLLECT_INTERVAL_SECONDS` règle cette attente en secondes. Utilise un nombre
 strictement positif, puis redémarre le serveur pour appliquer la modification. Une valeur absente
 ou invalide utilise l’intervalle par défaut. Les variables déjà définies dans l’environnement
 PowerShell ont priorité sur `.env`.
+Avec Docker Compose, une valeur explicite existante reste prioritaire sur le nouveau défaut.
+Pour passer à 15 minutes, règle `BRAWL_COLLECT_INTERVAL_SECONDS=900` puis recrée le conteneur
+`app` avec la configuration Compose de l’instance.
+
+**Suivi automatique activé** confirme que le compte a choisi ce joueur. Le tableau de bord
+indique séparément une collecte en cours, une erreur ou une indisponibilité. Il date la
+**dernière collecte réussie** uniquement si le dernier résultat en mémoire pour ce tag contient
+le profil et le journal, avec un relevé de trophées et une archive des parties sans erreur signalée. Cette collecte
+peut venir d’une recherche, d’une actualisation ou du cycle automatique. La date n’est pas
+conservée au redémarrage et n’est jamais déduite de l’heure de la dernière partie.
 
 Le tableau de bord affiche les dernières données disponibles. **Actualiser** lance une collecte ou rejoint
 celle déjà en cours pour le même joueur. Chaque collecte fait au plus un appel au profil et un
@@ -697,7 +712,10 @@ tests/                # Tests isolés et réponses API simulées
 
 Le suivi Umami Cloud est facultatif (`BRAWL_UMAMI_WEBSITE_ID` et `BRAWL_UMAMI_DOMAINS`).
 Il est réservé à la navigation publique anonyme. Les pages sont regroupées par type sans transmettre les tags, les pseudos ou les paramètres de recherche.
-L’espace `/admin` présente les comptes, les archives et les derniers résultats de collecte disponibles.
+L’espace `/admin` présente la croissance des comptes, les profils suivis, les cycles du collecteur,
+les appels Supercell et les archives SQLite. La section **Utilisateurs** est paginée et permet
+de rechercher un compte sans mettre son adresse email dans l’URL. Les métriques en mémoire
+repartent à zéro à chaque redémarrage du processus.
 Ses droits sont accordés à un compte existant uniquement depuis le serveur.
 
 Voir [le guide de déploiement, d’activation et de vérification](docs/statistiques-admin.md).

@@ -160,14 +160,15 @@ def present_brawlers(
     return sorted(brawlers, key=sort_key)
 
 
-def present_trophy_progress(delta: int, started_at: datetime, only_baseline: bool) -> str:
+def present_trophy_progress(delta: int, started_at: datetime, only_baseline: bool, *, public: bool = False) -> str:
     if only_baseline and started_at.astimezone(PARIS).date() == datetime.now(PARIS).date():
-        return "Suivi commencé aujourd’hui"
+        return "Premier relevé aujourd’hui" if public else "Suivi commencé aujourd’hui"
     signed_delta = format_number(delta)
     if delta > 0:
         signed_delta = f"+{signed_delta}"
     unit = "trophée" if abs(delta) == 1 else "trophées"
-    return f"{signed_delta} {unit} depuis le début du suivi"
+    baseline = "le premier relevé" if public else "le début du suivi"
+    return f"{signed_delta} {unit} depuis {baseline}"
 
 
 def present_battles(items: list, player_tag: str, *, limit: int = 5, show_rank: bool = True) -> list[dict]:

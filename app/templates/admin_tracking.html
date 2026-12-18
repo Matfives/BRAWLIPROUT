@@ -1,0 +1,39 @@
+<h2>Tracking et collecteur</h2>
+<dl class="admin-metrics">
+  {{ metric('Comptes avec profil principal', growth.tracked) }}
+  {{ metric('Comptes sans profil principal', growth.total - growth.tracked) }}
+  {{ metric('Tags principaux distincts', tags | length) }}
+  {{ metric('Tags communs à plusieurs comptes', tags.values() | select('gt', 1) | list | length) }}
+  {{ metric('Tags uniques prévus, historique inclus', scheduled) }}
+  {{ metric('Tag historique du serveur', legacy or 'Aucun configuré') }}
+  {{ metric('Favoris enregistrés', favorite_count) }}
+  {{ metric('Profils avec une archive', archives.players) }}
+  {{ metric('Tags avec dernier résultat incomplet', failed) }}
+  {{ metric('Tags avec dernière réussite ancienne', stale) }}
+  {{ metric('Tags sans résultat daté connu', unknown) }}
+</dl>
+<p>Une recherche ou un favori ne rend pas un tag éligible aux cycles. Le dernier résultat en mémoire peut provenir d’un cycle, d’une actualisation ou d’une recherche. Une réussite est considérée ancienne après deux fois le délai configuré.</p>
+<h3>Ordonnanceur du processus</h3>
+<dl class="admin-metrics">
+  {{ metric('État', 'Collecte en cours' if metrics.active else 'En attente' if metrics.running else 'Arrêté') }}
+  {{ metric('Attente configurée après le cycle (s)', '%g' | format(metrics.interval) if metrics.interval is not none else none) }}
+  {{ metric('Cycles terminés', metrics.cycle_count) }}
+  {{ metric('Durée moyenne (s)', '%.2f' | format(metrics.total_seconds / metrics.cycle_count) if metrics.cycle_count else none) }}
+</dl>
+<p>Prochain cycle estimé&nbsp;: {{ stamp(metrics.next_at) }}. L’estimation tient compte des délais de reprise connus après la fin du cycle.</p>
+{% if metrics.last_error %}<p class="admin-error">Dernière erreur observée&nbsp;: {{ metrics.last_error }}</p>{% endif %}
+{% for cycle in (metrics.active, metrics.last) if cycle %}
+  <h3>{{ 'Cycle en cours' if cycle == metrics.active else 'Dernier cycle terminé' }}</h3>
+  <p>Début {{ stamp(cycle.started_at) }}{% if cycle.ended_at %} · Fin {{ stamp(cycle.ended_at) }}{% endif %}</p>
+  <dl class="admin-metrics">
+    {{ metric('Tags prévus', cycle.planned) }}
+    {{ metric('Tags traités', cycle.processed) }}
+    {{ metric('Collectes complètes', cycle.successful) }}
+    {{ metric('Collectes incomplètes ou échouées', cycle.failed) }}
+    {{ metric('Nouvelles entrées archivées', cycle.inserted) }}
+    {{ metric('Doublons ignorés', cycle.duplicates) }}
+    {{ metric('Alertes de couverture', cycle.coverage_warnings) }}
+    {{ metric('Durée (s)', '%.2f' | format(cycle.seconds) if cycle.seconds is not none else none) }}
+  </dl>
+{% else %}<p class="admin-unavailable">Aucun cycle observé depuis le démarrage.</p>{% endfor %}
+<p>Une alerte signale un journal d’au moins 25 entrées toutes nouvelles alors qu’un résultat précédent avait déjà archivé des parties. C’est un risque de couverture. Le nombre de parties éventuellement manquées est inconnu.</p>
