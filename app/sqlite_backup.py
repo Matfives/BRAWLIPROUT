@@ -20,7 +20,7 @@ REQUIRED_COLUMNS = {
     "battles": {"player_tag", "battle_key", "battle_time", "payload"},
 }
 APPLICATION_TABLES = REQUIRED_COLUMNS.keys() | {
-    "account_trophy_points", "brawler_trophy_points", "account_prestige_trophy_points",
+    "ranked_profile_points", "account_trophy_points", "brawler_trophy_points", "account_prestige_trophy_points",
     "account_prestige_trophy_points_v2", "prestige_goals", "account_prestige_goals",
     "player_skins", "account_skin_declarations", "brawliprout_admins", "brawliprout_attempt_limits",
     "brawliprout_account_email_changes", "brawliprout_account_deletions", "brawliprout_email_verifications",
@@ -61,6 +61,28 @@ def backup_database(source: Path, destination: Path) -> None:
             destination.hardlink_to(snapshot)
 
 
+def verify_ranked_schema(db: sqlite3.Connection) -> None:
+    """Table facultative, y compris après restauration d’une archive antérieure à Classé V2."""
+    table = db.execute("PRAGMA main.table_list('ranked_profile_points')").fetchone()
+    if table is None:
+        return
+    # Nom, type, NOT NULL, défaut, position dans la clé primaire et colonne cachée.
+    expected = [
+        ("player_tag", "TEXT", 1, None, 1, 0),
+        ("recorded_at", "TEXT", 1, None, 2, 0),
+        ("last_seen", "TEXT", 1, None, 0, 0),
+        ("rank_name", "TEXT", 1, None, 0, 0),
+        ("elo", "INTEGER", 0, None, 0, 0),
+        ("season", "INTEGER", 0, None, 0, 0),
+    ]
+    columns = [row[1:] for row in db.execute("PRAGMA main.table_xinfo(ranked_profile_points)")]
+    foreign_key = db.execute("PRAGMA main.foreign_key_list(ranked_profile_points)").fetchone()
+    _, name, kind, _, without_rowid, _ = table
+    if (name != "ranked_profile_points" or kind != "table" or not without_rowid
+            or foreign_key is not None or columns != expected):
+        raise InvalidBackup("Le schéma des relevés Classé est incompatible.")
+
+
 def verify_quarantine_schema(db: sqlite3.Connection) -> None:
     if db.execute("PRAGMA user_version").fetchone() != (0,):
         raise InvalidBackup("La version du schéma SQLite est incompatible avec cette version du dépôt.")
@@ -71,6 +93,7 @@ def verify_quarantine_schema(db: sqlite3.Connection) -> None:
             raise InvalidBackup("Le schéma de reprise contient une table ou une vue non reconnue.")
         if table in APPLICATION_TABLES and any(row[-1] for row in db.execute(f"PRAGMA table_xinfo({table})")):
             raise InvalidBackup("Le schéma de reprise contient une colonne générée ou masquée.")
+    verify_ranked_schema(db)
     known_trigger = " ".join(RETIRE_DELETION_CODE.replace(" IF NOT EXISTS", "", 1).split())
     for (definition,) in db.execute("SELECT sql FROM sqlite_schema WHERE type = 'trigger'"):
         if not isinstance(definition, str) or " ".join(definition.split()) != known_trigger:
@@ -85,6 +108,8 @@ def verify_database(path: Path, *, quarantine: bool = False) -> None:
             db.execute("BEGIN")
             if quarantine:
                 verify_quarantine_schema(db)
+            else:
+                verify_ranked_schema(db)
             if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise InvalidBackup("Le contrôle d’intégrité SQLite a échoué.")
             if db.execute("PRAGMA foreign_key_check").fetchone() is not None:

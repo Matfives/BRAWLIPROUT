@@ -8,6 +8,23 @@ Le service accède au moteur Docker local depuis un script installé sous un che
 
 Si le volume a été configuré en mode WAL, valide aussi la sauvegarde lorsque l’application est arrêtée. Un volume monté en lecture seule ne peut pas recréer les fichiers `-wal` et `-shm` nécessaires à l’ouverture d’une base WAL. Un refus d’ouverture laisse les copies précédentes en place. [Lecture SQLite en mode WAL](https://www.sqlite.org/wal.html#read_only_databases)
 
+<a id="classe-v2"></a>
+
+## Classé V2
+
+Le premier relevé exploitable crée `ranked_profile_points` dans la base principale, sans modification des tables existantes. L’instantané, sa compression, son chiffrement et son externalisation couvrent alors le même historique. La quarantaine préserve les relevés par tag public et neutralise les accès comme auparavant. Une archive sans cette table reste valide. La collecte démarrera la série si nécessaire.
+
+Avant de lancer cette version, actualise aussi la copie de `app/sqlite_backup.py` installée sur l’hôte avec la commande `sudo install` de la section suivante et utilise la même version approuvée sur le poste de reprise. L’ancien validateur de quarantaine rejetterait les nouveaux lots. Conserve le validateur compatible même en cas de retour à une ancienne image applicative. Aucun changement de clé, de minuterie, de volume ou de format des lots. Après le premier relevé, contrôle la présence et le nombre de lignes de la table dans une restauration isolée.
+
+### Ancien fichier séparé de test
+
+Cette étape concerne uniquement une installation qui a utilisé la version intermédiaire créant `<base>.ranked.sqlite3`. Aucun import automatique au démarrage ou lors d’une restauration, pour éviter de réintroduire des relevés étrangers à l’instantané choisi.
+
+1. Arrête les écritures, conserve des copies SQLite cohérentes des deux bases et vérifie leur provenance commune.
+2. Avec la nouvelle version, passe le chemin de la base principale existante à `python -m app.import_ranked /data/battles.sqlite3` depuis un environnement ayant accès au volume. Le fichier voisin attendu dans cet exemple est `/data/battles.sqlite3.ranked.sqlite3`.
+3. L’import lit la source sans la modifier. Il conserve les nouveaux points et l’heure de confirmation la plus récente pour les doublons identiques. Une même clé joueur et date portant des valeurs contradictoires annule toute la transaction. En cas d’erreur, conserve les deux fichiers et examine le conflit avant de reprendre.
+4. Contrôle les historiques et vérifie une nouvelle sauvegarde restaurée en quarantaine avant de reprendre la collecte. La source séparée reste intacte.
+
 ## Conservation
 
 | Dossier | Création | Durée par défaut |

@@ -15,6 +15,7 @@ from app.account_prestige_trophies import save_account_prestige_trophies
 from app.battle_archive import save_battles
 from app.email_verification import RegistrationEmailVerification
 from app.prestige_goals import save_prestige_goal
+from app.ranked_history import save_ranked_profile
 from app.skin_collection import save_profile_skins, set_manual_skin
 from app.sqlite_backup import SAVED_AUTH_TABLES, open_read_only, verify_database
 from app.trophy_history import save_trophy_points
@@ -25,6 +26,7 @@ REPLACEMENT_ADMIN = "SecoursBeta"
 PRESERVED = {
     "comptes": "SELECT id, username, username_key FROM brawliprout_accounts",
     "parties": "SELECT * FROM battles",
+    "classe": "SELECT * FROM ranked_profile_points",
     "trophees_compte": "SELECT * FROM account_trophy_points",
     "trophees_brawlers": "SELECT * FROM brawler_trophy_points",
     "trophees_prestige": "SELECT * FROM account_prestige_trophy_points_v2",
@@ -40,6 +42,8 @@ def archive_profile(path, tag, change):
     profile = {"tag": tag, "trophies": 40000 + change, "brawlers": [
         {"id": COLT, "name": "COLT", "trophies": 300 + change, "prestigeLevel": 1, "skin": {"id": 29000069}},
     ]}
+    save_ranked_profile(path, tag, {"rankedRankName": "Or I", "rankedElo": 3000 + change, "rankedSeasonId": 2},
+                        datetime.now(timezone.utc))
     save_trophy_points(path, tag, profile)
     save_account_prestige_trophies(path, tag, profile, recorded_at=datetime.now(timezone.utc))
     save_profile_skins(path, tag, profile)

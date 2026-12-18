@@ -19,9 +19,13 @@ class RankedHistory:
     points: tuple[TrophyPoint, ...] = ()
 
 
-def ranked_path(archive: Path) -> Path:
-    """Le schéma de reprise de la base principale refuse les tables supplémentaires."""
-    return archive.with_name(archive.name + ".ranked.sqlite3")
+RANKED_SCHEMA = """
+CREATE TABLE IF NOT EXISTS ranked_profile_points (
+    player_tag TEXT NOT NULL, recorded_at TEXT NOT NULL,
+    last_seen TEXT NOT NULL, rank_name TEXT NOT NULL, elo INTEGER, season INTEGER,
+    PRIMARY KEY (player_tag, recorded_at)
+) WITHOUT ROWID
+"""
 
 
 def _number(value: object) -> int | None:
@@ -40,15 +44,9 @@ def save_ranked_profile(path: Path, tag: str, profile: dict, recorded_at: dateti
     season = _number(profile.get("rankedSeasonId"))
     stamp = recorded_at.astimezone(timezone.utc).isoformat(timespec="microseconds")
     tag = normalize_tag(tag)
-    with closing(sqlite3.connect(ranked_path(path))) as db, db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS ranked_profile_points (
-                player_tag TEXT NOT NULL, recorded_at TEXT NOT NULL,
-                last_seen TEXT NOT NULL, rank_name TEXT NOT NULL, elo INTEGER, season INTEGER,
-                PRIMARY KEY (player_tag, recorded_at)
-            ) WITHOUT ROWID
-        """)
+        db.execute(RANKED_SCHEMA)
         latest = db.execute("""
             SELECT recorded_at, last_seen, rank_name, elo, season FROM ranked_profile_points
             WHERE player_tag = ? ORDER BY recorded_at DESC LIMIT 1
@@ -69,7 +67,7 @@ def save_ranked_profile(path: Path, tag: str, profile: dict, recorded_at: dateti
 
 def read_ranked_history(path: Path, tag: str, cutoff: datetime | None) -> RankedHistory:
     try:
-        return _read_points(ranked_path(path), tag, cutoff)
+        return _read_points(path, tag, cutoff)
     except sqlite3.Error:
         logging.getLogger(__name__).warning("Lecture des relevés Classé indisponible.")
         return RankedHistory()
