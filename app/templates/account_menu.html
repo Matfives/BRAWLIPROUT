@@ -15,5 +15,6 @@
   </div>
 </details>
 {% else %}
-<a class="account-sign-in" href="{{ url_for('account_login').path }}">Se connecter</a>
+{% set login_tag = searched_tag or return_tag %}
+<a class="account-sign-in" href="{{ url_for('account_login').path }}{% if login_tag %}?joueur={{ login_tag[1:] }}{% endif %}">Se connecter</a>
 {% endif %}

@@ -5,9 +5,10 @@
 {% block content %}
     {% if needs_player %}
     <section class="search-home" aria-labelledby="page-title">
-      <h1 id="page-title">Choisis ton profil principal</h1>
-      <p class="intro-text">Recherche un joueur par tag, puis clique sur « Définir comme profil principal » sur sa fiche.</p>
-      <a class="refresh-button roster-apply choose-player" href="{{ url_for('home').path }}">Rechercher un joueur</a>
+      <h1 id="page-title">Active ton <span>suivi automatique</span></h1>
+      <p class="intro-text" id="player-search-help">Choisis ton profil principal. Recherche ton tag Brawl Stars, puis clique sur « Activer le suivi automatique » sur ta fiche.</p>
+      {% include 'player_search.html' %}
+      <p class="intro-text">Tu pourras fermer le site. Tes parties seront enregistrées même hors connexion.</p>
     </section>
     {% else %}
     <section class="intro" aria-labelledby="page-title">
@@ -19,18 +20,21 @@
       <form method="get" action="{{ player_url('dashboard') }}" class="refresh-form">
         {% if player_scope.account_id is not none %}<input type="hidden" name="player_tag" value="{{ player_scope.tag }}">{% endif %}
         <button class="refresh-button" type="submit" name="refresh" value="1">{{ icon('refresh', 18) }} Actualiser</button>
-        <span class="refresh-hint">{{ 'Collecte en cours.' if collection_in_progress else 'Après une partie, fais le point.' }}</span>
+        <span class="refresh-hint">{{ 'Collecte en cours.' if collection_in_progress and player_scope.account_id is none else 'Après une partie, fais le point.' }}</span>
       </form>
     </section>
 
-    {% if config_error %}
+    {% if config_error and player_scope.account_id is none %}
     <div class="notice" role="alert">
       {{ icon('alert', 22) }}
-      <div><strong>{{ 'Collecte indisponible' if player_scope.account_id is not none else 'Connecte ton compte pour commencer' }}</strong><p>{{ config_error }}</p><p>Consulte le README pour configurer ton accès, puis clique sur « Actualiser ».</p></div>
+      <div><strong>Connecte ton compte pour commencer</strong><p>{{ config_error }}</p><p>Consulte le README pour configurer ton accès, puis clique sur « Actualiser ».</p></div>
     </div>
     {% endif %}
 
     {% include 'profile_card.html' %}
+    {% if player_scope.account_id is not none %}
+    {% include 'tracking_panel.html' %}
+    {% endif %}
     {% if profile_error %}
     <div class="notice section-notice" role="alert">{{ icon('alert') }}<div><strong>Profil indisponible</strong><p>{{ profile_error }}</p></div></div>
     {% endif %}

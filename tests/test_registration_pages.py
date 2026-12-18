@@ -197,6 +197,41 @@ def test_changing_email_cancels_the_original_request_and_keeps_the_public_profil
     assert completed.status_code == 303 and completed.headers["location"] == "/joueurs/8JADE"
 
 
+def test_tracking_signup_keeps_the_tag_through_resend_until_explicit_activation(
+    signup, registration_mailer, archive_path, monkeypatch,
+):
+    client, clock = signup
+    monkeypatch.delenv("BRAWL_PLAYER_TAG")
+    profile = client.get("/joueurs", params={"tag": " #2abc123 "})
+    assert profile.text.index('class="profile-card"') < profile.text.index("Active ton suivi automatique")
+    assert profile.text.index("Active ton suivi automatique") < profile.text.index("Ses brawlers")
+    assert 'href="/connexion?joueur=2ABC123">Se connecter pour activer le suivi</a>' in profile.text
+    assert 'href="/connexion?joueur=2ABC123">Se connecter</a>' in profile.text
+    assert 'href="/inscription?joueur=2ABC123">Créer un compte gratuit</a>' in profile.text
+    assert "/profil-principal" not in profile.text
+
+    start = client.get("/inscription?joueur=2ABC123")
+    assert 'name="joueur" value="2ABC123"' in start.text
+    sent = _action(client, start, "send", email=EMAIL, joueur="2ABC123")
+    verification = client.get(sent.headers["location"])
+    assert "Vérifie ton adresse email" in verification.text and "#2ABC123" in verification.text
+    assert 'href="/connexion?joueur=2ABC123"' in verification.text
+    clock.now += RESEND_SECONDS
+    assert _action(client, verification, "resend", joueur="8JADE").status_code == 303
+    renewed = client.get(PATH + "?joueur=8JADE")
+    assert "#2ABC123" in renewed.text and "#8JADE" not in renewed.text
+    finish = _complete(client, renewed, registration_mailer.messages[-1][1])
+    assert finish.status_code == 303 and finish.headers["location"] == "/joueurs/2ABC123"
+
+    returned = client.get(finish.headers["location"])
+    assert "Activer le suivi automatique</button>" in returned.text
+    assert accounts.read_primary_tags(archive_path) == set()
+    active = client.post("/joueurs/2ABC123/profil-principal", data={"csrf_token": _csrf(returned)})
+    assert "Suivi automatique activé" in active.text and "même quand tu es déconnecté" in active.text
+    assert "/profil-principal" not in active.text
+    assert accounts.read_primary_tags(archive_path) == {"#2ABC123"}
+
+
 def test_name_collision_is_reported_only_after_code_proof(signup, registration_mailer, archive_path):
     client, _ = signup
     accounts.create_account(archive_path, "Jade", PASSWORD)

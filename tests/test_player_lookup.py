@@ -59,7 +59,8 @@ def test_search_without_a_default_player_opens_a_shareable_link(client_factory, 
     assert page.status_code == 200 and page.headers["cache-control"] == "no-store"
     assert "<h1>Sacha</h1>" in page.text and FRIEND in page.text and "32\u202f600" in page.text
     assert "Arène de Sacha" in page.text and "Jade" not in page.text
-    assert "Suivi commencé aujourd’hui" in page.text and "Pas encore de gain mesurable" in page.text
+    assert "Premier relevé aujourd’hui" in page.text and "Pas encore de gain mesurable" in page.text
+    assert "Suivi commencé" not in page.text
     assert 'href="/joueurs/8FRIEND/brawlers">Ses brawlers</a>' in page.text
     assert 'href="/joueurs/8FRIEND/trophees"' in page.text and "Évolution des trophées" in page.text
     assert 'href="/trophees"' not in page.text

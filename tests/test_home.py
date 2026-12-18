@@ -43,6 +43,12 @@ def test_home_displays_search_without_collecting_or_showing_the_default_profile(
         assert '<h1 id="page-title">Rechercher <span>un joueur</span></h1>' in page.text
         assert 'method="get" action="/joueurs"' in page.text
         assert '<label for="player-search-tag">Tag Brawl Stars</label>' in page.text and ">Rechercher</button>" in page.text
+        steps = [
+            "Rechercher</button>", "Recherche ton tag Brawl Stars", "Crée ton compte gratuit ou connecte-toi",
+            "Active le suivi automatique", "Retrouve ta progression et tes statistiques",
+        ]
+        positions = [page.text.index(label) for label in steps]
+        assert positions == sorted(positions)
         assert 'href="/connexion">Se connecter</a>' in page.text
         assert "/tableau-de-bord" not in page.text
         for personal_text in ("Mathis", MATHIS, "MON PROFIL", "Actualiser", "Ma collection", TEST_TOKEN):
