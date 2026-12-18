@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app import accounts, main
 from app.account_pages import SESSION_COOKIE
 from app.admin_access import is_admin, set_admin
-from app.admin_pages import read_overview
+from app.admin_stats import read_accounts, read_overview
 from app.battle_archive import save_battles
 from app.collection import CollectionResult
 
@@ -75,18 +75,21 @@ def test_admin_overview_counts_and_paginates_without_exposing_credentials(client
             'INSERT INTO brawliprout_accounts (username, username_key, password_hash) VALUES (?, ?, ?)',
             [(f'Joueur{i}', f'joueur{i}', 'hash-non-public') for i in range(55)],
         )
-    overview = read_overview(archive_path, 1)
-    assert (overview['account_count'], overview['tracked_count'], overview['favorite_count'],
-            overview['battle_count'], overview['archived_player_count']) == (56, 1, 1, 2, 2)
-    assert len(overview['accounts']) == 50
-    assert len(read_overview(archive_path, 2)['accounts']) == 6
+    now = datetime.now(timezone.utc)
+    overview = read_overview(archive_path, now)
+    assert (overview['growth']['total'], overview['tags'], overview['favorite_count'], overview['archives']) == (
+        56, {'#ABC': 1}, 1, {'total': 2, 'players': 2},
+    )
+    assert len(read_accounts(archive_path, '', 'all', 'all', 'registered', 1, now)['accounts']) == 50
+    assert len(read_accounts(archive_path, '', 'all', 'all', 'registered', 2, now)['accounts']) == 6
     page = client.get('/admin')
-    assert 'Erreur ou collecte partielle' in page.text
+    tracking = client.get('/admin/tracking')
+    assert tracking.context['failed'] == 1
     assert 'secret à ne pas afficher' not in page.text
     assert 'hash-non-public' not in page.text and token not in page.text and PASSWORD not in page.text
-    assert client.get('/admin?page=999').context['page'] == 2
-    assert client.get('/admin?page=0').status_code == 422
-    assert client.get('/admin?page=2').headers['cache-control'] == 'no-store'
+    assert client.get('/admin/utilisateurs?page=999').context['page'] == 2
+    assert client.get('/admin/utilisateurs?page=0').status_code == 422
+    assert client.get('/admin/utilisateurs?page=2').headers['cache-control'] == 'no-store'
     assert requests == []
 
 
@@ -151,7 +154,7 @@ def test_invalid_private_query_returns_a_generic_uncacheable_error(client_factor
     client, requests = client_factory()
     sign_in(client, archive_path, 'CompteTest')
     set_admin(archive_path, 'CompteTest', enabled=True)
-    response = client.get('/admin', params={'page': 'marqueur-confidentiel@example.net'})
+    response = client.get('/admin/utilisateurs', params={'page': 'marqueur-confidentiel@example.net'})
     assert response.status_code == 422 and response.json() == {'detail': 'Requête invalide.'}
     assert response.headers['cache-control'] == 'no-store'
     assert response.headers['referrer-policy'] == 'no-referrer'

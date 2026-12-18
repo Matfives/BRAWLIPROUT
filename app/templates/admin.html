@@ -1,38 +1,115 @@
 {% extends 'base.html' %}
+{% from 'admin_components.html' import metric, history_chart, period, stamp, sizes_table %}
 {% block title %}Administration — BRAWLIPROUT{% endblock %}
 {% block navigation %}<a href="/">Accueil</a>{% endblock %}
 {% block content %}
 <section class="admin-dashboard" aria-labelledby="admin-title">
   <h1 id="admin-title">Administration</h1>
-  <p class="intro-text">L’activité de Brawliprout et le suivi de ses joueurs.</p>
-  <dl class="admin-metrics">
-    <div><dt>Comptes</dt><dd>{{ account_count | format_number }}</dd></div>
-    <div><dt>Profils principaux distincts</dt><dd>{{ tracked_count | format_number }}</dd></div>
-    <div><dt>Favoris enregistrés</dt><dd>{{ favorite_count | format_number }}</dd></div>
-    <div><dt>Parties archivées par joueur</dt><dd>{{ battle_count | format_number }}</dd></div>
-    <div><dt>Joueurs avec une archive</dt><dd>{{ archived_player_count | format_number }}</dd></div>
-  </dl>
-  <p>Une partie partagée par plusieurs joueurs peut apparaître dans plusieurs archives.</p>
-  <section class="admin-audience" aria-labelledby="audience-title">
-    <h2 id="audience-title">Fréquentation du site</h2>
-    <p>Consulte les visites, les pages et les sources de trafic dans ton compte Umami.</p>
-    <a class="admin-link" href="https://cloud.umami.is/" target="_blank" rel="noopener noreferrer">Ouvrir Umami ↗</a>
-    <p>Les visites sont mesurées depuis l’activation du suivi. Les bloqueurs et les préférences de confidentialité peuvent limiter la mesure.</p>
-  </section>
-  <h2>Comptes et collectes</h2>
-  <p>État du dernier résultat en mémoire pour chaque profil principal, depuis le dernier redémarrage. Une recherche manuelle peut aussi actualiser ce résultat.</p>
-  <div class="admin-table-wrap">
-    <table class="admin-table">
-      <thead><tr><th>Pseudo</th><th>Profil principal</th><th>État de la collecte</th><th>Dernier résultat</th></tr></thead>
-      <tbody>{% for account in accounts %}
-        <tr><td>{{ account.username }}</td><td>{{ account.primary_tag or '—' }}</td><td>{{ account.collection_status }}</td><td>{{ account.collected_at | paris_datetime if account.collected_at else '—' }}</td></tr>
-      {% else %}<tr><td colspan="4">Aucun compte.</td></tr>{% endfor %}</tbody>
-    </table>
-  </div>
-  <nav class="admin-pagination" aria-label="Pages des comptes">
-    {% if page > 1 %}<a href="/admin?page={{ page - 1 }}">← Précédente</a>{% endif %}
-    <span>Page {{ page }} sur {{ pages }}</span>
-    {% if page < pages %}<a href="/admin?page={{ page + 1 }}">Suivante →</a>{% endif %}
+  <nav class="admin-sections" aria-label="Sections de l’administration">
+    {% for key, label in sections %}
+    <a class="ranked-reset" href="/admin{% if key %}/{{ key }}{% endif %}"{% if key == section %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
   </nav>
+
+  {% if section == '' %}
+    <h2>Vue d’ensemble</h2>
+    <dl class="admin-metrics">
+      {{ metric('Comptes', growth.total) }}
+      {{ metric('Comptes vérifiés', growth.verified) }}
+      {{ metric('Comptes avec suivi activé', growth.tracked) }}
+      {{ metric('Tags suivis distincts, historique inclus', scheduled) }}
+      {{ metric('Parties archivées par joueur', archives.total) }}
+      {{ metric('Nouvelles entrées d’archive aujourd’hui', archived_daily[-1][1] if archived_daily else none) }}
+      {{ metric('Inscriptions datées aujourd’hui', growth.daily[-1][1] if growth.daily else none) }}
+      {{ metric('Collecteur', 'En cours' if metrics.active else 'En attente' if metrics.running else 'Arrêté') }}
+      {{ metric('Fichier SQLite (octets)', sizes.SQLite) }}
+      {{ metric('Dernière sauvegarde réussie', none) }}
+    </dl>
+    <p>Les entrées d’archive sont comptées par joueur. Une partie commune peut apparaître dans plusieurs archives. Les dates d’inscription et d’archivage sont disponibles pour les nouvelles écritures depuis Administration V2.</p>
+    <h2>Croissance</h2>
+    <dl class="admin-metrics">
+      {{ metric('Inscriptions datées sur 7 jours', growth.daily[-7:] | sum(attribute=1) if growth.daily else none) }}
+      {{ metric('Inscriptions datées sur 30 jours', growth.daily | sum(attribute=1) if growth.daily else none) }}
+      {{ metric('Comptes non vérifiés', growth.total - growth.verified) }}
+      {{ metric('Taux de vérification', '%d %%' | format(100 * growth.verified / growth.total) if growth.total else none) }}
+      {{ metric('Taux d’activation', '%d %%' | format(100 * growth.tracked / growth.total) if growth.total else none) }}
+    </dl>
+    {{ history_chart('Inscriptions datées par jour · comptes actuels', growth.daily) }}
+    {{ history_chart('Cumul des comptes actuels dont l’inscription est datée', growth.cumulative) }}
+    <h2>Activité des comptes</h2>
+    <p>Un compte actif ici a une session encore disponible avec une activité observée sur le site. Les collectes de parties ne comptent pas. Une session révoquée ou expirée sort de cette mesure, qui sous-estime l’activité sur les longues périodes.</p>
+    <dl class="admin-metrics">
+      {% for name in ('24 h', '7 jours', '30 jours') %}
+      {{ metric('Comptes actifs sur ' ~ name, growth.active[loop.index0] if growth.active is not none else none) }}
+      {% endfor %}
+    </dl>
+  {% elif section == 'utilisateurs' %}
+    {% include 'admin_accounts.html' %}
+  {% elif section == 'tracking' %}
+    {% include 'admin_tracking.html' %}
+  {% elif section == 'api' %}
+    <h2>API Supercell</h2>
+    {{ period(days, 'api', ('24 h', '7 jours', '30 jours')) }}
+    <p>Compteurs du processus par heures UTC, disponibles au plus tôt depuis le {{ metrics.started_at | paris_datetime }}. Les appels mutualisés sont attribués à l’action qui les a lancés. Les succès HTTP 200 ne garantissent pas la validité du contenu reçu.</p>
+    <dl class="admin-metrics">
+      {{ metric('Requêtes observées', api_rows | sum(attribute='total')) }}
+      {{ metric('Réponses HTTP 200', api_rows | sum(attribute='ok')) }}
+      {{ metric('Échecs HTTP et réseau', api_rows | sum(attribute='failed')) }}
+    </dl>
+    {% if api_rows %}
+    <div class="admin-table-wrap" role="region" aria-label="Requêtes Supercell" tabindex="0">
+      <table class="admin-table">
+        <thead><tr>{% for label in ('Origine', 'Route', 'Total', 'HTTP 200', 'Échecs', '429', '403', '5xx', 'Réseau', 'Autres', 'Moyenne (ms)') %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in api_rows %}
+          <tr><th scope="row">{{ row.origin }}</th><td>{{ row.endpoint }}</td><td>{{ row.total }}</td><td>{{ row.ok }}</td><td>{{ row.failed }}</td><td>{{ row.limited }}</td><td>{{ row.forbidden }}</td><td>{{ row.server }}</td><td>{{ row.network }}</td><td>{{ row.other }}</td><td>{{ '%.0f' | format(row.mean_ms) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p>Aucun appel observé sur cette période.</p>{% endif %}
+  {% elif section == 'donnees' %}
+    <h2>Parties et données</h2>
+    <p>Les totaux représentent des entrées d’archive par joueur. Plusieurs joueurs peuvent avoir la même partie dans leur historique.</p>
+    <dl class="admin-metrics">
+      {{ metric('Entrées archivées', archives.total) }}
+      {{ metric('Joueurs avec un historique', archives.players) }}
+      {{ metric('Archives datées aujourd’hui', archived_daily[-1][1] if archived_daily else none) }}
+      {{ metric('Archives datées sur 7 jours', archived_daily[-7:] | sum(attribute=1) if archived_daily else none) }}
+      {{ metric('Archives datées sur 30 jours', archived_daily | sum(attribute=1) if archived_daily else none) }}
+    </dl>
+    {{ history_chart('Nouvelles entrées par date d’archivage', archived_daily) }}
+    <h3>Répartition selon la date de jeu</h3>
+    {{ period(days, 'donnees', ('Aujourd’hui', '7 jours', '30 jours')) }}
+    <p>Les entrées sans date de jeu sont exclues de cette répartition.</p>
+    <dl class="admin-metrics">
+      {% for name, value in categories %}{{ metric(name, value) }}{% else %}<div><dt>Période</dt><dd>Aucune partie datée</dd></div>{% endfor %}
+    </dl>
+    {% if modes %}
+    <ul class="admin-mode-list">{% for mode, value in modes %}<li>{{ mode | game_mode_name }} <strong>{{ value | format_number }}</strong></li>{% endfor %}</ul>
+    {% endif %}
+    <h3>Base SQLite</h3>
+    {{ sizes_table(sizes) }}
+    <dl class="admin-metrics">
+      {{ metric('Comptes', account_count) }}
+      {{ metric('Relevés de trophées stockés', trophy_count) }}
+    </dl>
+  {% elif section == 'infrastructure' %}
+    <h2>Sauvegardes et infrastructure</h2>
+    <dl class="admin-metrics">
+      {{ metric('Application', 'Répond') }}
+      {{ metric('Durée du processus (secondes)', (now - metrics.started_at).total_seconds() | int) }}
+      {{ metric('Pic de mémoire résidente du processus (octets)', peak_memory) }}
+      {{ metric('Espace libre du volume SQLite (octets)', free_bytes) }}
+    </dl>
+    {{ sizes_table(sizes) }}
+    <h3>Sauvegardes</h3>
+    <p class="admin-unavailable">Données indisponibles depuis l’application pour les sauvegardes locales, le chiffrement, les transferts S3, l’intégrité et les essais de restauration.</p>
+  {% elif section == 'umami' %}
+    <h2>Audience Umami</h2>
+    <p>Les visites publiques anonymes sont mesurées lorsque le suivi Umami est configuré. Consulte les périodes et ventilations dans le tableau de bord privé du service.</p>
+    <a class="ranked-reset" href="https://cloud.umami.is/" target="_blank" rel="noopener noreferrer">Ouvrir Umami ↗</a>
+    <p class="admin-unavailable">Statistiques intégrées indisponibles. L’accès aux rapports reste soumis à la connexion Umami.</p>
+  {% endif %}
 </section>
 {% endblock %}

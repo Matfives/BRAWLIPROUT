@@ -1,0 +1,45 @@
+<h2>Utilisateurs</h2>
+<p>La dernière connexion et la dernière activité sont celles des sessions encore valides. Une inscription sans date connue reste indiquée comme indisponible.</p>
+<form class="admin-filters" method="post" action="/admin/utilisateurs">
+  <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+  <label>Adresse email, pseudo, nom ou tag <input type="search" name="query" value="{{ query }}" maxlength="254" autocomplete="off"></label>
+  <label>Vérification email
+    <select name="verification">
+      {% for value, label in (('all', 'Tous'), ('yes', 'Vérifiés'), ('no', 'Non vérifiés')) %}
+      <option value="{{ value }}"{% if verification == value %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Suivi
+    <select name="tracking">
+      {% for value, label in (('all', 'Tous'), ('yes', 'Activé'), ('no', 'Inactif')) %}
+      <option value="{{ value }}"{% if tracking == value %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Trier par
+    <select name="order">
+      <option value="registered"{% if order == 'registered' %} selected{% endif %}>Inscription récente</option>
+      <option value="activity"{% if order == 'activity' %} selected{% endif %}>Activité récente</option>
+    </select>
+  </label>
+  <button class="refresh-button roster-apply" type="submit" name="page" value="1">Appliquer</button>
+  <div class="admin-table-wrap" role="region" aria-label="Comptes Brawliprout" tabindex="0">
+    <table class="admin-table">
+      <thead><tr>{% for label in ('ID', 'Compte et email', 'Inscription', 'Vérification', 'Profil Brawl Stars', 'Suivi', 'Dernière connexion', 'Dernière activité', 'Favoris') %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for account in accounts %}
+        <tr>
+          <td>{{ account.id }}</td><th scope="row">{{ account.username }}<br><span class="muted">{{ account.email or 'Adresse indisponible' }}</span></th>
+          <td>{{ stamp(account.registered_at) }}</td><td>{{ 'Vérifié' if account.verified else 'Non vérifié' }}</td>
+          <td>{{ account.primary_name or '—' }}{% if account.primary_tag %}<br>{{ account.primary_tag }}{% endif %}</td>
+          <td>{{ 'Activé' if account.primary_tag else 'Inactif' }}</td><td>{{ stamp(account.login) }}</td><td>{{ stamp(account.activity) }}</td><td>{{ account.favorites }}</td>
+        </tr>
+      {% else %}<tr><td colspan="9">Aucun compte correspondant.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <nav class="admin-pagination" aria-label="Pages des comptes">
+    {% if page > 1 %}<button type="submit" class="ranked-reset" name="page" value="{{ page - 1 }}">← Précédente</button>{% endif %}
+    <span>Page {{ page }} sur {{ pages }} · {{ total | format_number }} comptes</span>
+    {% if page < pages %}<button type="submit" class="ranked-reset" name="page" value="{{ page + 1 }}">Suivante →</button>{% endif %}
+  </nav>
+</form>

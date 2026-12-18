@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from dataclasses import dataclass
 from collections import Counter
 from collections.abc import Callable, Generator
 from contextlib import closing
@@ -26,6 +27,7 @@ CREATE_BATTLES = """
         battle_key TEXT NOT NULL,
         battle_time TEXT,
         payload TEXT NOT NULL,
+        archived_at INTEGER,
         PRIMARY KEY (player_tag, battle_key)
     )
 """
@@ -49,21 +51,39 @@ def _count(connection: sqlite3.Connection, player_tag: str) -> int:
     ).fetchone()[0]
 
 
-def save_battles(path: Path, player_tag: str, items: list) -> int:
+@dataclass
+class ArchiveWrite:
+    inserted: int = 0
+    duplicates: int = 0
+
+
+def save_battles(path: Path, player_tag: str, items: list, write: ArchiveWrite | None = None) -> int:
     """Enregistre tout le lot dans une transaction et renvoie le total du joueur."""
     player_tag = normalize_tag(player_tag)
-    records = [_record(player_tag, item) for item in items if isinstance(item, dict)]
+    archived_at = int(datetime.now(timezone.utc).timestamp())
+    records = [(*_record(player_tag, item), archived_at) for item in items if isinstance(item, dict)]
     with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
         connection.execute(CREATE_BATTLES)
-        connection.executemany(
+        if "archived_at" not in {row[1] for row in connection.execute("PRAGMA table_info(battles)")}:
+            connection.execute("ALTER TABLE battles ADD COLUMN archived_at INTEGER")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS battles_archived_at ON battles(archived_at) WHERE archived_at IS NOT NULL"
+        )
+        connection.execute("CREATE INDEX IF NOT EXISTS battles_played_at ON battles(battle_time)")
+        saved = connection.executemany(
             """
-            INSERT INTO battles (player_tag, battle_key, battle_time, payload)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO battles (player_tag, battle_key, battle_time, payload, archived_at)
+            VALUES (?, ?, ?, ?, ?)
             ON CONFLICT (player_tag, battle_key) DO NOTHING
             """,
             records,
         )
-        return _count(connection, player_tag)
+        total = _count(connection, player_tag)
+    if write is not None:
+        write.inserted = saved.rowcount
+        write.duplicates = len(records) - saved.rowcount
+    return total
 
 
 def read_archive(path: Path, player_tag: str) -> tuple[int, list[dict]]:

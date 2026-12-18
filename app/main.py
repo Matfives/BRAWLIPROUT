@@ -247,11 +247,7 @@ async def dashboard(request: Request, refresh: bool = False, player_tag: str | N
     context = await _profile_context(collector, player_tag, result)
     raw_profile = result.profile if result is not None else None
     # fetched_at peut aussi dater une réponse partielle (profil ou journal seul).
-    complete = (
-        result is not None and raw_profile is not None and result.items is not None
-        and result.trophy_progress is not None and result.archive_count is not None
-        and not any((result.profile_error, result.battles_error, result.archive_error, result.trophy_error))
-    )
+    complete = result is not None and result.complete
     context.update(
         config_error=config_error,
         collection_in_progress=collection_in_progress,

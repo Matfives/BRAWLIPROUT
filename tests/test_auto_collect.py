@@ -185,10 +185,10 @@ def test_shutdown_lets_a_started_sqlite_write_finish(collector_factory, monkeypa
         release = Event()
         save_battles = collection.save_battles
 
-        def hold_write(path, tag, items):
+        def hold_write(path, tag, items, write):
             loop.call_soon_threadsafe(saving.set)
             assert release.wait(timeout=3)
-            return save_battles(path, tag, items)
+            return save_battles(path, tag, items, write)
 
         collector, _ = collector_factory()
         close = collector.aclose

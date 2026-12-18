@@ -1,0 +1,35 @@
+{% macro metric(label, value) %}
+  <div><dt>{{ label }}</dt><dd{% if value is none %} class="admin-unavailable"{% endif %}>{{ 'Indisponible' if value is none else value | format_number if value is integer else value }}</dd></div>
+{% endmacro %}
+
+{% macro stamp(value) -%}
+  {% if value is not none %}<time datetime="{{ value | iso_timestamp }}">{{ value | local_timestamp }}</time>{% else %}Indisponible{% endif %}
+{%- endmacro %}
+
+{% macro period(days, section, labels) %}
+  <nav class="admin-sections" aria-label="Choisir la période">
+    {% for value in (1, 7, 30) %}
+    <a class="ranked-reset" href="/admin/{{ section }}?days={{ value }}"{% if days == value %} aria-current="page"{% endif %}>{{ labels[loop.index0] }}</a>
+    {% endfor %}
+  </nav>
+{% endmacro %}
+
+{% macro history_chart(label, rows) %}
+  <h3>{{ label }}</h3>
+  {% if rows %}
+    {% set ceiling = [1, rows | map(attribute=1) | max] | max %}
+    <p>Première journée visible de la série datée le {{ rows[0][0] }}. La première journée mesurée peut être partielle.</p>
+    <ul class="admin-history" role="list">
+      {% for day, value in rows %}
+      <li><time datetime="{{ day }}">{{ day[-2:] }}/{{ day[5:7] }}</time><meter min="0" max="{{ ceiling }}" value="{{ value }}" aria-label="{{ day }}"></meter><strong>{{ value | format_number }}</strong></li>
+      {% endfor %}
+    </ul>
+  {% else %}<p class="admin-unavailable">Données datées indisponibles.</p>{% endif %}
+{% endmacro %}
+
+{% macro sizes_table(sizes) %}
+  <dl class="admin-metrics">
+    {% for label, size in sizes.items() %}{{ metric(label ~ ' (octets)', size) }}{% endfor %}
+    {{ metric('Total occupé (octets)', sizes.values() | sum if none not in sizes.values() else none) }}
+  </dl>
+{% endmacro %}

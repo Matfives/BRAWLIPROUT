@@ -1,7 +1,6 @@
 # Statistiques Umami et administration
 
-Cette version ajoute `/admin` en lecture seule et une mesure d’audience Umami Cloud facultative.
-Elle ne change pas le domaine public et n’installe pas Umami sur le VPS.
+L’espace `/admin` est en lecture seule. La mesure d’audience Umami Cloud reste facultative.
 
 ## Déployer sur le VPS existant
 
@@ -54,10 +53,44 @@ compose_prod ps
 L’attribution exige que `Matfives` existe déjà et stocke son identifiant de compte en base.
 Aucun compte ne devient administrateur automatiquement à l’inscription. Aucun mot de passe n’est modifié.
 Se connecter avec le compte Matfives habituel puis ouvrir `/admin`, ou le menu du compte → Administration.
-Le tableau de bord affiche des totaux et les comptes paginés (50 par page).
-Les états de collecte proviennent du dernier résultat en mémoire par profil principal, automatique ou manuel,
-et repartent à « Pas encore observée » après redémarrage. Les parties sont comptées par archive de joueur,
-pas comme matchs uniques entre joueurs. Aucun historique de visites antérieur n’est reconstitué.
+La liste des utilisateurs affiche 50 comptes par page et réserve les emails à cette section.
+Les recherches et filtres passent par un formulaire POST avec jeton CSRF. Les routes sont privées
+et les réponses administratives sont servies avec `Cache-Control: no-store`.
+
+### Comprendre les métriques
+
+- **Inscriptions.** La création des nouveaux comptes renseigne `brawliprout_accounts.created_at`.
+  Les séries comptent les comptes encore présents dont la date est connue. Le cumul exclut les
+  anciens comptes sans date ainsi que les comptes supprimés.
+- **Activité.** Un compte est compté si une session encore valide contient une activité dans
+  la période. Les sessions expirées ou révoquées ne permettent plus de mesurer cette activité.
+  Les dates de dernière connexion et de dernière activité utilisent uniquement ces sessions.
+- **Tracking.** Les tags principaux des comptes et le tag historique éventuel sont dédupliqués.
+  Les favoris et recherches restent indépendants de l’inscription aux cycles. L’ancienneté est
+  estimée à partir du dernier résultat complet conservé en mémoire et d’un seuil égal à deux fois
+  l’attente configurée.
+- **Collecteur.** Les dates, durées et résultats des cycles sont propres au processus. L’heure
+  estimée du prochain cycle tient compte de l’attente réellement appliquée après la fin du cycle.
+  Une alerte de couverture signale au moins 25 entrées toutes inédites après un résultat précédent
+  qui avait déjà archivé des parties. Le nombre de parties éventuellement manquées est inconnu.
+- **API Supercell.** Les compteurs conservent jusqu’à 720 heures UTC en mémoire. Les fenêtres
+  incluent l’heure en cours. Les appels mutualisés sont attribués à l’origine du premier appel.
+  La latence moyenne mesure la demande HTTP avec son transport. Aucun tag, chemin, en-tête ou corps
+  de réponse n’est utilisé comme dimension de métrique.
+- **Parties.** Les séries utilisent `battles.archived_at` pour les nouvelles entrées et la date
+  de jeu pour la répartition des modes. Un même match peut apparaître dans les archives de plusieurs
+  joueurs. Les colonnes de date sont ajoutées au premier enregistrement concerné et restent vides
+  sur les lignes anciennes. Les jours sont calculés dans le fuseau Europe/Paris.
+- **Infrastructure.** L’espace libre correspond au volume de la base configurée et le pic de
+  mémoire résidente au processus applicatif sur Linux. Ces chiffres ne décrivent pas tout le VPS.
+
+### Remontée future des sauvegardes
+
+L’application affiche l’indisponibilité des preuves de sauvegarde et de transfert. Une future
+intégration pourra lire un fichier d’état minimal, produit côté hôte après les opérations
+vérifiées et publié par renommage atomique. Limiter le contenu aux dates, tailles et résultats
+agrégés. Donner au conteneur un accès en lecture seule au fichier dédié, sans lui donner accès
+aux archives, clés de chiffrement, identifiants S3 ou au socket Docker.
 
 Retirer les droits, avec effet dès la requête suivante :
 

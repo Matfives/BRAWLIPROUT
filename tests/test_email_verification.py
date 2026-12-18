@@ -82,7 +82,7 @@ def test_migration_preserves_legacy_rows_sessions_and_admin_rights(archive_path,
     save_trophy_points(archive_path, "#8JADE", {"trophies": 40000})
     save_battles(archive_path, "#8JADE", battlelog["items"][:1])
 
-    old_columns = "id, username, username_key, password_hash, primary_tag, primary_name"
+    old_columns = "id, username, username_key, password_hash, primary_tag, primary_name, created_at"
     original_schema = _rows(archive_path, "PRAGMA table_info(brawliprout_accounts)")
     assert [row[1] for row in original_schema] == old_columns.split(", ")
     tables = [
@@ -140,10 +140,11 @@ def test_code_with_initial_zeros_creates_a_verified_account_only_once(flow, arch
     clock.now += 299
     token = _finish(service, request, "000042", context, username=" Jade ")
     assert accounts.read_account(archive_path, token).username == "Jade"
-    [(email, key, verified_at, password_hash)] = _rows(
-        archive_path, "SELECT email, email_key, email_verified_at, password_hash FROM brawliprout_accounts",
+    [(email, key, verified_at, password_hash, created_at)] = _rows(
+        archive_path, "SELECT email, email_key, email_verified_at, password_hash, created_at FROM brawliprout_accounts",
     )
     assert (email, key, verified_at) == (EMAIL, EMAIL.casefold(), clock.now)
+    assert created_at == clock.now
     assert password_hash.startswith("$argon2id$") and accounts.PASSWORDS.verify(password_hash, PASSWORD)
     assert _finish(service, request, "000042", context, username="Camille") is None
 

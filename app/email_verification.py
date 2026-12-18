@@ -600,13 +600,14 @@ class RegistrationEmailVerification(_EmailVerification):
             if proof is None:
                 return RegistrationCompletion(error="invalid")
 
+            accounts.ensure_account_created_at(connection)
             created = connection.execute(
                 """
                 INSERT INTO brawliprout_accounts
-                    (username, username_key, password_hash, email, email_key, email_verified_at)
-                VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+                    (username, username_key, password_hash, email, email_key, email_verified_at, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
                 """,
-                (username, username.casefold(), accounts.PASSWORDS.hash(password), proof.email, proof.email_key, now),
+                (username, username.casefold(), accounts.PASSWORDS.hash(password), proof.email, proof.email_key, now, now),
             )
             if not created.rowcount:
                 verified_email = connection.execute(
