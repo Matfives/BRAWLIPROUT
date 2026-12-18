@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from math import isfinite
+from time import monotonic
 from urllib.parse import quote
 
 import httpx
@@ -40,12 +41,15 @@ class BrawlAPIError(Exception):
 
 
 class BrawlClient:
-    def __init__(self, client: httpx.AsyncClient, settings: Settings):
+    def __init__(self, client: httpx.AsyncClient, settings: Settings, observe=None):
         self.client = client
         self.settings = settings
         self.player_path = "players/" + quote(settings.player_tag, safe="")
+        self.observe = observe
 
     async def _get(self, path: str) -> dict:
+        started = monotonic()
+        endpoint = "battlelog" if path.endswith("/battlelog") else "profil"
         try:
             response = await self.client.get(
                 API_BASE_URL + path,
@@ -54,14 +58,20 @@ class BrawlClient:
                 follow_redirects=False,
             )
         except httpx.TimeoutException:
+            if self.observe:
+                self.observe(endpoint, None, monotonic() - started)
             raise BrawlAPIError(
                 "L’API Brawl Stars met trop de temps à répondre. Réessaie dans un instant."
             ) from None
         except httpx.RequestError:
+            if self.observe:
+                self.observe(endpoint, None, monotonic() - started)
             raise BrawlAPIError(
                 "L’API Brawl Stars est injoignable. Vérifie ta connexion puis réessaie."
             ) from None
 
+        if self.observe:
+            self.observe(endpoint, response.status_code, monotonic() - started)
         if response.status_code in (401, 403):
             raise BrawlAPIError(
                 "Accès refusé par l’API Brawl Stars : vérifie ton jeton "
