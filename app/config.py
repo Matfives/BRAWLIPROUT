@@ -11,7 +11,7 @@ from dotenv import dotenv_values
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE = ROOT_DIR / ".env"
-DEFAULT_COLLECT_INTERVAL_SECONDS = 600.0
+DEFAULT_COLLECT_INTERVAL_SECONDS = 900.0
 
 
 class ConfigurationError(ValueError):

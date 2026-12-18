@@ -37,7 +37,7 @@ Renseigne ton jeton dans `.env`. Ajoute ton tag si tu utilises aussi l’espace 
 ```dotenv
 BRAWL_API_TOKEN=
 BRAWL_PLAYER_TAG=
-BRAWL_COLLECT_INTERVAL_SECONDS=600
+BRAWL_COLLECT_INTERVAL_SECONDS=900
 BRAWL_LOCAL_DASHBOARD_ENABLED=1
 BRAWL_SECURE_COOKIES=0
 ```
@@ -435,7 +435,9 @@ le serveur suit le nouveau tag au cycle suivant. L’archive de l’ancien tag r
 continue tant qu’un autre compte ou le réglage historique le suit. La collecte met à jour les objectifs
 des comptes pour les joueurs suivis et réserve la mise à jour des anciens objectifs locaux au tag historique.
 
-Les joueurs sont collectés successivement. Le serveur attend **10 minutes** par défaut après chaque cycle.
+Les joueurs sont collectés successivement. Par défaut, le serveur attend **15 minutes (900 secondes)**
+après la fin de chaque cycle. La durée du cycle et les éventuelles pauses demandées par Supercell
+peuvent donc allonger le délai entre deux collectes d’un même joueur.
 Dans `.env`, `BRAWL_COLLECT_INTERVAL_SECONDS` règle cette attente en secondes. Utilise un nombre
 strictement positif, puis redémarre le serveur pour appliquer la modification. Une valeur absente
 ou invalide utilise l’intervalle par défaut. Les variables déjà définies dans l’environnement
