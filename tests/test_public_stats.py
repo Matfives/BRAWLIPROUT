@@ -164,12 +164,11 @@ def test_public_ranked_pagination_keeps_the_player_and_teammate(client_factory, 
     assert "Page 1 sur 2" in first.text and "Ses coéquipiers" in first.text
     teammate = re.search(r'href="([^"]+)"[^>]*>\s*Maya\s*<small class="roster-period">#TEAM1</small>', first.text)
     assert teammate is not None
-    filtered_link = unescape(teammate[1])
-    assert urlsplit(filtered_link).path == path
-    selected = anonymous.get(filtered_link)
+    assert unescape(teammate[1]) == "/joueurs/TEAM1"
+    selected = anonymous.get(path, params=filters | {"teammate": "#TEAM1"})
     assert selected.context["report"].totals.total == 22 and selected.context["report"].totals.victories == 21
     assert selected.context["report"].recent == shared_ranked_entries[:20]
-    assert 'name="teammate" value="#TEAM1"' in selected.text
+    assert '<option value="#TEAM1" selected>' in selected.text
     following = _link(selected, "Suivante")
     next_page = urlsplit(following)
     assert next_page.path == path and next_page.fragment == "ranked-recent"

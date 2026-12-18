@@ -74,7 +74,7 @@ from app.skin_catalog import (
 )
 from app.skin_collection import read_skin_collection, set_manual_skin
 from app.trophy_chart import present_trophy_chart
-from app.trophy_map_stats import SURVIVOR_FORMATS, TROPHY_MAP_PERIODS, TrophyMapFilters, read_trophy_map_report
+from app.trophy_map_stats import MODE_ICONS, SURVIVOR_FORMATS, TROPHY_MAP_PERIODS, TrophyMapFilters, read_trophy_map_report
 from app.trophy_history import (
     AccountTrophyHistory,
     BrawlerHistory,
@@ -536,6 +536,11 @@ async def ranked_history(
             context["archive_error"] = True
         else:
             context["report"] = report
+            context["chart"] = present_trophy_chart(report.history.points)
+            context["mode_icons"] = MODE_ICONS
+            context["ranked_previews"] = {
+                (row.mode, row.name): find_map_preview(row.name, row.map_ids) for row in report.map_rows
+            }
             context["map_options"] = {name: name for name in report.maps}
             context["battles"] = present_battles(
                 report.recent, player_tag, limit=RANKED_HISTORY_LIMIT, show_rank=False

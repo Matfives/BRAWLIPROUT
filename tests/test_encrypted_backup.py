@@ -1,9 +1,11 @@
 import gzip
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -83,6 +85,8 @@ def test_real_age_round_trip_then_restore_to_an_independent_quarantine_volume(
     verify_database(restored)
     assert read_archive(restored, TAG) == read_archive(source.path, TAG)
     assert read_database(restored, "SELECT trophies FROM account_trophy_points") == [(12345,)]
+    query = "SELECT * FROM ranked_profile_points ORDER BY player_tag, recorded_at"
+    assert read_database(restored, query) == read_database(source.path, query)
     assert accounts.read_favorites(restored, owner) == accounts.read_favorites(source.path, owner)
     assert not is_admin(restored, owner) and not accounts.authenticate(restored, USER, PASSWORD)
     assert not accounts.read_primary_tags(restored) and accounts.read_primary_tags(source.path) == {TAG}
@@ -92,6 +96,23 @@ def test_real_age_round_trip_then_restore_to_an_independent_quarantine_volume(
     with pytest.raises(backups.BackupError, match="existe déjà"):
         backups.recover_backup(encrypted.archive, identity, output, reserve=1, timeout=15)
     assert backups.digest(recovered) == recovered_hash and not list(output.glob(".pending-*"))
+
+
+def test_encrypted_legacy_backup_without_ranked_history_still_recovers(tmp_path, source_database, age_keys):
+    source, _, _ = source_database
+    with closing(sqlite3.connect(source.path)) as db, db:
+        db.execute("DROP TABLE ranked_profile_points")
+    identity, recipient = age_keys[0]
+    root = tmp_path / "legacy"
+    [plain] = backups.create_backup(root, "pre-deploy", PLAN, source, now=WHEN, age_recipient=recipient)
+    encrypted = sealed_bundle(root, plain)
+    recovered = backups.recover_backup(encrypted.archive, identity, tmp_path / "output", reserve=1, timeout=15)
+    restored = tmp_path / "legacy.sqlite3"
+    backups.unpack_verified(recovered, restored, 1)
+    verify_database(restored, quarantine=True)
+    assert read_database(restored, "PRAGMA table_info(ranked_profile_points)") == []
+    assert read_archive(restored, TAG) == read_archive(source.path, TAG)
+    assert read_database(restored, "SELECT COUNT(*) FROM brawliprout_sessions") == [(0,)]
 
 
 def test_recovery_cli_runs_without_docker(tmp_path, encrypted_backup, age_keys, monkeypatch, capsys):

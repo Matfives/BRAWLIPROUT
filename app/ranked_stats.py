@@ -12,7 +12,8 @@ from app.battle_stats import battle_outcome, brawler_choices, brawler_key, brawl
 from app.battle_time import parse_battle_time
 from app.brawler_catalog import brawler_name_key
 from app.config import ConfigurationError, normalize_tag
-from app.presentation import as_dict, battle_mode, present_mode, text_or
+from app.ranked_history import RankedHistory, read_ranked_history
+from app.presentation import as_dict, battle_mode, integer_or_none, present_mode, text_or
 
 RANKED_PERIODS = {
     "all": ("Tout l’historique", None),
@@ -21,6 +22,8 @@ RANKED_PERIODS = {
 }
 COMPARISON_SORTS = {
     "volume": "Entrées décisives",
+    "games": "Parties",
+    "wins": "Victoires",
     "winrate": "Taux de victoire",
 }
 
@@ -49,7 +52,16 @@ class RankedTeammate:
 
 
 @dataclass(frozen=True)
+class RankedLocation:
+    mode: str
+    name: str
+    totals: RankedTotals
+    map_ids: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
 class RankedReport:
+    history: RankedHistory
     archive_has_ranked: bool
     totals: RankedTotals
     recent: list[dict]
@@ -58,6 +70,9 @@ class RankedReport:
     maps: list[str]
     selected_brawler: str
     comparison: list[RankedBrawler]
+    mode_rows: list[RankedLocation]
+    map_rows: list[RankedLocation]
+    teammate_options: dict[str, str]
     teammates: list[RankedTeammate]
     selected_teammate: str
     selected_teammate_name: str
@@ -113,6 +128,10 @@ def read_ranked_report(
     brawler_counts: dict[str, Counter[str]] = defaultdict(Counter)
     teammate_counts: dict[str, Counter[str]] = defaultdict(Counter)
     teammate_names: dict[str, str] = {}
+    mode_counts: dict[str, Counter[str]] = defaultdict(Counter)
+    map_counts: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
+    map_ids: dict[tuple[str, str], dict[int, None]] = defaultdict(dict)
+    teammate_options = {}
     matching = []
     for item, picks, mode, map_name in entries:
         if filters.mode and mode != filters.mode:
@@ -127,19 +146,30 @@ def read_ranked_report(
         outcome = battle_outcome(battle)
         allies = player_teammates(battle, player_tag)
         matches_teammate = not selected_teammate or selected_teammate in allies
-        keys = {brawler_key(brawler_id, name, aliases) for brawler_id, name in picks} if filters.map_name or selected_brawler else set()
-        if filters.map_name and matches_teammate:
+        keys = {brawler_key(brawler_id, name, aliases) for brawler_id, name in picks}
+        # Sur une carte, conserver la comparaison des autres choix du joueur.
+        if matches_teammate and (filters.map_name or not selected_brawler or selected_brawler in keys):
             for key in keys:
                 brawler_counts[key][outcome] += 1
         if selected_brawler and selected_brawler not in keys:
             continue
         for tag, name in allies.items():
-            teammate_counts[tag][outcome] += 1
+            teammate_options[tag] = tag
+            if matches_teammate:
+                teammate_counts[tag][outcome] += 1
             if name:
                 teammate_names.setdefault(tag, name)
         if not matches_teammate:
             continue
         counts[outcome] += 1
+        if mode:
+            mode_counts[mode][outcome] += 1
+        if map_name:
+            pair = (mode, map_name)
+            map_counts[pair][outcome] += 1
+            event_id = integer_or_none(as_dict(item.get("event")).get("id"))
+            if event_id and event_id > 0:
+                map_ids[pair][event_id] = None
         if paginate_all or selected_teammate or len(matching) < RANKED_HISTORY_LIMIT:
             matching.append(item)
 
@@ -152,8 +182,26 @@ def read_ranked_report(
         for tag, outcomes in teammate_counts.items()
     ]
 
+    mode_rows = [
+        RankedLocation(mode, modes[mode], RankedTotals.from_counts(results))
+        for mode, results in mode_counts.items()
+    ]
+    map_rows = [
+        RankedLocation(mode, name, RankedTotals.from_counts(results), tuple(map_ids[mode, name]))
+        for (mode, name), results in map_counts.items()
+    ]
+    for tag, name in teammate_names.items():
+        teammate_options[tag] = f"{name} · {tag}"
+
+    def location_order(row: RankedLocation):
+        return -row.totals.total, row.name.casefold(), row.mode
+
     def comparison_order(row: RankedBrawler):
         by_volume = (-row.totals.decisive, brawler_name_key(row.name), row.key)
+        if comparison_sort == "games":
+            return (-row.totals.total, *by_volume)
+        if comparison_sort == "wins":
+            return (-row.totals.victories, *by_volume)
         if comparison_sort == "winrate":
             winrate = row.totals.winrate
             return (winrate is None, -(winrate or 0), *by_volume)
@@ -163,6 +211,7 @@ def read_ranked_report(
     current_page = min(max(1, page), page_count)
     start = (current_page - 1) * RANKED_HISTORY_LIMIT
     return RankedReport(
+        history=read_ranked_history(path, player_tag, cutoff),
         archive_has_ranked=bool(items),
         totals=RankedTotals.from_counts(counts),
         recent=matching[start:start + RANKED_HISTORY_LIMIT],
@@ -171,6 +220,9 @@ def read_ranked_report(
         maps=sorted(maps, key=lambda name: (name.casefold(), name)),
         selected_brawler=selected_brawler,
         comparison=sorted(comparison, key=comparison_order),
+        mode_rows=sorted(mode_rows, key=location_order),
+        map_rows=sorted(map_rows, key=location_order),
+        teammate_options=_sorted_options(teammate_options),
         teammates=sorted(teammates, key=lambda row: (-row.totals.total, row.name.casefold(), row.tag)),
         selected_teammate=selected_teammate,
         selected_teammate_name=teammate_names.get(selected_teammate, ""),

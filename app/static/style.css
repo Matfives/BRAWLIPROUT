@@ -299,7 +299,9 @@ h1 > span { color: var(--gold); }
 }
 .roster-clear:hover { background: #242831; color: var(--text); }
 .roster-clear:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
-.roster-filters:is(.ranked-filters, .trophy-map-filters) { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
+.roster-filters.ranked-filters { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ranked-filters .ranked-filter-actions { grid-column: 1 / -1; justify-self: end; }
+.roster-filters.trophy-map-filters { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
 .roster-filters.mode-filters { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
 .roster-filters.mode-showdown-filters { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
 .roster-filters.skin-filters { grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) auto auto; }
@@ -864,6 +866,7 @@ h1 > span { color: var(--gold); }
   .roster-filter :is(input, select) { font-size: 16px; }
   .roster-apply { padding-inline: 13px; }
   .roster-filters.ranked-filters { grid-template-columns: minmax(0, 1fr); }
+  .ranked-filters .ranked-filter-actions { justify-self: stretch; }
   .trophy-map-filters .roster-filter select { padding-inline: 7px; }
   .roster-filters.skin-filters { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
   .skin-filters .roster-filter select { padding-inline: 7px; }
@@ -960,3 +963,21 @@ h1 > span { color: var(--gold); }
   .admin-metrics dt { font-size: 12px; overflow-wrap: anywhere; }
   .admin-table :is(th, td) { padding: 8px; }
 }
+
+.ranked-badge { display: flex; align-items: center; gap: 12px; margin-block: 10px; overflow-wrap: anywhere; }
+.ranked-badge strong { color: var(--gold); font-size: 19px; margin-right: 8px; }
+.ranked-badge small { display: block; color: var(--muted); }
+.ranked-emblem {
+  display: grid; place-items: center; flex: 0 0 48px; height: 52px;
+  background: linear-gradient(140deg, #ffe295, var(--gold) 55%, #c28020);
+  color: #242025; clip-path: polygon(50% 0, 98% 20%, 90% 72%, 50% 100%, 10% 72%, 2% 20%);
+}
+
+.ranked-location { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.ranked-location img { width: 42px; height: 48px; object-fit: contain; flex: none; }
+.ranked-location small { display: block; color: var(--muted); font-weight: 500; }
+
+#elo-title { padding: 16px 18px 0; font-size: 19px; }
+#elo-title + .comparison-hint { margin: 6px 18px 10px; }
+:is(#ranked-modes, #ranked-cartes) .heading-with-count { flex-direction: row; align-items: center; justify-content: flex-start; }
+#coequipiers .comparison-hint { margin: 8px 0 14px; }
