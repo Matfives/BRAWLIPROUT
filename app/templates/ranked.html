@@ -37,7 +37,7 @@
     {{ filter_select('mode', 'Mode', report.modes, filters.mode, 'Tous les modes') }}
     {{ filter_select('map', 'Carte', map_options, filters.map_name, 'Toutes les cartes') }}
     {% if comparison_sort != 'volume' %}<input type="hidden" name="comparison_sort" value="{{ comparison_sort }}">{% endif %}
-    {% if report.selected_teammate %}<input type="hidden" name="teammate" value="{{ report.selected_teammate }}">{% endif %}
+    {{ filter_select('teammate', 'Coéquipier', report.teammate_options, report.selected_teammate, 'Tous les coéquipiers') }}
     <div class="ranked-filter-actions">
       <button class="refresh-button roster-apply" type="submit">Appliquer</button>
       <a class="ranked-reset" href="{{ ranked_url }}">Réinitialiser</a>
@@ -83,8 +83,9 @@
     {% include 'trophy_chart.html' %}
   </section>
   {% endif %}
-  {% include 'ranked_teammates.html' %}
   {% include 'ranked_comparison.html' %}
+  {% include 'ranked_locations.html' %}
+  {% include 'ranked_teammates.html' %}
 
   {% if battles or report.selected_teammate %}
   <section class="history" id="ranked-recent" aria-labelledby="ranked-recent-title">

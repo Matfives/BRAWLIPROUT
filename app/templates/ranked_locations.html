@@ -1,0 +1,47 @@
+{% from 'ranked_cells.html' import result_cells %}
+{% from 'table_sort.html' import sort_heading, sort_key %}
+{% from 'trophy_map_components.html' import map_image with context %}
+
+{% for key, label, rows in [('modes', 'Mode', report.mode_rows), ('cartes', 'Carte', report.map_rows)] if rows %}
+{% set is_map = key == 'cartes' %}
+<section class="history" id="ranked-{{ key }}" aria-labelledby="ranked-{{ key }}-title">
+  <div class="section-heading heading-with-count">
+    <h2 id="ranked-{{ key }}-title">{{ label }}s{% if is_map and filters.mode in report.modes %} · {{ report.modes[filters.mode] }}{% endif %}</h2>
+    <span class="count">{{ rows | length }}</span>
+  </div>
+  <div class="roster-panel">
+    <table class="roster-table ranked-comparison-table" role="table" aria-labelledby="ranked-{{ key }}-title" data-sortable>
+      <thead role="rowgroup">
+        <tr role="row">
+          {{ sort_heading(label, 'text') }}
+          {{ sort_heading('Taux de victoire') }}
+          {{ sort_heading('Parties', order='descending') }}
+          {{ sort_heading('Victoires') }}
+          {{ sort_heading('Défaites') }}
+          {{ sort_heading('Égalités') }}
+          {{ sort_heading('Résultats inconnus') }}
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {% for row in rows %}
+        {% set query = dict(ranked_query, mode=row.mode, map=row.name) if is_map else dict(ranked_query, mode=row.mode) %}
+        <tr role="row">
+          <th scope="row" role="rowheader" {{ sort_key(row.name) }}>
+            <a class="brawler-link ranked-location" href="{{ ranked_url }}?{{ query | urlencode }}#{{ 'comparaison-brawlers' if is_map else 'ranked-cartes' }}">
+              {% if is_map %}
+                {% set preview = ranked_previews[row.mode, row.name] %}
+                {% if preview %}{{ map_image(preview, lazy=true) }}{% endif %}
+              {% elif row.mode in mode_icons %}
+                <img src="{{ url_for('static', path='mode-icons/' ~ row.mode ~ '.webp').path }}" alt="" width="42" height="42" loading="lazy">
+              {% endif %}
+              <span>{{ row.name }}<small>{{ report.modes.get(row.mode, 'Mode inconnu') if is_map else 'Voir les cartes' }}</small></span>
+            </a>
+          </th>
+          {{ result_cells(row.totals) }}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endfor %}

@@ -1,0 +1,14 @@
+{% from 'table_sort.html' import sort_key %}
+{% macro result_cells(totals, label='Parties') %}
+{% set winrate = totals.winrate %}
+          <td class="comparison-rate" role="cell" {{ sort_key(winrate) }}>
+            {% if winrate is none %}<span class="muted">—</span>{% else %}
+            <strong>{{ winrate | format_percent }} · {{ totals.victories | format_number }}/{{ totals.decisive | format_number }}</strong>
+            {% endif %}
+          </td>
+          <td role="cell" {{ sort_key(totals.total) }}><span class="mobile-label" aria-hidden="true">{{ label }}</span>{{ totals.total | format_number }}</td>
+          <td role="cell" class="positive" {{ sort_key(totals.victories) }}><span class="mobile-label" aria-hidden="true">Victoires</span>{{ totals.victories | format_number }}</td>
+          <td role="cell" class="negative" {{ sort_key(totals.defeats) }}><span class="mobile-label" aria-hidden="true">Défaites</span>{{ totals.defeats | format_number }}</td>
+          <td role="cell" {{ sort_key(totals.draws) }}><span class="mobile-label" aria-hidden="true">Égalités</span>{{ totals.draws | format_number }}</td>
+          <td role="cell" {{ sort_key(totals.unknown) }}><span class="mobile-label" aria-hidden="true">Inconnus</span>{{ totals.unknown | format_number }}</td>
+{% endmacro %}
