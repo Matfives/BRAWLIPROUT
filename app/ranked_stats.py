@@ -12,6 +12,7 @@ from app.battle_stats import battle_outcome, brawler_choices, brawler_key, brawl
 from app.battle_time import parse_battle_time
 from app.brawler_catalog import brawler_name_key
 from app.config import ConfigurationError, normalize_tag
+from app.ranked_history import RankedHistory, read_ranked_history
 from app.presentation import as_dict, battle_mode, present_mode, text_or
 
 RANKED_PERIODS = {
@@ -50,6 +51,7 @@ class RankedTeammate:
 
 @dataclass(frozen=True)
 class RankedReport:
+    history: RankedHistory
     archive_has_ranked: bool
     totals: RankedTotals
     recent: list[dict]
@@ -163,6 +165,7 @@ def read_ranked_report(
     current_page = min(max(1, page), page_count)
     start = (current_page - 1) * RANKED_HISTORY_LIMIT
     return RankedReport(
+        history=read_ranked_history(path, player_tag, cutoff),
         archive_has_ranked=bool(items),
         totals=RankedTotals.from_counts(counts),
         recent=matching[start:start + RANKED_HISTORY_LIMIT],

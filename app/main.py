@@ -536,6 +536,7 @@ async def ranked_history(
             context["archive_error"] = True
         else:
             context["report"] = report
+            context["chart"] = present_trophy_chart(report.history.points)
             context["map_options"] = {name: name for name in report.maps}
             context["battles"] = present_battles(
                 report.recent, player_tag, limit=RANKED_HISTORY_LIMIT, show_rank=False
