@@ -1,0 +1,8 @@
+services:
+  caddy:
+    # Remplacer les publications de production. Docker attribue les ports hôtes.
+    ports: !override
+      - target: 80
+        host_ip: 127.0.0.1
+      - target: 443
+        host_ip: 127.0.0.1

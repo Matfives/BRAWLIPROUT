@@ -32,8 +32,8 @@ def check_archive():
 
 
 class FixtureTLSConnection(HTTPSConnection):
-    def __init__(self, hostname, address, ca_file):
-        super().__init__(hostname, context=ssl.create_default_context(cafile=ca_file), timeout=5)
+    def __init__(self, hostname, address, ca_file, port=443):
+        super().__init__(hostname, port=port, context=ssl.create_default_context(cafile=ca_file), timeout=5)
         self.address = address
 
     def connect(self):
@@ -41,9 +41,9 @@ class FixtureTLSConnection(HTTPSConnection):
         self.sock = self._context.wrap_socket(raw_socket, server_hostname=self.host)
 
 
-def print_fingerprints(ca_file, *hostnames):
+def print_fingerprints(ca_file, port, *hostnames):
     for hostname in hostnames:
-        with closing(FixtureTLSConnection(hostname, "127.0.0.1", ca_file)) as connection:
+        with closing(FixtureTLSConnection(hostname, "127.0.0.1", ca_file, int(port))) as connection:
             connection.connect()
             print(sha256(connection.sock.getpeercert(binary_form=True)).hexdigest())
 
