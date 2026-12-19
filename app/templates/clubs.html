@@ -38,7 +38,8 @@
   <div>
     {% if club.badgeId is integer and club.badgeId > 0 %}<img src="https://cdn.brawlify.com/club-badges/regular/{{ club.badgeId }}.png" alt="Emblème" width="64" height="64" referrerpolicy="no-referrer">{% endif %}
     <div class="eyebrow">{{ club.tag }} · {{ {'open':'Ouvert','closed':'Fermé','inviteOnly':'Sur invitation'}.get(club.type, club.type or 'Type inconnu') }}</div>
-    <h1>{{ club.name }}</h1><p>{{ club.description }}</p>
+    <h1>{{ club.name }}</h1>
+    <a class="ranked-reset" href="/recaps?tag={{ key[1:] }}&amp;type_bilan=club">Récap du club</a><p>{{ club.description }}</p>
     {% for member in members if member.role == 'president' %}<p>Présidence · <a class="brawler-link" href="/joueurs/{{ member.tag[1:] }}">{{ member.name }}</a></p>{% endfor %}
     <small class="muted">Relevé du {{ stamp | paris_datetime }} · {{ 'Suivi actif' if active_tracking else 'Consultation ponctuelle' }} · {{ club.requiredTrophies if club.requiredTrophies is integer else '—' }} trophées requis</small>
   </div>

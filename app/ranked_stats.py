@@ -97,6 +97,16 @@ def read_ranked_report(
     """Construit choix, bilan, comparaison et lignes récentes depuis la même lecture SQLite."""
     player_tag = normalize_tag(player_tag)
     items = read_ranked_battles(path, player_tag, limit=None)
+    return summarize_entries(items, player_tag, filters, comparison_sort=comparison_sort, page=page,
+                             paginate_all=paginate_all, now=now, history_path=path)
+
+
+def summarize_entries(
+    items: list[dict], player_tag: str, filters: RankedFilters, *,
+    comparison_sort: str = "volume", page: int = 1, paginate_all: bool = False,
+    now: datetime | None = None, history_path: Path | None = None,
+) -> RankedReport:
+    """Agrège aussi une sélection calendaire déjà bornée, sans relire le journal."""
     modes: dict[str, str] = {}
     maps: set[str] = set()
     entries = []
@@ -211,7 +221,7 @@ def read_ranked_report(
     current_page = min(max(1, page), page_count)
     start = (current_page - 1) * RANKED_HISTORY_LIMIT
     return RankedReport(
-        history=read_ranked_history(path, player_tag, cutoff),
+        history=read_ranked_history(history_path, player_tag, cutoff) if history_path else RankedHistory(),
         archive_has_ranked=bool(items),
         totals=RankedTotals.from_counts(counts),
         recent=matching[start:start + RANKED_HISTORY_LIMIT],

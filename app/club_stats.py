@@ -60,7 +60,7 @@ def roster(club):
     return {m["tag"]: m for m in club["members"]}
 
 
-def membership(points):
+def membership(points, *, limit=30):
     seen, events, pending = {}, [], {}
     previous = None
     for club, stamp in points:
@@ -81,17 +81,17 @@ def membership(points):
                 events.append((stamp, old, "Départ confirmé"))
         pending = {t: m for t, m in (previous or {}).items() if t not in current}
         previous = current
-    return seen, events[:-31:-1]
+    return seen, events[::-1][:limit]
 
 
-def player_data(path, members, start, end):
+def player_data(path, members, start, end, *, profiles=True):
     grouped = {label: defaultdict(Counter) for label in ("Brawlers", "Modes", "Cartes")}
     total = Counter()
     if path.is_file() and members:
         with closing(open_read_only(path)) as db:
             names = tables(db)
             marks = ",".join("?" for _ in members)
-            if "ranked_profile_points" in names:
+            if profiles and "ranked_profile_points" in names:
                 for tag, rank, elo in db.execute(f"""
                     SELECT player_tag,rank_name,elo FROM ranked_profile_points
                     WHERE (player_tag,recorded_at) IN (
@@ -99,7 +99,7 @@ def player_data(path, members, start, end):
                         WHERE player_tag IN ({marks}) GROUP BY player_tag)
                 """, tuple(members)):
                     members[tag].update(rank=rank, elo=elo)
-            if "brawler_trophy_points" in names and any(
+            if profiles and "brawler_trophy_points" in names and any(
                 row[1] == "prestige" for row in db.execute("PRAGMA table_info(brawler_trophy_points)")
             ):
                 for tag, prestige in db.execute(f"""
