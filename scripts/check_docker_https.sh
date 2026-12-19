@@ -2,6 +2,10 @@
 set -Eeuo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# Les deux scénarios vérifient des sous-réseaux fixes. Sérialiser les exécutions
+# sur un même hôte Linux, y compris depuis des copies distinctes du dépôt.
+exec 9>>/tmp/brawliprout-check-docker-https.lock
+flock 9
 project="brawliprout-https-$$-$RANDOM"
 scratch="$(mktemp -d)"
 network="${project}_proxy"
@@ -16,7 +20,8 @@ export BRAWL_CADDY_ALIASES="${aliases[*]}"
 url="https://$BRAWL_HOSTNAME"
 
 compose() {
-    docker compose --env-file .env.example -p "$project" -f compose.yaml -f compose.prod.yaml "$@"
+    docker compose --env-file .env.example -p "$project" -f compose.yaml -f compose.prod.yaml \
+        -f scripts/compose.https-test.yaml "$@"
 }
 
 cleanup() {
@@ -35,14 +40,27 @@ trap 'printf "Échec du contrôle HTTPS à la ligne %s.\n" "$LINENO" >&2' ERR
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+host_port() {
+    local binding
+    binding="$(compose port caddy "$1")" || return 1
+    if [[ ! "$binding" =~ ^127\.0\.0\.1:([1-9][0-9]{0,4})$ ]]; then
+        printf 'Publication Caddy inattendue pour le port %s : %s\n' "$1" "$binding" >&2
+        return 1
+    fi
+    printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
 https() {
+    # Garder les URL, Host et SNI de production pour vérifier les redirections.
     curl --silent --show-error --noproxy '*' --max-time 5 \
-        --cacert "$scratch/root.crt" --resolve "$BRAWL_HOSTNAME:443:127.0.0.1" \
-        --resolve "${aliases[0]}:443:127.0.0.1" --resolve "${aliases[1]}:443:127.0.0.1" "$@"
+        --cacert "$scratch/root.crt" --connect-to ":443:127.0.0.1:$https_port" "$@"
 }
 
 wait_for_home() {
     local status
+    # Docker peut réattribuer les ports au redémarrage ou à la recréation.
+    http_port="$(host_port 80)"
+    https_port="$(host_port 443)"
     for _ in {1..30}; do
         if [[ ! -s "$scratch/root.crt" ]]; then
             compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$scratch/root.crt" 2>/dev/null || true
@@ -89,7 +107,7 @@ PY
 check_https() {
     local alias cookie attribute
     test "$(curl --silent --show-error --noproxy '*' --max-time 5 \
-        --resolve "$BRAWL_HOSTNAME:80:127.0.0.1" -o /dev/null -w '%{http_code} %{redirect_url}' \
+        --connect-to ":80:127.0.0.1:$http_port" -o /dev/null -w '%{http_code} %{redirect_url}' \
         "http://$BRAWL_HOSTNAME/")" = "308 $url/"
     test "$(https -o /dev/null -w '%{http_code}' "$url/local/tableau-de-bord")" = 404
     for alias in "${aliases[@]}"; do
@@ -105,7 +123,7 @@ check_https() {
 }
 
 fingerprints() {
-    python3 "$fixture" fingerprints "$scratch/root.crt" "$BRAWL_HOSTNAME" "${aliases[@]}"
+    python3 "$fixture" fingerprints "$scratch/root.crt" "$https_port" "$BRAWL_HOSTNAME" "${aliases[@]}"
 }
 
 mounts() {
