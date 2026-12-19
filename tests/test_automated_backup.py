@@ -18,6 +18,7 @@ from app.account_pages import SESSION_COOKIE
 from app.account_security import AccountSecurity
 from app.admin_access import is_admin, set_admin
 from app.battle_archive import read_archive, save_battles
+from app.clubs import change as change_club
 from app.prestige_goals import read_prestige_goals, save_prestige_goal
 from app.ranked_history import save_ranked_profile
 from app.skin_collection import read_skin_collection, set_manual_skin
@@ -62,6 +63,9 @@ def source_database(archive_path, battlelog):
     save_ranked_profile(archive_path, TAG, {"rankedRank": 1}, WHEN - timedelta(days=1))
     save_ranked_profile(archive_path, TAG, {"rankedRankName": "Or I", "rankedElo": 3010, "rankedSeasonId": 2}, WHEN)
     save_ranked_profile(archive_path, "#ABC", {"rankedElo": 0}, WHEN)
+    club = {"tag": "#ABC", "name": "Orage", "members": [], "trophies": 0}
+    for action in ("favorite", "follow"):
+        change_club(archive_path, token, "#ABC", action, (club, WHEN))
     return LocalSource(archive_path), token, owner.id
 
 

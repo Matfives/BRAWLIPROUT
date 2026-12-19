@@ -507,6 +507,10 @@ Le compteur **N parties archivées** est lu dans SQLite pour le tag configuré. 
 conserve les parties après un redémarrage. Si le journal ne répond plus, la page affiche
 jusqu’à cinq parties issues de l’archive avec une indication de leur provenance.
 
+## Clubs et e-sport
+
+Depuis **Clubs** (`/clubs`), recherche un tag pour ouvrir la fiche et comparer les membres. Les favoris et le suivi automatique se gèrent séparément. Consulte [les règles de calcul, les quotas et la procédure de reprise](docs/clubs.md).
+
 ## Classé V2
 
 Sur `/ranked` ou `/joueurs/TAG/ranked`, le bilan exploite toutes les entrées archivées de type `soloRanked` et `teamRanked`. Le journal affiche 20 entrées par page. Trie les tableaux en cliquant sur les en-têtes. Choisis un mode pour consulter ses cartes, puis une carte pour comparer les brawlers. Sur une carte, la comparaison conserve les autres brawlers et met le choix actif en évidence. Le taux de victoire divise les victoires par les victoires plus les défaites. Un tiret indique qu’aucune partie n’est décisive.

@@ -19,7 +19,32 @@ REQUIRED_COLUMNS = {
     "brawliprout_favorites": {"account_id", "player_tag", "player_name"},
     "battles": {"player_tag", "battle_key", "battle_time", "payload"},
 }
-APPLICATION_TABLES = REQUIRED_COLUMNS.keys() | {
+# Définitions communes à la création et à la validation autonome sur l’hôte.
+CLUB_SCHEMA = {
+    "club_preferences": """
+        CREATE TABLE club_preferences (
+            account_id INTEGER NOT NULL REFERENCES brawliprout_accounts(id) ON DELETE CASCADE,
+            tag TEXT NOT NULL, name TEXT NOT NULL,
+            favorite INTEGER NOT NULL CHECK(favorite IN (0,1)),
+            tracking INTEGER NOT NULL CHECK(tracking IN (0,1)),
+            PRIMARY KEY(account_id, tag)
+        ) WITHOUT ROWID""",
+    "club_snapshots": """
+        CREATE TABLE club_snapshots (
+            tag TEXT NOT NULL, observed TEXT NOT NULL, payload TEXT NOT NULL,
+            PRIMARY KEY(tag, observed)
+        ) WITHOUT ROWID""",
+}
+
+
+def verify_club_schema(db: sqlite3.Connection) -> None:
+    for name, sql in CLUB_SCHEMA.items():
+        row = db.execute("SELECT sql FROM sqlite_schema WHERE name=? COLLATE NOCASE", (name,)).fetchone()
+        if row and (not row[0] or row[0].split() != sql.split()):
+            raise InvalidBackup("Schéma de club incompatible.")
+
+
+APPLICATION_TABLES = CLUB_SCHEMA.keys() | REQUIRED_COLUMNS.keys() | {
     "ranked_profile_points", "account_trophy_points", "brawler_trophy_points", "account_prestige_trophy_points",
     "account_prestige_trophy_points_v2", "prestige_goals", "account_prestige_goals",
     "player_skins", "account_skin_declarations", "brawliprout_admins", "brawliprout_attempt_limits",
@@ -94,6 +119,7 @@ def verify_quarantine_schema(db: sqlite3.Connection) -> None:
         if table in APPLICATION_TABLES and any(row[-1] for row in db.execute(f"PRAGMA table_xinfo({table})")):
             raise InvalidBackup("Le schéma de reprise contient une colonne générée ou masquée.")
     verify_ranked_schema(db)
+    verify_club_schema(db)
     known_trigger = " ".join(RETIRE_DELETION_CODE.replace(" IF NOT EXISTS", "", 1).split())
     for (definition,) in db.execute("SELECT sql FROM sqlite_schema WHERE type = 'trigger'"):
         if not isinstance(definition, str) or " ".join(definition.split()) != known_trigger:
@@ -110,6 +136,7 @@ def verify_database(path: Path, *, quarantine: bool = False) -> None:
                 verify_quarantine_schema(db)
             else:
                 verify_ranked_schema(db)
+                verify_club_schema(db)
             if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise InvalidBackup("Le contrôle d’intégrité SQLite a échoué.")
             if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
@@ -148,6 +175,8 @@ def prepare_restored_database(path: Path, *, quarantine: bool = False) -> None:
                     "email_verified_at", "email", "email_key", "primary_tag", "primary_name",
                 ) if name in columns)
                 db.execute(f"UPDATE brawliprout_accounts SET {', '.join(assignments)}", ("!restauration-bloquee",))
+                if "club_preferences" in tables:
+                    db.execute("UPDATE club_preferences SET tracking=0")
                 if "brawliprout_admins" in tables:
                     db.execute("DELETE FROM brawliprout_admins")
                 db.commit()

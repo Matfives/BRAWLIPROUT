@@ -25,6 +25,10 @@ Cette étape concerne uniquement une installation qui a utilisé la version inte
 3. L’import lit la source sans la modifier. Il conserve les nouveaux points et l’heure de confirmation la plus récente pour les doublons identiques. Une même clé joueur et date portant des valeurs contradictoires annule toute la transaction. En cas d’erreur, conserve les deux fichiers et examine le conflit avant de reprendre.
 4. Contrôle les historiques et vérifie une nouvelle sauvegarde restaurée en quarantaine avant de reprendre la collecte. La source séparée reste intacte.
 
+## Clubs V1
+
+Les [relevés et préférences des clubs](clubs.md#sqlite-et-exploitation) utilisent la même base. Actualise le validateur de l’hôte et le poste de reprise avant le premier suivi. En quarantaine, contrôle que tous les suivis automatiques de clubs sont désactivés et que les favoris sont conservés.
+
 ## Conservation
 
 | Dossier | Création | Durée par défaut |

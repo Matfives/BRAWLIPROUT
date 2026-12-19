@@ -19,6 +19,7 @@ from app.accounts import read_primary_tags
 from app.battle_archive import ArchiveWrite, save_battles
 from app.brawl_api import BrawlAPIError, BrawlClient
 from app.config import ConfigurationError, Settings, load_automatic_config
+from app.clubs import ClubService
 from app.collection_metrics import CollectionMetrics, Cycle
 from app.prestige_goals import mark_reached_goals
 from app.ranked_history import save_ranked_profile
@@ -99,6 +100,7 @@ class Collector:
         self._latest: dict[str, CollectionResult] = {}
         self._personal_requests: set[str] = set()
         self.metrics = CollectionMetrics()
+        self.clubs = ClubService(archive_path, client_factory, self.metrics)
 
     def is_collecting(self, player_tag: str) -> bool:
         return player_tag in self._in_flight

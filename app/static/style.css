@@ -981,3 +981,32 @@ h1 > span { color: var(--gold); }
 #elo-title + .comparison-hint { margin: 6px 18px 10px; }
 :is(#ranked-modes, #ranked-cartes) .heading-with-count { flex-direction: row; align-items: center; justify-content: flex-start; }
 #coequipiers .comparison-hint { margin: 8px 0 14px; }
+
+.club-intro, .club-groups, .club-line, .club-leaders { overflow-wrap: anywhere; }
+.club-intro img { float: left; object-fit: contain; margin-right: 14px; }
+.club-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.club-actions button, .club-line button { background: var(--surface); cursor: pointer; }
+.club-table { min-width: 930px; table-layout: auto; }
+.club-table th:last-child { width: auto; }
+.club-table [hidden] { display: none; }
+.club-table tbody th { position: sticky; left: 0; background: var(--surface); min-width: 115px; max-width: 160px; overflow-wrap: anywhere; }
+.club-line { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; padding-block: 10px; border-bottom: 1px solid var(--border); }
+.club-groups { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr)); gap: 12px; }
+.club-groups > div, .club-leaders { background: var(--surface); border-radius: 12px; padding: 14px; font-size: 13px; }
+.club-groups h3 { color: var(--gold); margin-top: 0; }
+.club-leaders { display: flex; gap: 24px; flex-wrap: wrap; list-style-position: inside; }
+
+.club-table :is(th,td) { padding: 12px 9px; }
+.club-table th:first-child { width: auto; }
+.club-intro + .ranked-counts dd { font-size: clamp(16px, 4vw, 24px); }
+.club-intro ~ .history p { margin-block: 12px; }
+.club-intro ~ .history .roster-filter { max-width: 24rem; margin-block: 14px; }
+@media (max-width: 960px) {
+  .club-table, .club-table tbody, .club-table[data-sortable] thead { display: block; min-width: 0; }
+  .club-table[data-sortable] thead tr { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; }
+  .club-table[data-sortable] thead th { width: auto; padding: 0; }
+  .club-table tbody tr:not([hidden]) { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: 12px; gap: 12px 6px; }
+  .club-table tbody th { grid-column: 1 / -1; position: static; max-width: none; background: transparent; }
+  .club-table tbody :is(th,td) { text-align: left; padding: 0; }
+  .club-table td::before { content: attr(data-label); display: block; font-size: 10px; color: var(--muted); font-weight: 500; margin-bottom: 4px; }
+}
