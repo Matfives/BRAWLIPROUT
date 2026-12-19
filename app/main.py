@@ -17,6 +17,7 @@ from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, cur
 from app.account_prestige_trophies import (
     AccountPrestigeTrophyHistory, read_account_prestige_trophy_history,
 )
+from app.club_pages import club_router
 from app.admin_pages import admin_page_context, admin_router
 from app.settings_pages import settings_router
 from app.analytics import analytics_context
@@ -100,6 +101,7 @@ async def lifespan(app: FastAPI):
     validate_configured_proxy_network()
     collector = app.state.collector
     collector.archive_path.parent.mkdir(parents=True, exist_ok=True)
+    clubs = asyncio.create_task(collector.clubs.run(), name="club-schedule")
     schedule = asyncio.create_task(
         collect_periodically(collector, load_collect_interval()), name="brawl-collect-schedule"
     )
@@ -107,7 +109,8 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         schedule.cancel()
-        await asyncio.gather(schedule, return_exceptions=True)
+        clubs.cancel()
+        await asyncio.gather(schedule, clubs, return_exceptions=True)
         await collector.aclose()
 
 
@@ -1195,6 +1198,7 @@ async def _brawler_detail_response(
 app.include_router(local_pages)
 app.include_router(player_pages)
 app.include_router(public_stats)
+app.include_router(club_router(templates))
 app.include_router(account_router(templates))
 app.include_router(settings_router(templates))
 

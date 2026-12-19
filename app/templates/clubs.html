@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+{% from 'table_sort.html' import sort_heading, sort_key %}
+{% block title %}{{ club.name if club else 'Clubs' }} — BRAWLIPROUT{% endblock %}
+{% block navigation %}<a href="/">Joueurs</a>{% endblock %}
+{% macro rate(value) %}{{ value | format_percent if value is not none else '—' }}{% endmacro %}
+{% macro delta(value) %}<strong class="{{ 'positive' if value and value > 0 else 'negative' if value else 'muted' }}">{{ '%+d' | format(value) if value is not none else '—' }}</strong>{% endmacro %}
+{% macro action(tag, key, label) %}
+<form method="post" action="/clubs/{{ tag[1:] }}">
+  <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+  <button class="ranked-reset" name="action" value="{{ key }}">{{ label }}</button>
+</form>
+{% endmacro %}
+{% block content %}
+<script src="/static/clubs.js" defer></script>
+{% if error %}<p class="registration-status" role="alert">{{ error }}</p>{% endif %}
+{% if not club %}
+<section class="search-home">
+  <h1>Rechercher <span>un club</span></h1>
+  <form class="roster-filters player-search-form" action="/clubs" data-club-search>
+    <label class="roster-filter">Tag du club<span class="roster-search-box"><input type="search" name="tag" placeholder="#8PLY09" required maxlength="16"></span></label>
+    <button class="refresh-button roster-apply">Rechercher</button>
+  </form>
+  <p class="intro-text">La recherche consulte le club. Les favoris créent un raccourci. Active le suivi pour enregistrer les trophées et la composition toutes les {{ interval }} minutes, dans la limite de {{ limit }} clubs par compte.</p>
+  {% if not signed_in_account %}<a class="brawler-link" href="/connexion">Se connecter pour gérer ses clubs</a>{% endif %}
+</section>
+{% if signed_in_account and saved is defined %}
+{% for field,title in [('favorite','Mes favoris'),('tracking','Mes suivis')] %}
+<section class="history"><h2>{{ title }}</h2>
+{% for tag, item in saved.items() if item[field] %}
+<div class="club-line"><a class="brawler-link" href="/clubs/{{ tag[1:] }}">{{ item.name }} · {{ tag }}</a>
+{{ action(tag, 'remove' if field == 'favorite' else 'stop', 'Retirer' if field == 'favorite' else 'Arrêter le suivi') }}</div>
+{% else %}<p class="muted">Aucun club pour le moment.</p>{% endfor %}
+</section>
+{% endfor %}
+{% endif %}
+{% else %}
+<section class="intro club-intro">
+  <div>
+    {% if club.badgeId is integer and club.badgeId > 0 %}<img src="https://cdn.brawlify.com/club-badges/regular/{{ club.badgeId }}.png" alt="Emblème" width="64" height="64" referrerpolicy="no-referrer">{% endif %}
+    <div class="eyebrow">{{ club.tag }} · {{ {'open':'Ouvert','closed':'Fermé','inviteOnly':'Sur invitation'}.get(club.type, club.type or 'Type inconnu') }}</div>
+    <h1>{{ club.name }}</h1><p>{{ club.description }}</p>
+    {% for member in members if member.role == 'president' %}<p>Présidence · <a class="brawler-link" href="/joueurs/{{ member.tag[1:] }}">{{ member.name }}</a></p>{% endfor %}
+    <small class="muted">Relevé du {{ stamp | paris_datetime }} · {{ 'Suivi actif' if active_tracking else 'Consultation ponctuelle' }} · {{ club.requiredTrophies if club.requiredTrophies is integer else '—' }} trophées requis</small>
+  </div>
+  <div class="club-actions">
+  {% if signed_in_account %}
+    {{ action(key, 'remove' if pref.favorite else 'favorite', 'Retirer des favoris' if pref.favorite else 'Ajouter aux favoris') }}
+    {{ action(key, 'stop' if pref.tracking else 'follow', 'Arrêter mon suivi' if pref.tracking else 'Activer mon suivi') }}
+  {% else %}<a href="/connexion" class="ranked-reset">Se connecter pour suivre</a>{% endif %}
+  </div>
+</section>
+<dl class="ranked-counts">
+  <div><dt>Trophées</dt><dd>{{ club.trophies | format_number }}</dd></div>
+  <div><dt>Membres</dt><dd>{{ members|length }} / 30</dd></div>
+  {% for d,label in [(1,'24 h'),(7,'7 jours'),(30,'30 jours')] %}<div><dt>Variation · {{ label }}</dt><dd>{{ delta(changes[d]) }}</dd></div>{% endfor %}
+</dl>
+<section class="history">
+  <div class="section-heading"><h2>Évolution du club</h2>
+    <nav class="period-picker">{% for d,label in [(1,'24 h'),(7,'7 jours'),(30,'30 jours')] %}<a href="?days={{ d }}"{% if days == d %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  </div>
+  {% if window|length > 1 %}
+  <p class="muted">Le total inclut les mouvements d’effectif. Comparaison des membres présents aux deux relevés du {{ window[0][1]|paris_datetime }} au {{ window[-1][1]|paris_datetime }}.</p>
+  <div class="chart-panel">{% set chart_title = 'Trophées du club' %}{% include 'trophy_chart.html' %}</div>
+  <details class="trophy-reports"><summary>Effectif · {{ window[0][0].members|length }} → {{ window[-1][0].members|length }} membres</summary>
+  {% for c,t in window|reverse %}<p>{{ t|paris_datetime }} · {{ c.members|length }} membres</p>{% endfor %}</details>
+  {% else %}<p class="muted">Deux relevés sont nécessaires sur la période. Le suivi enregistre une composition toutes les {{ interval }} minutes. Un tiret indique une donnée indisponible.</p>{% endif %}
+</section>
+<section class="history">
+  <h2>Membres · {{ days }} j</h2>
+  {% if measured %}<p>{{ leaders|length }} en progression · {{ down }} en baisse sur {{ measured }} comparables</p>
+  <ol class="club-leaders">{% for m in leaders[:5] %}<li>{{ m.name }} {{ delta(m.delta) }}</li>{% endfor %}</ol>{% endif %}
+  {% if members %}
+  <label class="roster-filter">Rechercher un pseudo<span class="roster-search-box"><input type="search" id="club-filter" placeholder="Pseudo"></span></label>
+  <p class="muted">Le suivi individuel indique les profils inscrits à la collecte. Les parties comptent toutes les participations archivées. Le prestige additionne les derniers niveaux connus par brawler. — indique une valeur indisponible.</p>
+  <div class="roster-panel" tabindex="0"><table class="roster-table club-table" data-sortable>
+    <thead><tr>{% for label in ['Joueur','Rôle','Trophées','Variation','Prestige','Rang','ELO','Parties','Winrate classé','Suivi'] %}{{ sort_heading(label, 'text' if loop.index in [1,2,6,10] else 'number') }}{% endfor %}</tr></thead>
+    <tbody>{% for m in members %}
+      {% set role=roles.get(m.role,m.role) %}
+      <tr data-member="{{ m.name }}">
+        <th scope="row" {{ sort_key(m.name) }}><a class="brawler-link" href="/joueurs/{{ m.tag[1:] }}">{{ m.name }}</a><small class="roster-period">{{ m.tag }}</small></th>
+        <td data-label="Rôle" {{ sort_key(role) }}>{{ role }}</td><td data-label="Trophées" {{ sort_key(m.trophies) }}>{{ m.trophies | format_number }}</td>
+        <td data-label="Variation" {{ sort_key(m.delta) }}>{{ delta(m.delta) }}</td>
+        {% for val in [m.prestige,m.rank,m.elo,m.games] %}<td data-label="{{ ['Prestige','Rang','ELO','Parties'][loop.index0] }}" {{ sort_key(val) }}>{{ val if val is not none and val != '' else '—' }}</td>{% endfor %}
+        <td data-label="Winrate" {{ sort_key(m.rate) }}>{{ rate(m.rate) }}</td><td data-label="Suivi" {{ sort_key(m.tracked) }}>{{ 'Individuel' if m.tracked else 'Club seul' }}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div><p id="club-empty" hidden>Aucun pseudo correspondant.</p>
+  {% else %}<p>Ce club est vide.</p>{% endif %}
+</section>
+<section class="history">
+  <h2>Performances collectives · {{ days }} j</h2>
+  <p>Suivi individuel de {{ tracked }} sur {{ members|length }} membres · {{ active }} actifs dans les archives · {{ games }} participations tous modes</p>
+  <p class="muted">Les archives peuvent être partielles et inclure des parties antérieures à l’arrivée au club. Chaque joueur compte une participation par partie, même lors d’un match commun.</p>
+  <div class="ranked-winrate"><p>{{ totals.total }} participations classées · {{ totals.victories }} victoires · {{ totals.defeats }} défaites</p><strong>{{ rate(totals.winrate) }}</strong></div>
+  <p>Rangs connus {% for rank,n in ranks.items() %} · {{ rank }} ({{ n }}){% else %} · —{% endfor %}</p>
+  <p class="muted">Classement par victoires, puis par participations.</p>
+  <div class="club-groups">{% for label, rows in groups.items() %}
+    <div><h3>{{ label }}</h3>{% for name,r in rows %}<div class="club-line"><span>{{ name }}</span><span>{{ r.victories }} V / {{ r.defeats }} D · {{ rate(r.winrate) }}</span></div>{% else %}<p class="muted">Aucune participation classée.</p>{% endfor %}</div>
+  {% endfor %}</div>
+</section>
+<section class="history"><h2>Vie du club</h2>
+  <p class="muted">Dates d’observation du tracker. Un départ demande deux absences successives.</p>
+  {% for t,m,label in events %}<div class="club-line"><span>{{ label }} · {{ m.name }} {{ m.tag }}{% if label == 'Changement de rôle' %} · {{ roles.get(m.role,m.role) }}{% endif %}</span>{{ t|paris_datetime }}</div>{% else %}<p>Aucun changement confirmé.</p>{% endfor %}
+  {% if seen %}<details class="trophy-reports"><summary>Première et dernière observations</summary>
+    {% for tag,pair in seen.items() %}<p>{{ tag }} · {{ pair[0]|paris_datetime }} → {{ pair[1]|paris_datetime }}</p>{% endfor %}
+  </details>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
