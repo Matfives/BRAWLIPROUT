@@ -51,6 +51,9 @@ def test_ranked_history_survives_encrypted_offsite_quarantine(vault, tmp_path, a
     query = "SELECT * FROM ranked_profile_points ORDER BY player_tag, recorded_at"
     expected = read_database(source_database[0].path, query)
     assert len(expected) == 3 and read_database(restored, query) == expected
+    clubs = "SELECT * FROM club_snapshots"
+    assert read_database(restored, clubs) == read_database(source_database[0].path, clubs)
+    assert read_database(restored, "SELECT favorite,tracking FROM club_preferences") == [(1, 0)]
     assert read_database(restored, "SELECT COUNT(*) FROM brawliprout_sessions") == [(0,)]
     assert read_database(restored, "SELECT COUNT(*) FROM brawliprout_admins") == [(0,)]
 

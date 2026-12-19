@@ -102,6 +102,8 @@ def test_encrypted_legacy_backup_without_ranked_history_still_recovers(tmp_path,
     source, _, _ = source_database
     with closing(sqlite3.connect(source.path)) as db, db:
         db.execute("DROP TABLE ranked_profile_points")
+        db.execute("DROP TABLE club_preferences")
+        db.execute("DROP TABLE club_snapshots")
     identity, recipient = age_keys[0]
     root = tmp_path / "legacy"
     [plain] = backups.create_backup(root, "pre-deploy", PLAN, source, now=WHEN, age_recipient=recipient)
@@ -111,6 +113,7 @@ def test_encrypted_legacy_backup_without_ranked_history_still_recovers(tmp_path,
     backups.unpack_verified(recovered, restored, 1)
     verify_database(restored, quarantine=True)
     assert read_database(restored, "PRAGMA table_info(ranked_profile_points)") == []
+    assert read_database(restored, "PRAGMA table_info(club_snapshots)") == []
     assert read_archive(restored, TAG) == read_archive(source.path, TAG)
     assert read_database(restored, "SELECT COUNT(*) FROM brawliprout_sessions") == [(0,)]
 
