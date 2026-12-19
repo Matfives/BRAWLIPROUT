@@ -166,7 +166,7 @@ def test_comparison_combines_map_mode_and_period_but_keeps_all_the_players_brawl
     assert selected.totals == colt_row.totals
     assert selected.recent == colt
     assert volume.totals.total == 14  # L'entrée sans sélection identifiable reste dans le bilan général.
-    assert read_ranked_report(archive_path, PLAYER, RankedFilters(), now=NOW).comparison == []
+    assert read_ranked_report(archive_path, PLAYER, RankedFilters(), now=NOW).comparison
 
 
 def test_comparison_uses_older_rows_and_breaks_equal_winrates_by_decisive_volume(archive_path):

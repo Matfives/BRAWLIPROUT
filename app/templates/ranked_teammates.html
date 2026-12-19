@@ -1,8 +1,11 @@
+{% from 'ranked_cells.html' import result_cells %}
 {% from 'table_sort.html' import sort_heading, sort_key %}
 
 <section class="history" id="coequipiers" aria-labelledby="ranked-teammates-title">
   <div class="section-heading heading-with-count"><h2 id="ranked-teammates-title">{{ 'Ses coéquipiers' if public_stats_tag else 'Mes coéquipiers' }}</h2></div>
-  {% if report.teammates %}
+  {% set regulars = report.teammates | selectattr('totals.total', 'ge', 5) | list %}
+  <p class="comparison-hint">Dès 5 parties ensemble avec ces filtres. Tous les partenaires restent accessibles dans le filtre Coéquipier.</p>
+  {% if regulars %}
   <div class="roster-panel">
     <table class="roster-table ranked-comparison-table ranked-teammate-table" role="table" aria-labelledby="ranked-teammates-title" data-sortable>
       <thead role="rowgroup">
@@ -17,33 +20,23 @@
         </tr>
       </thead>
       <tbody role="rowgroup">
-        {% for teammate in report.teammates %}
+        {% for teammate in regulars %}
         {% set totals = teammate.totals %}
-        {% set winrate = totals.winrate %}
         {% set selected = teammate.tag == report.selected_teammate %}
         <tr role="row"{% if selected %} class="comparison-selected"{% endif %}>
           <th scope="row" role="rowheader" {{ sort_key(teammate.name) }}>
-            <a class="brawler-link" href="{{ ranked_url }}?{{ dict(base_query, teammate=teammate.tag) | urlencode }}#ranked-recent"{% if selected %} aria-current="true"{% endif %}>
+            <a class="brawler-link" href="{{ url_for('searched_player_profile', tag=teammate.tag[1:]).path }}">
               {{ teammate.name or 'Pseudo non renseigné' }}
               <small class="roster-period">{{ teammate.tag }}</small>
             </a>
           </th>
-          <td class="comparison-rate" role="cell" {{ sort_key(winrate) }}>
-            {% if winrate is none %}<span class="muted">—</span>{% else %}
-            <strong>{{ winrate | format_percent }} · {{ totals.victories | format_number }}/{{ totals.decisive | format_number }}</strong>
-            {% endif %}
-          </td>
-          <td role="cell" {{ sort_key(totals.total) }}><span class="mobile-label" aria-hidden="true">Partagées</span>{{ totals.total | format_number }}</td>
-          <td role="cell" class="positive" {{ sort_key(totals.victories) }}><span class="mobile-label" aria-hidden="true">Victoires</span>{{ totals.victories | format_number }}</td>
-          <td role="cell" class="negative" {{ sort_key(totals.defeats) }}><span class="mobile-label" aria-hidden="true">Défaites</span>{{ totals.defeats | format_number }}</td>
-          <td role="cell" {{ sort_key(totals.draws) }}><span class="mobile-label" aria-hidden="true">Égalités</span>{{ totals.draws | format_number }}</td>
-          <td role="cell" {{ sort_key(totals.unknown) }}><span class="mobile-label" aria-hidden="true">Inconnus</span>{{ totals.unknown | format_number }}</td>
+          {{ result_cells(totals, 'Partagées') }}
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <p class="comparison-hint">Aucun coéquipier identifié pour ces filtres.</p>
+  <p class="comparison-hint">Aucun coéquipier avec au moins 5 parties communes.</p>
   {% endif %}
 </section>

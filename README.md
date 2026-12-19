@@ -507,13 +507,25 @@ Le compteur **N parties archivées** est lu dans SQLite pour le tag configuré. 
 conserve les parties après un redémarrage. Si le journal ne répond plus, la page affiche
 jusqu’à cinq parties issues de l’archive avec une indication de leur provenance.
 
-## Mes coéquipiers en Classé
+## Récapitulatifs hebdomadaires
 
-Dans **Classé** (`/ranked`), la section **Mes coéquipiers** compte les entrées partagées avec chaque tag dans l’équipe du joueur suivi. Elle applique les filtres de période, de brawler, de mode et de carte à toute l’archive SQLite. Deux personnes portant le même pseudo ont chacune leur ligne.
+Ouvre **Récaps** depuis ton profil, le Classé ou un club, ou saisis le tag sur `/recaps`. Choisis la semaine puis télécharge la carte PNG, copie le lien public ou partage-le. La semaine en cours est provisoire. Les archives peuvent être incomplètes. Le [guide des récapitulatifs](docs/recaps.md) détaille les calculs, les essais locaux et la checklist de livraison groupée.
 
-Le taux de victoire divise les victoires par les victoires plus les défaites. Après deux victoires et une défaite aux côtés d’un même allié, puis une partie contre lui, sa ligne affiche **3 entrées** et **66,7 % · 2/3**.
+## Clubs et e-sport
 
-Clique sur son pseudo pour filtrer le bilan et parcourir les entrées jouées ensemble, par pages de 20. **Retirer le filtre coéquipier** restaure le journal avec les autres sélections.
+Depuis **Clubs** (`/clubs`), recherche un tag pour ouvrir la fiche et comparer les membres. Les favoris et le suivi automatique se gèrent séparément. Consulte [les règles de calcul, les quotas et la procédure de reprise](docs/clubs.md).
+
+## Classé V2
+
+Sur `/ranked` ou `/joueurs/TAG/ranked`, le bilan exploite toutes les entrées archivées de type `soloRanked` et `teamRanked`. Le journal affiche 20 entrées par page. Trie les tableaux en cliquant sur les en-têtes. Choisis un mode pour consulter ses cartes, puis une carte pour comparer les brawlers. Sur une carte, la comparaison conserve les autres brawlers et met le choix actif en évidence. Le taux de victoire divise les victoires par les victoires plus les défaites. Un tiret indique qu’aucune partie n’est décisive.
+
+Le tableau des coéquipiers exige **5 parties communes ou plus** après filtrage. Clique sur un pseudo pour ouvrir son profil par tag. Le filtre **Coéquipier** permet de choisir un partenaire dès la première partie dans le périmètre des autres filtres. Les homonymes sont distingués par leur tag.
+
+Le [suivi des champs de l’API par BrawlTools](https://api.brawltools.net/sc_api_changes) signale sur le [profil Supercell](https://developer.brawlstars.com/#/documentation) les champs facultatifs `rankedRankName`, `rankedRank`, `rankedElo` et `rankedSeasonId`. La page affiche le dernier relevé daté du profil. Le nom est repris tel quel, avec le numéro de rang en repli. Seul un entier positif ou nul reçu dans `rankedElo` fournit l’ELO. Les records, le rang d’un brawler, le placement et les variations de trophées ne servent jamais à le calculer.
+
+Le premier profil exploitable crée la table facultative `ranked_profile_points` dans la base principale. Les sauvegardes SQLite incluent donc les relevés de rang et d’ELO, y compris les lots chiffrés et externalisés. Les anciennes archives restent restaurables. Pour la mise à jour des outils de reprise et l’import éventuel d’un fichier de test séparé, voir [Classé V2 et sauvegardes](docs/sauvegardes-ovh.md#classe-v2).
+
+La table conserve chaque changement et un premier relevé par jour UTC, avec l’heure de dernière observation. La courbe apparaît dès deux valeurs datées sur la période. Elle peut inclure les changements de saison. Les relevés décrivent le compte entier, sans attribution à une partie ou à un coéquipier. Les variations entre deux collectes et l’historique antérieur ne peuvent pas être reconstitués. Aucun appel réseau supplémentaire.
 
 ## Parties à trophées par mode et par carte
 

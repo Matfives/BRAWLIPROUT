@@ -19,8 +19,10 @@ from app.accounts import read_primary_tags
 from app.battle_archive import ArchiveWrite, save_battles
 from app.brawl_api import BrawlAPIError, BrawlClient
 from app.config import ConfigurationError, Settings, load_automatic_config
+from app.clubs import ClubService
 from app.collection_metrics import CollectionMetrics, Cycle
 from app.prestige_goals import mark_reached_goals
+from app.ranked_history import save_ranked_profile
 from app.skin_collection import save_profile_skins
 from app.trophy_history import TrophyProgress, save_trophy_points
 
@@ -98,6 +100,7 @@ class Collector:
         self._latest: dict[str, CollectionResult] = {}
         self._personal_requests: set[str] = set()
         self.metrics = CollectionMetrics()
+        self.clubs = ClubService(archive_path, client_factory, self.metrics)
 
     def is_collecting(self, player_tag: str) -> bool:
         return player_tag in self._in_flight
@@ -185,6 +188,12 @@ class Collector:
 
     def _save(self, player_tag: str, result: CollectionResult) -> None:
         if result.profile is not None:
+            try:
+                save_ranked_profile(
+                    self.archive_path, player_tag, result.profile, result.fetched_at or datetime.now(timezone.utc),
+                )
+            except (sqlite3.Error, UnicodeError):
+                LOGGER.warning("L’archive du classement n’a pas pu être mise à jour.")
             try:
                 save_account_prestige_trophies(
                     self.archive_path, player_tag, result.profile,

@@ -18,7 +18,9 @@ from app.account_pages import SESSION_COOKIE
 from app.account_security import AccountSecurity
 from app.admin_access import is_admin, set_admin
 from app.battle_archive import read_archive, save_battles
+from app.clubs import change as change_club
 from app.prestige_goals import read_prestige_goals, save_prestige_goal
+from app.ranked_history import save_ranked_profile
 from app.skin_collection import read_skin_collection, set_manual_skin
 from app.sqlite_backup import InvalidBackup, backup_database, verify_database
 from app.trophy_history import save_trophy_points
@@ -58,6 +60,12 @@ def source_database(archive_path, battlelog):
         "trophies": 12345,
         "brawlers": [{"id": 16000001, "name": "COLT", "trophies": 500, "prestigeLevel": 0}],
     })
+    save_ranked_profile(archive_path, TAG, {"rankedRank": 1}, WHEN - timedelta(days=1))
+    save_ranked_profile(archive_path, TAG, {"rankedRankName": "Or I", "rankedElo": 3010, "rankedSeasonId": 2}, WHEN)
+    save_ranked_profile(archive_path, "#ABC", {"rankedElo": 0}, WHEN)
+    club = {"tag": "#ABC", "name": "Orage", "members": [], "trophies": 0}
+    for action in ("favorite", "follow"):
+        change_club(archive_path, token, "#ABC", action, (club, WHEN))
     return LocalSource(archive_path), token, owner.id
 
 
@@ -150,6 +158,18 @@ def test_invalid_source_never_publishes_or_applies_retention(tmp_path, source_da
     assert old.is_file()
     assert not list(root.glob(".pending-*"))
     assert invalid.exists() == (invalid_source != "absente")
+
+
+def test_invalid_ranked_table_cannot_replace_a_good_backup(tmp_path, source_database):
+    source, _, _ = source_database
+    root = tmp_path / "copies"
+    old = archive_one(root, source, now=WHEN - timedelta(days=30))
+    with closing(sqlite3.connect(source.path)) as db, db:
+        db.execute("ALTER TABLE ranked_profile_points RENAME COLUMN last_seen TO other")
+    with pytest.raises(InvalidBackup, match="relevés Classé"):
+        archive_one(root, source)
+    assert list(root.rglob("*.sqlite3.gz")) == [old]
+    assert not list(root.glob(".pending-*"))
 
 
 def test_low_disk_space_blocks_backup_before_snapshot(tmp_path, source_database, monkeypatch):
@@ -342,6 +362,8 @@ def test_restore_uses_a_new_volume_and_controls_restored_access(
     )
     assert accounts.read_account(restored, token) is None and accounts.read_account(source.path, token)
     assert read_archive(restored, TAG) == read_archive(source.path, TAG)
+    query = "SELECT * FROM ranked_profile_points ORDER BY player_tag, recorded_at"
+    assert read_database(restored, query) == read_database(source.path, query)
     assert read_prestige_goals(restored, TAG, account_id=owner)[0].target_prestige == 2
     assert read_skin_collection(restored, TAG, account_id=owner)[29000002].declared
     assert read_database(restored, "SELECT trophies FROM account_trophy_points") == [(12345,)]

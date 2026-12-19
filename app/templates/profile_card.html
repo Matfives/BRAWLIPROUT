@@ -4,6 +4,7 @@
     <div>
       <p class="eyebrow" id="profile-title">{{ 'PROFIL CONSULTÉ · LECTURE SEULE' if searched_tag else 'MON PROFIL' }}</p>
       {% if searched_tag %}<h1>{{ profile.name }}</h1>{% else %}<h2>{{ profile.name if profile else 'Profil en attente' }}</h2>{% endif %}
+      {% if searched_tag or player_tag %}<a class="ranked-reset" href="/recaps?tag={{ (searched_tag or player_tag)[1:] }}">Récap hebdomadaire</a>{% endif %}
       <p class="player-tag">{{ searched_tag or (profile.tag if profile else (player_tag or 'Ton tag apparaîtra ici')) }}</p>
     </div>
   </div>

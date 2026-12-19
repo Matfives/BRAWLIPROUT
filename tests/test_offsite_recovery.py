@@ -14,7 +14,7 @@ from scripts import brawliprout_backup as backup
 from scripts import brawliprout_offsite as offsite
 from scripts import brawliprout_recovery as recovery
 from scripts.offsite_s3_fixture import IDENTITY, READER, certificate, serve_s3
-from test_automated_backup import source_database
+from test_automated_backup import read_database, source_database
 from test_encrypted_backup import age_keys, encrypted_backup
 
 
@@ -40,6 +40,22 @@ def vault(tmp_path, encrypted_backup, monkeypatch):
 
 def store_path(settings, lot, name):
     return f"/{settings.bucket}/{lot.object_key(settings.prefix, name)}"
+
+
+def test_ranked_history_survives_encrypted_offsite_quarantine(vault, tmp_path, age_keys, source_database):
+    _, client, settings, lot = vault
+    downloaded = recovery.download_lot(client, settings, lot, tmp_path / "download")
+    recovered = backup.recover_backup(downloaded, age_keys[0][0], tmp_path / "recovered", reserve=1, timeout=15)
+    restored = tmp_path / "restored.sqlite3"
+    backup.unpack_verified(recovered, restored, 1)
+    query = "SELECT * FROM ranked_profile_points ORDER BY player_tag, recorded_at"
+    expected = read_database(source_database[0].path, query)
+    assert len(expected) == 3 and read_database(restored, query) == expected
+    clubs = "SELECT * FROM club_snapshots"
+    assert read_database(restored, clubs) == read_database(source_database[0].path, clubs)
+    assert read_database(restored, "SELECT favorite,tracking FROM club_preferences") == [(1, 0)]
+    assert read_database(restored, "SELECT COUNT(*) FROM brawliprout_sessions") == [(0,)]
+    assert read_database(restored, "SELECT COUNT(*) FROM brawliprout_admins") == [(0,)]
 
 
 def test_inventory_complete_incomplete_and_exact_version_after_both_objects_change(vault, tmp_path, capsys):
@@ -203,6 +219,9 @@ def test_download_refuses_a_link_as_its_target(vault, tmp_path):
 
 
 @pytest.mark.parametrize(("alteration", "message"), [
+    ("ALTER TABLE ranked_profile_points ADD COLUMN secret TEXT", "relevés Classé"),
+    ("ALTER TABLE ranked_profile_points RENAME COLUMN elo TO score", "relevés Classé"),
+    ("ALTER TABLE ranked_profile_points ADD COLUMN x INTEGER AS (elo + 1)", "générée ou masquée"),
     ("PRAGMA user_version=9", "version du schéma"),
     ("CREATE TABLE configuration_vps (secret TEXT)", "non reconnue"),
     ("CREATE VIEW faux_compte AS SELECT * FROM brawliprout_accounts", "non reconnue"),

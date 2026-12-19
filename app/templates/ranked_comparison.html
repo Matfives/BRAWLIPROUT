@@ -1,11 +1,10 @@
+{% from 'ranked_cells.html' import result_cells %}
 {% from 'brawler_portrait.html' import portrait with context %}
 {% from 'table_sort.html' import sort_heading, sort_key %}
-{% if not filters.map_name %}
-<p class="comparison-hint">{{ 'Sélectionne une carte pour comparer les brawlers joués.' if public_stats_tag else 'Sélectionne une carte pour comparer tes brawlers.' }}</p>
-{% else %}
+{% if report.totals.total or filters.map_name %}
 <section class="history" id="comparaison-brawlers" aria-labelledby="ranked-comparison-title">
   <div class="section-heading">
-    <div class="heading-with-count"><h2 id="ranked-comparison-title">{{ 'Ses brawlers sur cette carte' if public_stats_tag else 'Mes brawlers sur cette carte' }}</h2></div>
+    <div class="heading-with-count"><h2 id="ranked-comparison-title">{{ 'Ses brawlers' if public_stats_tag else 'Mes brawlers' }}{% if filters.map_name %} sur cette carte{% endif %}</h2></div>
     {% if report.comparison %}
     <nav class="period-picker comparison-order" aria-label="Tri de la comparaison">
       {% for key, label in comparison_sorts.items() %}
@@ -15,14 +14,17 @@
     {% endif %}
   </div>
   {% if report.comparison %}
+  {% if filters.map_name and report.selected_brawler %}
+  <p class="comparison-hint">Comparaison de tous les brawlers sur cette carte. Le brawler filtré est en surbrillance.</p>
+  {% endif %}
   <div class="roster-panel">
     <table class="roster-table ranked-comparison-table" role="table" aria-labelledby="ranked-comparison-title" data-sortable>
       <thead role="rowgroup">
         <tr role="row">
           {{ sort_heading('Brawler', 'text') }}
           {{ sort_heading('Taux de victoire', order='descending' if comparison_sort == 'winrate' else none) }}
-          {{ sort_heading('Entrées classées') }}
-          {{ sort_heading('Victoires') }}
+          {{ sort_heading('Parties', order='descending' if comparison_sort == 'games' else none) }}
+          {{ sort_heading('Victoires', order='descending' if comparison_sort == 'wins' else none) }}
           {{ sort_heading('Défaites') }}
           {{ sort_heading('Égalités') }}
           {{ sort_heading('Résultats inconnus') }}
@@ -32,7 +34,6 @@
         {% for brawler in report.comparison %}
         {% set selected = brawler.key == report.selected_brawler %}
         {% set totals = brawler.totals %}
-        {% set winrate = totals.winrate %}
         <tr role="row"{% if selected %} class="comparison-selected"{% endif %}>
           <th scope="row" role="rowheader" {{ sort_key(brawler.name) }}>
             <div class="brawler-identity">
@@ -41,23 +42,14 @@
             </div>
             {% if selected %}<span class="comparison-current">Filtré</span>{% endif %}
           </th>
-          <td class="comparison-rate" role="cell" {{ sort_key(winrate) }}>
-            {% if winrate is none %}<span class="muted">—</span>{% else %}
-            <strong>{{ winrate | format_percent }} · {{ totals.victories | format_number }}/{{ totals.decisive | format_number }}</strong>
-            {% endif %}
-          </td>
-          <td role="cell" {{ sort_key(totals.total) }}><span class="mobile-label" aria-hidden="true">Entrées</span>{{ totals.total | format_number }}</td>
-          <td role="cell" class="positive" {{ sort_key(totals.victories) }}><span class="mobile-label" aria-hidden="true">Victoires</span>{{ totals.victories | format_number }}</td>
-          <td role="cell" class="negative" {{ sort_key(totals.defeats) }}><span class="mobile-label" aria-hidden="true">Défaites</span>{{ totals.defeats | format_number }}</td>
-          <td role="cell" {{ sort_key(totals.draws) }}><span class="mobile-label" aria-hidden="true">Égalités</span>{{ totals.draws | format_number }}</td>
-          <td role="cell" {{ sort_key(totals.unknown) }}><span class="mobile-label" aria-hidden="true">Inconnus</span>{{ totals.unknown | format_number }}</td>
+          {{ result_cells(totals) }}
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <p class="comparison-hint">Aucun brawler identifié sur cette carte pour la période et le mode choisis.</p>
+  <p class="comparison-hint">Aucun brawler identifié {% if filters.map_name %}sur cette carte {% endif %}pour ces filtres.</p>
   {% endif %}
 </section>
 {% endif %}

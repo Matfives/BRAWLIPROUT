@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
 from app.account_pages import current_session, read_account_form, require_csrf
+from app.club_stats import club_admin
 from app.admin_access import is_admin
 from app.admin_stats import database_sizes, read_accounts, read_data, read_overview
 from app.config import ConfigurationError, load_player_tag
@@ -144,6 +145,8 @@ def admin_router(templates) -> APIRouter:
         now = datetime.now(timezone.utc)
         if section == 'tracking':
             data = await _read_stats(read_overview, collector.archive_path, now)
+            data['club_counts'] = await asyncio.to_thread(club_admin, collector.archive_path)
+            data['club_service'] = collector.clubs
             data.update(_tracked_state(collector, data['tags'], now))
         elif section == 'donnees':
             data = await _read_stats(read_data, collector.archive_path, now, days)

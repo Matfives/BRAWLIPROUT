@@ -54,7 +54,8 @@ def test_counts_allies_by_tag_and_keeps_two_identical_names_separate(archive_pat
     together = read_ranked_report(archive_path, PLAYER, RankedFilters(teammate=" team1 "))
     assert together.selected_teammate == "#TEAM1" and together.selected_teammate_name == "Maya"
     assert together.recent == wins_and_loss and together.totals == maya.totals
-    assert together.teammates == report.teammates
+    assert together.teammates == [maya]
+    assert together.teammate_options == report.teammate_options
     other = read_ranked_report(archive_path, PLAYER, RankedFilters(teammate="#TEAM2"))
     assert other.recent == [rival]
 
@@ -87,7 +88,7 @@ def test_teammate_extraction_requires_an_identifiable_team(teams):
     assert player_teammates(battle, PLAYER) == {}
 
 
-def test_teammate_links_preserve_filters_and_open_only_the_selected_tags_entries(client_factory, shared_entries):
+def test_teammate_options_preserve_filters_and_open_only_the_selected_tags_entries(client_factory, shared_entries):
     wins_and_loss, rival = shared_entries
     client, requests = client_factory()
     filters = {
@@ -96,29 +97,16 @@ def test_teammate_links_preserve_filters_and_open_only_the_selected_tags_entries
     }
     response = client.get("/local/ranked", params=filters)
     assert response.status_code == 200 and "Mes coéquipiers" in response.text
-    assert "66,7 % · 2/3" in response.text and "100 % · 1/1" in response.text
-    assert 'aria-labelledby="ranked-teammates-title" data-sortable' in response.text
-    assert response.text.count('data-sort-value="Maya"') == 2
-    assert re.search(r'data-sort-value="66\.666[^"]+">\s*<strong>66,7 % · 2/3</strong>', response.text)
-    links = {
-        tag: unescape(link)
-        for link, tag in re.findall(
-            r'href="([^"]+)"[^>]*>\s*Maya\s*<small class="roster-period">(#TEAM[12])</small>', response.text
-        )
-    }
-    assert set(links) == {"#TEAM1", "#TEAM2"}
-    for tag, link in links.items():
-        url = urlsplit(link)
-        assert url.path == "/local/ranked" and url.fragment == "ranked-recent"
-        assert parse_qs(url.query) == {key: [value] for key, value in (filters | {"teammate": tag}).items()}
-
-    selected = client.get(links["#TEAM1"])
-    assert selected.status_code == 200 and 'name="teammate" value="#TEAM1"' in selected.text
+    assert 'id="ranked-teammates-title" data-sortable' not in response.text
+    for tag in ("#TEAM1", "#TEAM2"):
+        assert f'<option value="{tag}">Maya · {tag}</option>' in response.text
+    selected = client.get("/local/ranked", params=filters | {"teammate": "#TEAM1"})
+    assert selected.status_code == 200 and '<option value="#TEAM1" selected>' in selected.text
     assert selected.text.count('class="battle-row"') == 3
     assert selected.text.count('class="result result-victory"') == 2
     assert selected.text.count('class="result result-defeat"') == 1
     assert selected.context["report"].recent == wins_and_loss
-    assert client.get(links["#TEAM2"]).context["report"].recent == [rival]
+    assert client.get("/local/ranked", params=filters | {"teammate": "#TEAM2"}).context["report"].recent == [rival]
     sort = re.search(r'<a href="([^"]+)"[^>]*>Entrées décisives</a>', selected.text)
     assert sort and parse_qs(urlsplit(unescape(sort[1])).query)["teammate"] == ["#TEAM1"]
 
@@ -151,3 +139,21 @@ def test_old_shared_entries_count_and_can_be_reached_on_the_next_page(client_fac
     assert "Page 2 sur 2" in second.text and "Précédente" in second.text
     assert second.text.count('class="battle-row"') == 2
     assert requests == []
+
+
+@pytest.mark.parametrize("games", [4, 5, 6])
+def test_teammate_profile_threshold_in_filtered_window(client_factory, archive_path, games):
+    now = datetime.now(timezone.utc)
+    entries = [_entry(now - timedelta(minutes=i), "victory", allies=[MAYA]) for i in range(games)]
+    entries.append(_entry(now - timedelta(days=8), "victory", allies=[MAYA]))
+    save_battles(archive_path, PLAYER, entries)
+    client, calls = client_factory()
+    page = client.get("/local/ranked?period=7")
+    table = page.text.split('id="coequipiers"')[1].split("</section>")[0]
+    assert ('href="/joueurs/TEAM1"' in table) == (games >= 5)
+    assert ("Maya" in table) == (games >= 5)
+    assert "teammate=" not in table and 'value="#TEAM1"' in page.text
+    filtered = client.get("/local/ranked?period=7&teammate=%23team1")
+    assert filtered.context["report"].totals.total == games
+    assert client.get("/local/ranked").context["report"].totals.total == games + 1
+    assert not calls

@@ -26,7 +26,7 @@
       {% for entry in chart.points %}
       {% set reset = entry.reset %}
       <circle class="chart-point{% if reset is not none %} chart-point-reset{% endif %}" cx="{{ entry.x }}" cy="{{ entry.y }}" r="{{ 5 if reset is not none or chart.points | length == 1 else 3 }}">
-        <title>{{ entry.point.recorded_at | paris_datetime }} · {{ entry.point.trophies | format_number }} trophées{% if reset is not none %} · Passage au prestige {{ reset }}{% endif %}</title>
+        <title>{{ entry.point.recorded_at | paris_datetime }} · {{ entry.point.trophies | format_number }} {{ chart_unit | default("trophées") }}{% if reset is not none %} · Passage au prestige {{ reset }}{% endif %}</title>
       </circle>
       {% endfor %}
     </svg>
@@ -48,7 +48,7 @@
 <details class="trophy-reports">
   <summary>Voir les relevés ({{ history.points | length }})</summary>
   <table class="trophy-reports-table">
-    <thead><tr><th scope="col">Date et heure</th><th scope="col">Trophées{{ ' cumulés' if cumulative_view else '' }}</th>{% if show_prestige_column %}<th scope="col">Passage de prestige</th>{% endif %}</tr></thead>
+    <thead><tr><th scope="col">Date et heure</th><th scope="col">{{ chart_unit | default("Trophées") }}{{ ' cumulés' if cumulative_view else '' }}</th>{% if show_prestige_column %}<th scope="col">Passage de prestige</th>{% endif %}</tr></thead>
     <tbody>
       {% for point in history.points | reverse %}
       <tr>

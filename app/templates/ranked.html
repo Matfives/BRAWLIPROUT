@@ -12,7 +12,19 @@
     <div>
       <h1 id="page-title">Parties <span>classées</span></h1>
       {% include 'public_stats_player.html' %}
+      {% if player_scope and player_scope.tag %}<a class="ranked-reset" href="/recaps?tag={{ player_scope.tag[1:] }}&amp;type_bilan=classe">Récap Classé</a>{% endif %}
     </div>
+    {% if report %}
+    {% set history = report.history %}
+    <div class="ranked-badge">
+      <span class="ranked-emblem" aria-hidden="true">{{ icon('star', 24) }}</span>
+      <div>
+        <strong>{{ history.rank or 'Rang indisponible' }}</strong>
+        <span>{{ history.elo | format_number ~ ' ELO' if history.elo is not none else 'ELO indisponible' }}</span>
+        {% if history.observed_at %}<small>Relevé du {{ history.observed_at | paris_datetime }}</small>{% endif %}
+      </div>
+    </div>
+    {% endif %}
   </section>
 
   {% include 'trophy_archive_notice.html' %}
@@ -26,7 +38,7 @@
     {{ filter_select('mode', 'Mode', report.modes, filters.mode, 'Tous les modes') }}
     {{ filter_select('map', 'Carte', map_options, filters.map_name, 'Toutes les cartes') }}
     {% if comparison_sort != 'volume' %}<input type="hidden" name="comparison_sort" value="{{ comparison_sort }}">{% endif %}
-    {% if report.selected_teammate %}<input type="hidden" name="teammate" value="{{ report.selected_teammate }}">{% endif %}
+    {{ filter_select('teammate', 'Coéquipier', report.teammate_options, report.selected_teammate, 'Tous les coéquipiers') }}
     <div class="ranked-filter-actions">
       <button class="refresh-button roster-apply" type="submit">Appliquer</button>
       <a class="ranked-reset" href="{{ ranked_url }}">Réinitialiser</a>
@@ -62,8 +74,19 @@
     </div>
   </section>
 
-  {% include 'ranked_teammates.html' %}
+  {% if chart and chart.points | length > 1 %}
+  <section class="history chart-panel" aria-labelledby="elo-title">
+    <h2 id="elo-title">Évolution de l’ELO</h2>
+    <p class="comparison-hint">Relevés du profil sur la période choisie, tous brawlers, modes, cartes et coéquipiers confondus.</p>
+    {% set chart_title = 'Évolution de l’ELO' %}
+    {% set chart_unit = 'ELO' %}
+    {% set chart_gap_label = 'ELO indisponible' %}
+    {% include 'trophy_chart.html' %}
+  </section>
+  {% endif %}
   {% include 'ranked_comparison.html' %}
+  {% include 'ranked_locations.html' %}
+  {% include 'ranked_teammates.html' %}
 
   {% if battles or report.selected_teammate %}
   <section class="history" id="ranked-recent" aria-labelledby="ranked-recent-title">

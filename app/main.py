@@ -17,6 +17,8 @@ from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, cur
 from app.account_prestige_trophies import (
     AccountPrestigeTrophyHistory, read_account_prestige_trophy_history,
 )
+from app.club_pages import club_router
+from app.weekly_pages import weekly_router
 from app.admin_pages import admin_page_context, admin_router
 from app.settings_pages import settings_router
 from app.analytics import analytics_context
@@ -74,7 +76,7 @@ from app.skin_catalog import (
 )
 from app.skin_collection import read_skin_collection, set_manual_skin
 from app.trophy_chart import present_trophy_chart
-from app.trophy_map_stats import SURVIVOR_FORMATS, TROPHY_MAP_PERIODS, TrophyMapFilters, read_trophy_map_report
+from app.trophy_map_stats import MODE_ICONS, SURVIVOR_FORMATS, TROPHY_MAP_PERIODS, TrophyMapFilters, read_trophy_map_report
 from app.trophy_history import (
     AccountTrophyHistory,
     BrawlerHistory,
@@ -100,6 +102,7 @@ async def lifespan(app: FastAPI):
     validate_configured_proxy_network()
     collector = app.state.collector
     collector.archive_path.parent.mkdir(parents=True, exist_ok=True)
+    clubs = asyncio.create_task(collector.clubs.run(), name="club-schedule")
     schedule = asyncio.create_task(
         collect_periodically(collector, load_collect_interval()), name="brawl-collect-schedule"
     )
@@ -107,7 +110,8 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         schedule.cancel()
-        await asyncio.gather(schedule, return_exceptions=True)
+        clubs.cancel()
+        await asyncio.gather(schedule, clubs, return_exceptions=True)
         await collector.aclose()
 
 
@@ -536,6 +540,11 @@ async def ranked_history(
             context["archive_error"] = True
         else:
             context["report"] = report
+            context["chart"] = present_trophy_chart(report.history.points)
+            context["mode_icons"] = MODE_ICONS
+            context["ranked_previews"] = {
+                (row.mode, row.name): find_map_preview(row.name, row.map_ids) for row in report.map_rows
+            }
             context["map_options"] = {name: name for name in report.maps}
             context["battles"] = present_battles(
                 report.recent, player_tag, limit=RANKED_HISTORY_LIMIT, show_rank=False
@@ -1190,6 +1199,8 @@ async def _brawler_detail_response(
 app.include_router(local_pages)
 app.include_router(player_pages)
 app.include_router(public_stats)
+app.include_router(club_router(templates))
+app.include_router(weekly_router(templates))
 app.include_router(account_router(templates))
 app.include_router(settings_router(templates))
 

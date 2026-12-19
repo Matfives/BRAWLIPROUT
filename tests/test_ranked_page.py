@@ -203,7 +203,7 @@ def test_comparison_links_change_sort_or_brawler_and_keep_the_map_mode_and_perio
     assert requests == []
 
 
-def test_comparison_prompts_for_a_map_and_handles_unknown_or_empty_results(client_factory, archive_path):
+def test_comparison_works_without_a_map_and_handles_unknown_or_empty_results(client_factory, archive_path):
     client, requests = client_factory()
     now = datetime.now(timezone.utc)
     save_battles(archive_path, PLAYER, [
@@ -212,8 +212,8 @@ def test_comparison_prompts_for_a_map_and_handles_unknown_or_empty_results(clien
     ])
 
     without_map = client.get("/local/ranked")
-    assert "Sélectionne une carte pour comparer tes brawlers." in without_map.text
-    assert 'id="ranked-comparison-title"' not in without_map.text
+    assert "Mes brawlers" in without_map.text and ">Spike</a>" in without_map.text
+    assert 'id="ranked-comparison-title"' in without_map.text
 
     with_map = client.get("/local/ranked", params={"map": "Backyard Bowl"})
     assert "Mes brawlers sur cette carte" in with_map.text
@@ -225,3 +225,36 @@ def test_comparison_prompts_for_a_map_and_handles_unknown_or_empty_results(clien
     assert "Aucun brawler identifié sur cette carte" in no_rows.text
     assert 'class="roster-table ranked-comparison-table"' not in no_rows.text
     assert requests == []
+
+
+def test_ranked_modes_maps_and_brawlers_use_all_filtered_games(client_factory, archive_path):
+    now = datetime.now(timezone.utc)
+    items = [
+        _classed_entry(now - timedelta(minutes=i), ("victory", "defeat", "draw")[i % 3])
+        for i in range(300)
+    ]
+    items.append(_classed_entry(now - timedelta(hours=6), "victory", mode="heist", brawler=SPIKE))
+    items.append(_classed_entry(now - timedelta(days=8), "victory", map_name="Safe Zone"))
+    items[0]["event"]["id"] = 15000024
+    trophy = _classed_entry(now - timedelta(days=1), "victory", map_name="Safe Zone")
+    trophy["battle"]["type"] = "ranked"
+    save_battles(archive_path, PLAYER, items + [trophy])
+    client, calls = client_factory()
+    page = client.get("/local/ranked?period=7&comparison_sort=wins")
+    report = page.context["report"]
+    assert report.totals.total == 301 and len(report.recent) == 20
+    assert [row.totals.victories for row in report.comparison] == [100, 1]
+    assert [row.totals.total for row in report.mode_rows] == [300, 1]
+    assert [row.mode for row in report.map_rows] == ["brawlBall", "heist"]
+    assert report.map_rows[0].totals == report.mode_rows[0].totals == report.comparison[0].totals
+    assert report.map_rows[0].totals.winrate == 50
+    assert "mode-icons/brawlBall.webp" in page.text and "15000024" in page.text
+    assert page.text.index('id="ranked-modes"') < page.text.index('id="ranked-cartes"') < page.text.index('id="coequipiers"')
+    href = re.search(r'href="([^"]+#ranked-cartes)"', page.text)
+    by_mode = client.get(unescape(href[1]))
+    assert len(by_mode.context["report"].map_rows) == 1
+    assert by_mode.context["report"].totals.total == 300
+    href = re.search(r'href="([^"]+#comparaison-brawlers)"', by_mode.text.split('id="ranked-cartes"')[1])
+    by_map = client.get(unescape(href[1]))
+    assert by_map.context["filters"].map_name == "Backyard Bowl"
+    assert by_map.context["filters"].period == "7" and not calls

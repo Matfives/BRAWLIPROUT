@@ -37,3 +37,15 @@
   </dl>
 {% else %}<p class="admin-unavailable">Aucun cycle observé depuis le démarrage.</p>{% endfor %}
 <p>Une alerte signale un journal d’au moins 25 entrées toutes nouvelles alors qu’un résultat précédent avait déjà archivé des parties. C’est un risque de couverture. Le nombre de parties éventuellement manquées est inconnu.</p>
+
+<h2>Clubs</h2>
+<dl class="admin-metrics">
+  {{ metric('Clubs suivis', club_counts[0]) }}
+  {{ metric('Membres uniques', club_counts[1]) }}
+  {{ metric('Suivi individuel', club_counts[2]) }}
+  {{ metric('Erreurs clubs depuis le démarrage', club_service.errors) }}
+</dl>
+{% for date, ok, errors, skipped in club_service.cycles %}
+<p>{{ date | paris_datetime }} · {{ ok }} collectés · {{ errors }} erreurs · {{ skipped }} reportés</p>
+{% else %}<p>Aucun cycle club observé.</p>{% endfor %}
+<a class="brawler-link" href="/admin/api">Appels API des clubs</a>

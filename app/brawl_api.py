@@ -1,4 +1,4 @@
-"""Client limité aux deux routes officielles nécessaires à cette version."""
+"""Client des profils, journaux et clubs Supercell."""
 
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -50,6 +50,8 @@ class BrawlClient:
     async def _get(self, path: str) -> dict:
         started = monotonic()
         endpoint = "battlelog" if path.endswith("/battlelog") else "profil"
+        if path.startswith("clubs/"):
+            endpoint = "club"
         try:
             response = await self.client.get(
                 API_BASE_URL + path,
@@ -79,6 +81,8 @@ class BrawlClient:
                 "developer.brawlstars.com. L’IP à autoriser est celle de ta "
                 "connexion Internet, pas 127.0.0.1."
             )
+        if response.status_code == 404 and endpoint == "club":
+            raise BrawlAPIError("Club introuvable. Vérifie son tag.", status_code=404)
         if response.status_code == 404:
             raise BrawlAPIError(
                 "Joueur introuvable. Vérifie le tag affiché sur son profil Brawl Stars.", status_code=404,
@@ -109,6 +113,9 @@ class BrawlClient:
                 "L’API Brawl Stars a renvoyé une réponse inattendue. Réessaie plus tard."
             )
         return data
+
+    async def club(self) -> dict:
+        return await self._get("clubs/" + quote(self.settings.player_tag, safe=""))
 
     async def profile(self) -> dict:
         data = await self._get(self.player_path)

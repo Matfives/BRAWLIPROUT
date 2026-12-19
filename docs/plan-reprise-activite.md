@@ -20,6 +20,8 @@ Choisis un lot antérieur à la compromission présumée. Rapproche les deux ver
 
 ## 2. PowerShell sur le poste de confiance — télécharger et déchiffrer
 
+Pour les lots contenant des relevés Classé V2, le validateur doit reconnaître la table facultative `ranked_profile_points`. Vérifie la [version des outils de reprise](sauvegardes-ovh.md#classe-v2) sur le poste de confiance et sur l’hôte. L’absence de la table dans les lots plus anciens est normale.
+
 Utilise un checkout sain du dépôt à la version Git approuvée. Depuis ce checkout, prépare un espace privé sur le disque chiffré. L’exemple utilise `%LOCALAPPDATA%`. Adapte-le si ton volume chiffré se trouve ailleurs.
 
 ```powershell
