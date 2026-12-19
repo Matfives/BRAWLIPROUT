@@ -12,6 +12,7 @@
     <div>
       <h1 id="page-title">Parties <span>classées</span></h1>
       {% include 'public_stats_player.html' %}
+      {% if player_scope and player_scope.tag %}<a class="ranked-reset" href="/recaps?tag={{ player_scope.tag[1:] }}&amp;type_bilan=classe">Récap Classé</a>{% endif %}
     </div>
     {% if report %}
     {% set history = report.history %}

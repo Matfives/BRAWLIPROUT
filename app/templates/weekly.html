@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Récapitulatifs hebdomadaires · BRAWLIPROUT{% endblock %}
+{% block page_scripts %}
+<link rel="stylesheet" href="/static/weekly.css">
+<script src="/static/weekly.js" defer></script>
+{% endblock %}
+{% macro number(v) %}{{ "{:,}".format(v).replace(",", " ") if v is number else "—" }}{% endmacro %}
+{% macro delta(v) %}{{ "%+d"|format(v) if v is number else "—" }}{% endmacro %}
+{% macro rate(r) %}{{ "%.1f"|format(r.winrate)|replace(".", ",") ~ " %" if r.winrate is not none else "—" }}{% endmacro %}
+{% macro row(title, value) %}<div><dt>{{ title }}</dt><dd>{{ value if value or value == 0 else "—" }}</dd></div>{% endmacro %}
+{% macro winner(r) %}{% if r %}{{ r.name or r.tag }} · {{ rate(r.totals) }} ({{ r.totals.decisive }}){% else %}—{% endif %}{% endmacro %}
+{% block content %}
+{% set club = kind == "club" %}
+{% set ranked = kind == "classe" %}
+<section class="weekly {{ kind }}">
+  <p class="eyebrow">DU LUNDI AU DIMANCHE · HEURE DE PARIS</p>
+  <h1>Récaps <span>hebdomadaires</span></h1>
+  <form method="get" action="/recaps">
+    <label>Bilan<select name="type_bilan">{% for k,v in kinds.items() %}<option value="{{ k }}" {{ "selected" if k == kind }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Tag du joueur ou du club<input name="tag" value="{{ tag }}" maxlength="32" required placeholder="#TAG"></label>
+    {% if tag %}<label>Semaine<select name="semaine">{% for d,p in weeks %}<option value="{{ d }}" {{ "selected" if d == day }}>{{ p }}{{ " · Provisoire" if d == current }}</option>{% endfor %}</select></label>{% endif %}
+    <button>Afficher</button>
+  </form>
+  {% if not tag %}<p>Choisis un bilan et saisis le tag correspondant pour découvrir la dernière semaine terminée.</p>
+  {% elif not available %}
+  <h2>{{ name }} · {{ period }}{{ " · Provisoire" if day == current }}</h2>
+  <p>Aucune donnée collectée pour ce bilan. Si le suivi vient de commencer, les prochains récapitulatifs s’enrichiront au fil des relevés. Essaie la semaine en cours.</p>
+  {% else %}
+  {% set unit = "ELO" if ranked else "trophées" %}
+  {% set status = "Provisoire" if day == current else "Semaine terminée" %}
+  <div class="wk-grid">
+    <article>
+      <p class="eyebrow">{{ kinds[kind] }} · {{ status }}</p>
+      <h2><span id="wk-avatar" aria-hidden="true">{{ icon('star', 24) }}</span>{{ name }} {% if name != tag %}<small>{{ tag }}</small>{% endif %}</h2>
+      <p>{{ period }}</p>
+      <div class="wk-summary">
+        <strong class="{{ 'positive' if curve.delta and curve.delta > 0 else 'negative' if curve.delta and curve.delta < 0 }}">{{ delta(curve.delta) }}</strong>
+        <div>{{ unit }}<br>{{ number(curve.first) }} → {{ number(curve.last) }}</div>
+      </div>
+      {% if reset %}<p>Changement de saison détecté. L’écart d’ELO et la courbe sont suspendus pour éviter de compter la réinitialisation comme une perte.</p>
+      {% elif curve.lines %}
+      <svg viewBox="0 0 1000 200" role="img" aria-label="Évolution des {{ unit }} sur la semaine">
+        {% for line in curve.lines %}
+        <polyline points="{% for x,y in line %}{{ x }},{{ y }} {% endfor %}" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+        {% for x,y in [line[0],line[-1]] %}<circle cx="{{ x }}" cy="{{ y }}" r="9" fill="currentColor"/>{% endfor %}
+        {% endfor %}
+      </svg>
+      {% else %}<p>Aucun relevé de {{ unit }} disponible.</p>{% endif %}
+      {% if curve.span %}<p>Couverture partielle · {{ curve.span }}. L’écart exige deux relevés.</p>{% endif %}
+      {% if ranked and not reset %}<p>L’ELO reflète les relevés du profil. Une réinitialisation reste possible si la saison est inconnue.</p>{% endif %}
+      {% if not totals.total %}<p>Aucune activité {{ "classée " if club or ranked }}observée dans les parties archivées.</p>{% endif %}
+      <dl>
+        {% if ranked %}{{ row("Rang observé", (ranks[0] ~ " → " ~ ranks[-1]) if ranks|length > 1 else (ranks[0] if ranks else "Indisponible")) }}{% endif %}
+        {% if club %}
+          {{ row("Membres actifs observés", active ~ " sur " ~ count) }}
+          {{ row("Suivi individuel actuel", tracked ~ " sur " ~ count) }}
+          {{ row("Arrivées / départs confirmés", joined ~ " / " ~ left) }}
+          {{ row("Membres communs", delta(shared)) }}{{ row("Effet de composition", delta(composition)) }}
+          {% for n,g in leaders %}{{ row("Progression n°" ~ loop.index, n ~ " · +" ~ g) }}{% else %}{{ row("Progressions positives", "—") }}{% endfor %}
+        {% elif not ranked %}
+          {{ row("Trophées de prestige", delta(prestige.delta)) }}
+          {% if prestige.span %}{{ row("Relevés de prestige", prestige.span) }}{% endif %}
+        {% endif %}
+        {{ row("Participations classées" if club else "Parties archivées", totals.total) }}
+        {{ row("Victoires / défaites", totals.victories ~ " / " ~ totals.defeats) }}
+        {{ row("Égalités / inconnues", totals.draws ~ " / " ~ totals.unknown) }}
+        {{ row("Taux de victoire", rate(totals)) }}
+        {% if club %}
+          {% for n,r in collective %}{{ row(n, r.victories ~ " victoires · " ~ rate(r)) }}{% else %}{{ row("Brawlers collectifs", "Échantillon insuffisant") }}{% endfor %}
+        {% else %}
+          {{ row("Le plus joué", pick.name ~ " · " ~ pick.totals.total if pick else none) }}
+          {{ row("Meilleur brawler", winner(champion)) }}
+          {% if ranked %}
+            {{ row("Meilleur mode", winner(mode)) }}{{ row("Meilleure carte", winner(arena)) }}
+            {{ row("Partenaire fréquent", (partner.name or partner.tag) ~ " · " ~ partner.totals.total if partner else none) }}
+            {{ row("Meilleur partenaire", winner(ally)) }}
+          {% else %}
+            {{ row("Meilleur gain net archivé", gain) }}{{ row("Série observée dans les archives", streak) }}
+            {% for m in modes %}{{ row(m.name, m.totals.total ~ " parties") }}{% endfor %}
+          {% endif %}
+        {% endif %}
+      </dl>
+      <p>Archives potentiellement incomplètes. Seules les victoires et défaites comptent pour les taux. Classements dès {{ minimum }} parties décisives{{ ", 5 pour le partenaire" if ranked }}.</p>
+      {% if not club and not ranked %}<p>La série décrit les victoires consécutives du journal disponible. Des parties manquantes peuvent l’interrompre.</p>{% endif %}
+      {% if club %}<p>Dernier effectif observé. Plusieurs membres peuvent participer au même match, y compris avant leur arrivée. Les mouvements d’effectif comparent les deux extrémités observées.</p>{% endif %}
+    </article>
+    <aside>
+      <h2>Carte à partager</h2>
+      <canvas width="1080" height="1080" aria-label="Carte {{ kinds[kind] }} de {{ name }}"
+        data-kind="{{ kind }}" data-name="{{ name }}" data-tag="{{ tag }}" data-period="{{ period }}"
+        data-current="{{ '1' if day == current else '' }}" data-date="{{ day }}" data-link="{{ link }}"
+        data-avatar="{{ avatar }}" data-portrait="{{ '/static/' ~ portrait if portrait else '' }}"
+        data-delta="{{ delta(curve.delta) }}" data-end="{{ number(curve.last) }}" data-rate="{{ rate(totals) }}"
+        data-total="{{ totals.total }}" data-victories="{{ totals.victories }}" data-reset="{{ '1' if reset else '' }}"
+        data-lines="{{ curve.lines|tojson|forceescape }}"
+        data-highlight="{{ (active ~ '/' ~ count ~ ' actifs') if club else ((ranks[-1] if ranks else 'Rang indisponible') if ranked else (pick.name if pick else tag)) }}"></canvas>
+      <div class="wk-actions"><button id="wk-download" disabled>Télécharger en PNG</button><button id="wk-copy">Copier le lien</button><button id="wk-share">Partager</button></div>
+      <p id="wk-feedback" role="status"></p><input hidden id="wk-link" readonly aria-label="Lien public">
+      <noscript>Active JavaScript pour générer la carte. <a href="{{ link }}">Lien public du bilan</a></noscript>
+    </aside>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

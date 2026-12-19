@@ -507,6 +507,10 @@ Le compteur **N parties archivées** est lu dans SQLite pour le tag configuré. 
 conserve les parties après un redémarrage. Si le journal ne répond plus, la page affiche
 jusqu’à cinq parties issues de l’archive avec une indication de leur provenance.
 
+## Récapitulatifs hebdomadaires
+
+Ouvre **Récaps** depuis ton profil, le Classé ou un club, ou saisis le tag sur `/recaps`. Choisis la semaine puis télécharge la carte PNG, copie le lien public ou partage-le. La semaine en cours est provisoire. Les archives peuvent être incomplètes. Le [guide des récapitulatifs](docs/recaps.md) détaille les calculs, les essais locaux et la checklist de livraison groupée.
+
 ## Clubs et e-sport
 
 Depuis **Clubs** (`/clubs`), recherche un tag pour ouvrir la fiche et comparer les membres. Les favoris et le suivi automatique se gèrent séparément. Consulte [les règles de calcul, les quotas et la procédure de reprise](docs/clubs.md).

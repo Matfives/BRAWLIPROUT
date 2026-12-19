@@ -66,6 +66,7 @@
         {% endif %}
         {% endblock %}
         <a href="/clubs">Clubs</a>
+        <a href="/recaps{% if player_scope and player_scope.tag %}?tag={{ player_scope.tag[1:] }}{% elif searched_tag %}?tag={{ searched_tag[1:] }}{% endif %}">Récaps</a>
       </nav>
       {% include 'account_menu.html' %}
     </div>
