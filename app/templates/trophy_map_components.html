@@ -23,7 +23,9 @@
 {% macro map_preview_figure(preview, name, large=false) -%}
   {% if preview %}
   <figure class="map-preview{% if large %} map-detail-preview{% endif %}">
+    {% if ux_v2 %}<a href="{{ url_for('trophy_map_image', image_id=preview.image).path }}" target="_blank" rel="noopener" aria-label="Agrandir {{ name }} (nouvel onglet)">{% endif %}
     {{ map_image(preview, 'Plan de la carte ' ~ name) }}
+    {% if ux_v2 %}</a>{% endif %}
   </figure>
   {% else %}
   <p class="map-preview-empty{% if large %} map-detail-empty{% endif %}">Aperçu de la carte indisponible.</p>
@@ -34,6 +36,7 @@
   <dl class="map-metrics">
     <div><dt>Parties</dt><dd>{{ totals.entries | format_number }}</dd></div>
     <div><dt>Trophées nets</dt><dd>{{ trophy_gain(totals) }}</dd></div>
-    {% if show_winrate %}<div><dt>Taux de victoire</dt><dd>{{ winrate(totals.results) }}</dd></div>{% endif %}
+    {% if show_winrate %}<div><dt>Taux de victoire</dt><dd>{{ winrate(totals.results) }}
+      {% if ux_v2 and totals.results.decisive %}<meter class="win-meter" min="0" max="100" value="{{ totals.results.winrate }}" aria-hidden="true"></meter>{% endif %}</dd></div>{% endif %}
   </dl>
 {%- endmacro %}

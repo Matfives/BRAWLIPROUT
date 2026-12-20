@@ -3,13 +3,23 @@
 {% from 'trophy_controls.html' import trophy_variation %}
 
 <section class="history" aria-labelledby="weekly-brawler-gains-title">
+  {% if board is defined %}
+  <div class="db-row">
+    <h2 id="weekly-brawler-gains-title">Meilleurs brawlers</h2>
+    {% if weekly_gains.rows | length > 3 %}
+    <button type="button" class="db-link db-js" id="db-more" aria-expanded="false" aria-controls="db-picks">Tout voir {{ glyph('right') }}</button>
+    {% else %}<a class="db-link" href="{{ player_url('brawler_roster') }}">Collection {{ glyph('right') }}</a>{% endif %}
+  </div>
+  <p class="db-caption">Tes meilleurs gains sur 7 jours</p>
+  {% else %}
   <div class="section-heading heading-with-count">
     <h2 id="weekly-brawler-gains-title">{{ 'Ses' if searched_tag else 'Tes' }} meilleurs gains sur 7 jours</h2>
   </div>
+  {% endif %}
   {% if weekly_gains_error %}
   <div class="notice" role="status">{{ icon('alert') }}<div><strong>Gains indisponibles</strong><p>L’historique local n’a pas pu être lu.</p></div></div>
   {% elif weekly_gains.rows %}
-  <ol class="weekly-gains-list" role="list" aria-label="Brawlers classés par gain de trophées">
+  <ol class="weekly-gains-list"{% if board is defined %} id="db-picks"{% endif %} role="list" aria-label="Brawlers classés par gain de trophées">
     {% for row in weekly_gains.rows %}
     {% set winrate = row.results.winrate %}
     <li class="weekly-gain-row">

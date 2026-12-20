@@ -4,6 +4,7 @@
           <td class="comparison-rate" role="cell" {{ sort_key(winrate) }}>
             {% if winrate is none %}<span class="muted">—</span>{% else %}
             <strong>{{ winrate | format_percent }} · {{ totals.victories | format_number }}/{{ totals.decisive | format_number }}</strong>
+            {% if ux_v2 %}<meter class="win-meter" min="0" max="100" value="{{ winrate }}" aria-hidden="true"></meter>{% endif %}
             {% endif %}
           </td>
           <td role="cell" {{ sort_key(totals.total) }}><span class="mobile-label" aria-hidden="true">{{ label }}</span>{{ totals.total | format_number }}</td>

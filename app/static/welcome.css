@@ -1,0 +1,55 @@
+.welcome { margin-block:clamp(22px,3vw,54px); display:grid; gap:var(--ux-gap); --pad:clamp(24px,3vw,50px); --gold:var(--ux-gold) }
+.welcome > * { min-width:0 }
+.welcome-hero,.welcome-features article,.welcome-start { border:1px solid var(--ux-edge); background:var(--ux-panel); border-radius:18px }
+.welcome-hero { position:relative; isolation:isolate; display:grid; grid-template-columns:56% minmax(0,1fr); align-items:center; overflow:hidden; padding:var(--pad); background:radial-gradient(ellipse at 86% 54%,#513c205c,transparent 58%),linear-gradient(100deg,#181b22,#14151a) }
+.welcome-hero .eyebrow { color:var(--gold); font-size:12px; letter-spacing:.14em; text-transform:uppercase }
+.welcome h1 { font-size:clamp(36px,4.2vw,66px); max-width:13ch; line-height:1.04; letter-spacing:-.05em; margin:18px 0 }
+.welcome h2 { font-size:clamp(18px,1.5vw,25px); letter-spacing:-.03em }
+.welcome p:not(.eyebrow) { color:var(--ux-soft); margin:8px 0; max-width:62ch }
+.welcome .player-search-form { margin:22px 0 0; padding:0; max-width:100%; border:0; background:none }
+.welcome .player-search-form input { background:#0f1117; min-height:48px; font-size:16px; border-radius:10px }
+.welcome .refresh-button { border:0; border-radius:10px; height:48px; color:#201805; background:var(--gold); padding:0 20px; box-shadow:none; white-space:nowrap; justify-content:center }
+.welcome-club { min-height:44px; margin-top:10px; gap:10px; display:inline-flex; align-items:center; color:var(--gold); font-weight:650; font-size:14px }
+.welcome-club:hover { text-decoration:underline }
+.welcome-art { position:relative; height:100%; display:grid; place-items:center; transform:translateX(6%) }
+.welcome-art::before,.welcome-art::after { content:""; position:absolute; z-index:-1; transform:skewX(-19deg); width:65%; height:180%; border-inline:3px solid #ffc44355; background:repeating-linear-gradient(90deg,transparent 0 6%,#ffcd5311 6% 10%,transparent 10% 12%,#ffcd531c 12% 65%); box-shadow:inset 30px 0 32px #ffa9290c }
+.welcome-art::after { width:100%; opacity:.45; background:radial-gradient(#ffc54a70 1px, transparent 2px) 0 0/10px 10px; border:0; mask-image:radial-gradient(ellipse at center,black,transparent 60%) }
+.welcome-art div { display:grid; place-items:end center; position:absolute; width:45%; aspect-ratio:.86; border:4px solid #c098f0; border-radius:17%; background:linear-gradient(150deg,#9259e5,#291c4f); box-shadow:0 14px 0 #111119,0 22px 32px #06060b99; overflow:hidden; transform:translate(-48%,-24%) rotate(-14deg) }
+.welcome-art div:nth-child(2) { z-index:1; transform:translate(0,20%) rotate(-4deg) scale(1.13); border-color:#ffe48b; background:linear-gradient(160deg,#ffe47d,#e37d22) }
+.welcome-art div:nth-child(3) { transform:translate(50%,-22%) rotate(15deg); border-color:#8ff0dc; background:linear-gradient(150deg,#38ccb7,#135453) }
+.welcome-art img { width:100%; height:100%; object-fit:contain; transform:scale(1.22) translateY(3%); border:none; background:none; border-radius:0 }
+.welcome-art div:nth-child(2) img { transform:scale(1.32) translate(5%,3%) }
+.welcome-features { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--ux-gap) }
+.welcome-features article { padding:clamp(20px,2vw,32px) }
+.welcome-features article:nth-child(2) { --gold:#ba9aff }
+.welcome-features article:nth-child(3) { --gold:#59e2a5 }
+.welcome .welcome-features .ux-icon { width:40px; height:40px; padding:9px; color:var(--gold); background:color-mix(in srgb,var(--gold) 12%,transparent); border-radius:12px; margin-bottom:10px }
+.welcome-start { padding:var(--pad); display:flex; gap:20px; align-items:center; justify-content:space-between }
+.welcome-start ol { margin:12px 0 0; padding-left:20px }
+.welcome-start li::marker { color:var(--gold); font-weight:700 }
+@media (max-width:800px) {
+  .welcome-hero { grid-template-columns:1fr }
+  .welcome-art { position:absolute; right:3%; top:5%; width:32%; height:34%; z-index:-1; transform:none }
+  .welcome h1 { max-width:10ch }
+  .welcome p:not(.eyebrow) { font-size:14px }
+  .welcome-features { grid-template-columns:1fr }
+  .welcome-start { display:block }
+  .welcome-start .refresh-button { margin-top:16px }
+}
+@media (max-width:570px) {
+  .welcome { margin-top:16px; --pad:18px }
+  .welcome .player-search-form { grid-template-columns:1fr }
+  .welcome-art { width:30%; right:2%; top:10%; height:22% }
+  .welcome-art div { border-width:2px; box-shadow:0 5px 0 #111119 }
+  .welcome h1 { font-size:clamp(26px,7vw,36px) }
+  .welcome-hero .eyebrow { font-size:10px }
+  .welcome .refresh-button { width:100%; font-size:14px; padding:0 8px }
+}
+
+.welcome h1 span { display:block }
+.welcome .roster-search-box { background:#0f1117 }
+.welcome-hero .eyebrow { display:flex; align-items:center; gap:7px }
+.welcome-art div:nth-child(2) img { transform:scale(1.48) translate(12%,0) }
+@media (max-width:800px) {
+  .welcome-art::before,.welcome-art::after { height:110%; mask-image:radial-gradient(ellipse at center,black,transparent 70%) }
+}

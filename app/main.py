@@ -1,7 +1,9 @@
 """Recherche publique, tableau de bord du compte et historique de jeu."""
 
 import asyncio
+import os
 import sqlite3
+from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,15 +17,17 @@ from fastapi.templating import Jinja2Templates
 
 from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
 from app.account_prestige_trophies import (
-    AccountPrestigeTrophyHistory, read_account_prestige_trophy_history,
+    AccountPrestigeTrophyHistory, prestige_trophy_total, read_account_prestige_trophy_history,
 )
 from app.club_pages import club_router
 from app.weekly_pages import weekly_router
-from app.game_images import cached_icon, game_image, member_icon, player_icon, profile_club, rank_info
+from app.dashboard import Dashboard
+from app.game_images import cached_club_tag, cached_icon, game_image, member_icon, player_icon, profile_club, rank_info
 from app.admin_pages import admin_page_context, admin_router
 from app.settings_pages import settings_router
 from app.analytics import analytics_context
 from app.accounts import AccountScopeExpired, read_favorites, save_primary_profile, set_favorite
+from app.battle_stats import BattleResults, battle_outcome
 from app.battle_archive import (
     BRAWLER_HISTORY_LIMIT,
     RANKED_HISTORY_LIMIT,
@@ -37,7 +41,7 @@ from app.config import (
 )
 from app.equipment_catalog import read_equipment_totals
 from app.map_previews import find_map_preview, read_map_preview
-from app.player_collection import PlayerCollection, summarize_player_collection
+from app.player_collection import PlayerCollection, brawler_equipment, brawler_rarity, summarize_player_collection
 from app.player_pages import (
     account_player, canonical_player_path, player_page_context, player_path, player_url, require_account_scope,
     require_current_player_form, require_local_scope, require_primary_scope, require_public_stats_scope,
@@ -77,7 +81,9 @@ from app.skin_catalog import (
 )
 from app.skin_collection import read_skin_collection, set_manual_skin
 from app.trophy_chart import present_trophy_chart
-from app.trophy_map_stats import MODE_ICONS, SURVIVOR_FORMATS, TROPHY_MAP_PERIODS, TrophyMapFilters, read_trophy_map_report
+from app.trophy_map_stats import (
+    MODE_ICONS, SURVIVOR_FORMATS, TROPHY_MAP_PERIODS, TrophyMapFilters, read_mode_index, read_trophy_map_report,
+)
 from app.trophy_history import (
     AccountTrophyHistory,
     BrawlerHistory,
@@ -140,7 +146,8 @@ async def invalid_request(_request: Request, _error: RequestValidationError) -> 
 
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context])
 templates.env.globals.update(
-    cached_icon=cached_icon, game_image=game_image, rank_info=rank_info,
+    ux_v2=os.getenv("BRAWL_UX_V2", "1") != "0",
+    cached_club_tag=cached_club_tag, cached_icon=cached_icon, game_image=game_image, rank_info=rank_info,
     brawler_display_name=brawler_display_name, brawler_portrait_path=brawler_portrait_path, player_url=player_url,
 )
 templates.env.filters["format_number"] = format_number
@@ -204,6 +211,12 @@ async def _profile_context(
         context["trophy_progress"] = present_trophy_progress(
             progress.delta, progress.started_at, progress.only_baseline, public=public,
         )
+    premium = templates.env.globals["ux_v2"]
+    if premium:
+        context["overview" if public else "board"] = Dashboard(compact=public)
+        context["prestige_trophies"] = prestige_trophy_total(raw)
+        if public:
+            context.update(player_collection=summarize_player_collection(raw), equipment_totals=read_equipment_totals())
     if player_tag is None:
         return context
 
@@ -219,9 +232,14 @@ async def _profile_context(
         context["battles"] = present_battles(items, player_tag)
 
     try:
-        context["weekly_gains"] = await asyncio.to_thread(read_weekly_brawler_gains, collector.archive_path, player_tag)
+        options = {"results_reader": context["overview" if public else "board"].read} if premium else {}
+        context["weekly_gains"] = await asyncio.to_thread(
+            read_weekly_brawler_gains, collector.archive_path, player_tag, **options,
+        )
     except (sqlite3.Error, OSError, ValueError):
         context["weekly_gains_error"] = True
+        if premium:
+            context["overview" if public else "board"] = Dashboard(compact=public)
     return context
 
 
@@ -545,7 +563,9 @@ async def ranked_history(
             context["archive_error"] = True
         else:
             context["report"] = report
-            context["chart"] = present_trophy_chart(report.history.points)
+            context["chart"] = present_trophy_chart(
+                report.history.points, breaks=report.history.season_breaks
+            )
             context["mode_icons"] = MODE_ICONS
             context["ranked_previews"] = {
                 (row.mode, row.name): find_map_preview(row.name, row.map_ids) for row in report.map_rows if filters.mode
@@ -575,7 +595,7 @@ def _trophy_map_filters(
     )
 
 
-async def _trophy_map_context(request: Request, filters: TrophyMapFilters) -> dict:
+async def _trophy_map_context(request: Request, filters: TrophyMapFilters | None) -> dict:
     context = {
         "report": None,
         "config_error": None,
@@ -590,9 +610,11 @@ async def _trophy_map_context(request: Request, filters: TrophyMapFilters) -> di
         context["config_error"] = scope.config_error
     else:
         try:
-            report = await asyncio.to_thread(
-                read_trophy_map_report, request.app.state.collector.archive_path, player_tag, filters
-            )
+            path = request.app.state.collector.archive_path
+            if filters is None:
+                context["report"] = await asyncio.to_thread(read_mode_index, path, player_tag)
+                return context
+            report = await asyncio.to_thread(read_trophy_map_report, path, player_tag, filters)
         except sqlite3.Error:
             context["archive_error"] = True
         else:
@@ -614,6 +636,10 @@ async def trophy_maps(
 ):
     filters = _trophy_map_filters(period, mode, brawler, showdown_format, map_name)
     context = await _trophy_map_context(request, filters)
+    if templates.env.globals["ux_v2"] and context["report"]:
+        context["map_previews"] = {
+            row.name: find_map_preview(row.name, row.map_ids) for row in context["report"].maps
+        }
 
     return templates.TemplateResponse(
         request=request, name="trophy_maps.html", context=context, headers={"Cache-Control": "no-store"}
@@ -624,7 +650,7 @@ async def trophy_maps(
 @player_pages.get("/modes", response_class=HTMLResponse)
 @public_stats.get("/modes", response_class=HTMLResponse, name="public_trophy_modes")
 async def trophy_modes(request: Request):
-    context = await _trophy_map_context(request, TrophyMapFilters())
+    context = await _trophy_map_context(request, None)
     return templates.TemplateResponse(
         request=request, name="trophy_modes.html", context=context, headers={"Cache-Control": "no-store"}
     )
@@ -1044,6 +1070,8 @@ async def _brawler_roster_response(
             "sort_options": BRAWLER_SORT_OPTIONS,
             "searched_tag": searched_tag,
             "roster_path": _brawler_roster_path(request, searched_tag),
+            "brawler_rarity": brawler_rarity,
+            "loadouts": brawler_equipment(profile) if templates.env.globals["ux_v2"] else {},
         },
         headers={"Cache-Control": "no-store"},
     )
@@ -1179,6 +1207,9 @@ async def _brawler_detail_response(
         context={
             **context,
             "brawler": brawler,
+            "recent": BattleResults.from_counts(Counter(battle_outcome(item["battle"]) for item in items))
+            if templates.env.globals["ux_v2"] else None,
+            "loadouts": brawler_equipment(profile) if templates.env.globals["ux_v2"] else {},
             "brawler_name": brawler_display_name(selected_id, brawler["name"]),
             "period": period,
             "periods": TROPHY_PERIODS,

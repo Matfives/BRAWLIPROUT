@@ -179,3 +179,21 @@ def test_map_without_preview_still_opens_and_only_lists_cards_from_the_selected_
     assert "Aperçu de la carte indisponible." in detail.text
     assert "100 % · 1/1" in detail.text and "Mes brawlers sur" in detail.text
     assert 'id="classements-survivant"' not in detail.text and requests == []
+
+def test_index_matches_full_report_without_loading_picks(client_factory, played_modes, monkeypatch):
+    from app import trophy_map_stats
+
+    client, calls = client_factory()
+    page = client.get("/local/cartes")
+    assert page.context["map_previews"][NO_PREVIEW] is None
+    assert 'class="map-thumb"' in page.text and '/cartes/apercu/' in page.text
+    assert '#comparaison-carte' in page.text
+
+    def unexpected(*args):
+        pytest.fail("L’index des modes ne nécessite aucune sélection de brawler")
+
+    monkeypatch.setattr(trophy_map_stats, "brawler_picks", unexpected)
+    index = client.get("/local/modes")
+    assert index.context["report"].mode_rows == page.context["report"].mode_rows
+    assert "Du plus joué au moins joué" in index.text
+    assert not calls

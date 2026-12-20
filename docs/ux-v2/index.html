@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+  <title>Tableau de bord · Brawliprout — Démo locale</title>
+  <link rel="icon" href="../../app/static/favicon.svg">
+  <link rel="stylesheet" href="system.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <script defer src="demo.js"></script>
+</head>
+<body class="ux">
+  <svg width="0" height="0" aria-hidden="true" class="sprite" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2 M16 6.5a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></symbol>
+    <symbol id="i-cup" viewBox="0 0 24 24"><path d="M6 3h12v5a6 6 0 0 1-12 0z M6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 2v6m-5 1h10"/></symbol>
+    <symbol id="i-rank" viewBox="0 0 24 24"><path d="M12 2 3 6v5q1 7 9 11 8-4 9-11V6Z M8 12l4-4 4 4m-7 3 3-3 3 3"/></symbol>
+    <symbol id="i-club" viewBox="0 0 24 24"><path d="M2 5l5 4 5-6 5 6 5-4-3 12H5z M6 21h12"/></symbol>
+    <symbol id="i-week" viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v14H3V6z M7 3v4m10-4v4M3 10h18m-13 5 3 2 5-4"/></symbol>
+    <symbol id="i-team" viewBox="0 0 24 24"><path d="M2 20v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1 M13 6.5a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q5 3 0 6m1 4q4 1 4 6"/></symbol>
+    <symbol id="i-brawl" viewBox="0 0 24 24"><path d="M7 18Q2 17 2 11a10 9 0 1 1 20 0q0 6-5 7v3H7z M10 18v3m4-3v3 M6 10l4 2-1 2H7z M18 10l-4 2 1 2h2z"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 5l6-3 6 3 6-3v17l-6 3-6-3-6 3z M9 2v17m6-14v17"/></symbol>
+    <symbol id="i-find" viewBox="0 0 24 24"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0 M16 16l5 5"/></symbol>
+    <symbol id="i-lab" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3 M8 14h8"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    <symbol id="i-battle" viewBox="0 0 24 24"><path d="M3 3l4 1 12 13-2 2L4 7z M14 20l6-6m-2 4 3 3M3 21l6-6m-5-1 6 6m4-12 3-4 4-1-1 4-4 4"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-10-10m5 10a5 5 0 1 1-5-5m0 5 6-6V3l3-2v3h3l-3 3h-3"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2l3.2 6.3 7 1-5.1 5 1.2 7-6.3-3.4-6.3 3.4 1.2-7-5.1-5 7-1z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="i-table" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M3 14h18M10 9v11"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><path d="M4 17 17 4H6m11 0v11"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 20V4L3 8m14-4v16l4-4"/></symbol>
+  </svg>
+  <a class="skip" href="#accueil">Aller au tableau de bord</a>
+  <aside class="rail">
+    <a class="brand" href="#accueil"><b>B!</b><span>BRAWLI<em>PROUT</em></span></a>
+    <nav aria-label="Navigation principale">
+      <h2>Mon espace</h2>
+      <a href="#accueil"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Tableau de bord</a>
+      <a href="#profil"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>Mon profil</a>
+      <a href="#trophees"><svg class="icon" aria-hidden="true"><use href="#i-cup"/></svg>Mes trophées</a>
+      <a href="#classe"><svg class="icon" aria-hidden="true"><use href="#i-rank"/></svg>Mon classé</a>
+      <a href="#club"><svg class="icon" aria-hidden="true"><use href="#i-club"/></svg>Mon club</a>
+      <a href="#recap"><svg class="icon" aria-hidden="true"><use href="#i-week"/></svg>Mes récapitulatifs</a>
+      <h2>Explorer</h2>
+      <a href="#joueurs"><svg class="icon" aria-hidden="true"><use href="#i-team"/></svg>Joueurs</a>
+      <a href="#clubs"><svg class="icon" aria-hidden="true"><use href="#i-club"/></svg>Clubs</a>
+      <a href="#brawlers"><svg class="icon" aria-hidden="true"><use href="#i-brawl"/></svg>Brawlers</a>
+      <a href="#modes"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>Modes et cartes</a>
+    </nav>
+    <a href="#atelier"><svg class="icon" aria-hidden="true"><use href="#i-lab"/></svg>Atelier des composants</a>
+  </aside>
+  <div class="workspace">
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="#accueil" aria-label="Brawliprout"><b>B!</b><span>BRAWLI<em>PROUT</em></span></a>
+        <button class="search" data-open="recherche" aria-label="Rechercher dans la démo"><svg class="icon" aria-hidden="true"><use href="#i-find"/></svg><span>Rechercher un joueur, un club, un brawler…</span><kbd>Ctrl K</kbd></button>
+        <span class="demo"><svg class="icon" aria-hidden="true"><use href="#i-lab"/></svg>Données fictives</span>
+        <button class="identity" data-open="profil" aria-label="Voir le profil sélectionné"><span class="avatar"></span><strong></strong><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+      </div>
+    </header>
+    <main class="wrap" id="accueil" tabindex="-1">
+      <noscript>Active JavaScript pour explorer les données fictives de la démo.</noscript>
+      <div class="row heading">
+        <h1>Tableau de bord</h1>
+        <span class="date"><svg class="icon" aria-hidden="true"><use href="#i-week"/></svg>7 – 13 déc. 2026</span>
+      </div>
+      <section class="metrics" aria-label="Indicateurs de la semaine"></section>
+      <div class="layout">
+        <section class="panel history" id="trophees">
+          <div class="row">
+            <h2>Évolution des trophées</h2>
+            <div class="segment" aria-label="Durée de la courbe" role="group">
+              <button data-days="7">7 j</button><button data-days="30" aria-pressed="true">30 j</button><button data-days="90">90 j</button>
+            </div>
+          </div>
+          <div class="row">
+            <p class="gain" aria-live="polite"></p>
+            <button class="text" data-open="releves"><svg class="icon" aria-hidden="true"><use href="#i-table"/></svg>Relevés</button>
+          </div>
+          <div class="plot">
+            <svg id="curve" aria-hidden="true"></svg>
+            <output class="tip" aria-hidden="true"></output>
+            <input id="cursor" type="range" min="0" aria-label="Relevé de trophées" aria-describedby="hint">
+          </div>
+          <span id="hint" class="sr">Flèches pour changer de jour. Début et Fin pour les extrêmes. Tous les points sont disponibles dans Relevés.</span>
+        </section>
+        <section class="panel league" id="classe">
+          <div class="row"><h2>Classé</h2><button class="text" data-open="rang">Détails <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button></div>
+          <div class="dial">
+            <svg viewBox="0 0 200 200" aria-hidden="true">
+              <defs><linearGradient id="fire" x2="1" y2="1"><stop stop-color="#ff7439"/><stop offset="1" stop-color="#ffd261"/></linearGradient></defs>
+              <circle cx="100" cy="100" r="90" pathLength="100"/>
+              <circle id="arc" cx="100" cy="100" r="90" pathLength="100" stroke="url(#fire)" transform="rotate(130 100 100)"/>
+            </svg>
+            <img src="assets/Masters.png" alt="">
+          </div>
+          <h3>Maîtres I</h3>
+          <p class="elo"></p><p class="goal"></p>
+        </section>
+        <section class="panel picks" id="brawlers">
+          <div class="row"><h2>Meilleurs brawlers</h2><button class="text" data-open="liste">Tout voir <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button></div>
+          <div class="portraits"></div>
+        </section>
+        <section class="panel modes" id="modes">
+          <div class="row"><h2>Par mode</h2><button class="text" data-open="modes-list">Résultats <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button></div>
+          <div class="radar"><svg viewBox="-110 -110 220 220" aria-hidden="true"></svg></div>
+          <p class="mode-note" role="status"></p>
+        </section>
+      </div>
+      <section class="panel recap" id="recap">
+        <div class="row"><h2>Récap hebdomadaire</h2><button class="primary" data-open="bilan">Voir le bilan <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+        <p class="summary"></p>
+        <div class="breakdown" aria-hidden="true"></div>
+        <div class="legend"></div>
+      </section>
+      <details class="panel lab" id="atelier">
+        <summary>Atelier des composants</summary>
+        <div class="segment" role="group" aria-label="État à simuler">
+          <button data-state="loading">Chargement</button><button data-state="empty">Vide</button><button data-state="error">Erreur</button>
+        </div>
+        <div class="example" role="status"></div>
+      </details>
+      <footer>Prototype local · Données fictives · Contenu de fans indépendant de Supercell</footer>
+    </main>
+  </div>
+  <nav class="bottom" aria-label="Accès rapides">
+    <a href="#accueil"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Accueil</a>
+    <a href="#trophees"><svg class="icon" aria-hidden="true"><use href="#i-cup"/></svg>Trophées</a>
+    <a href="#classe"><svg class="icon" aria-hidden="true"><use href="#i-rank"/></svg>Classé</a>
+    <a href="#recap"><svg class="icon" aria-hidden="true"><use href="#i-week"/></svg>Récaps</a>
+    <button data-open="menu"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg>Menu</button>
+  </nav>
+  <dialog aria-labelledby="modal-title">
+    <div class="row"><h2 id="modal-title"></h2><button class="close" aria-label="Fermer"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="content"></div>
+  </dialog>
+</body>
+</html>

@@ -1,11 +1,12 @@
 """Bilans locaux par mode et par carte des parties à trophées."""
 
 from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from app.battle_archive import read_trophy_battles
+from app.battle_archive import iter_trophy_battles
 from app.battle_stats import BattleResults, battle_outcome, brawler_choices, brawler_key, brawler_picks, selected_brawler_key
 from app.battle_time import parse_battle_time
 from app.battle_types import SHOWDOWN_FORMATS, trophy_battle_mode
@@ -37,7 +38,7 @@ class TrophyMapFilters:
     map_name: str = ""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class _TrophyBattle:
     name: str
     map_id: int | None
@@ -120,28 +121,36 @@ class TrophyMapReport:
     showdown_unknown_format: int
 
 
-def _trophy_battles(path: Path, player_tag: str) -> list[_TrophyBattle]:
-    entries = []
-    for item in read_trophy_battles(path, player_tag):
+@dataclass(frozen=True)
+class TrophyModeIndex:
+    mode_rows: list[TrophyModeRow]
+
+
+def _trophy_battles(path: Path, player_tag: str, *, index_only=False) -> Iterator[_TrophyBattle]:
+    for item in iter_trophy_battles(path, player_tag):
         battle, event = as_dict(item.get("battle")), as_dict(item.get("event"))
         name = text_or(event.get("map"), "")
         mode = trophy_battle_mode(battle, event) or "unknown"
         showdown_format = SHOWDOWN_FORMATS.get(mode, "")
-        entries.append(_TrophyBattle(
+        yield _TrophyBattle(
             name,
             integer_or_none(event.get("id")),
             "showdown" if showdown_format else mode,
             showdown_format,
-            parse_battle_time(item.get("battleTime")),
+            None if index_only else parse_battle_time(item.get("battleTime")),
             integer_or_none(battle.get("trophyChange")),
             battle_outcome(battle),
-            brawler_picks(battle, player_tag),
+            [] if index_only else brawler_picks(battle, player_tag),
             showdown_rank(battle, showdown_format),
-        ))
-    return entries
+        )
 
 
-def _mode_rows(entries: list[_TrophyBattle]) -> list[TrophyModeRow]:
+def read_mode_index(path: Path, player_tag: str) -> TrophyModeIndex:
+    """L’index global ne filtre ni les brawlers ni les dates."""
+    return TrophyModeIndex(_mode_rows(_trophy_battles(path, player_tag, index_only=True)))
+
+
+def _mode_rows(entries: Iterable[_TrophyBattle]) -> list[TrophyModeRow]:
     outcomes: dict[str, Counter[str]] = defaultdict(Counter)
     first_places = Counter()
     map_names: dict[str, set[str]] = defaultdict(set)
@@ -170,7 +179,7 @@ def read_trophy_map_report(
 ) -> TrophyMapReport:
     """Applique les filtres à toutes les entrées, depuis la même lecture locale."""
     player_tag = normalize_tag(player_tag)
-    entries = _trophy_battles(path, player_tag)
+    entries = list(_trophy_battles(path, player_tag))
     mode_rows = _mode_rows(entries)
     brawlers, aliases = brawler_choices(entry.picks for entry in entries)
     selected_brawler = selected_brawler_key(filters.brawler, brawlers, aliases)
@@ -202,7 +211,8 @@ def read_trophy_map_report(
         if cutoff is not None and (entry.date is None or not cutoff <= entry.date <= now_utc):
             continue
 
-        keys = {brawler_key(brawler_id, name, aliases) for brawler_id, name in entry.picks}
+        if selected_brawler or on_selected_map:
+            keys = {brawler_key(brawler_id, name, aliases) for brawler_id, name in entry.picks}
         if on_selected_map:
             # Un Duel compte pour chaque sélection côté volume et résultat. Son gain concerne le match.
             is_duel = entry.mode == "duels"

@@ -1,0 +1,11 @@
+{% from 'ux/components.html' import glyph %}
+{% set icons = {'Gadgets':'gadget','Pouvoirs star':'star','Hypercharges':'hyper'} %}
+{% macro gear(loadout) %}
+{% if loadout and (loadout.power is not none or loadout.gear) %}
+<div class="gear-list">
+  {% if loadout.power is not none %}<strong>Niveau {{ loadout.power }}</strong>{% endif %}
+  {% for name,count in loadout.gear.items() %}
+  <span class="gear-{{ icons[name] }}" title="{{ name }}">{{ glyph(icons[name]) }}<span class="gear-label">{{ name }}</span> <b>{{ '≥ ' if count.partial else '' }}{{ count.value }}</b></span>
+  {% endfor %}
+</div>
+{% endif %}{% endmacro %}

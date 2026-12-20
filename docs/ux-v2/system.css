@@ -1,0 +1,87 @@
+.ux {
+  color-scheme: dark;
+  --bg: #0c0e12;
+  --rail: #111318;
+  --surface: #181b22;
+  --raised: #232731;
+  --edge: #2a2e38;
+  --line: #363b47;
+  --ink: #f6f7fa;
+  --soft: #a7afc1;
+  --gold: #ffcd53;
+  --green: #59e2a5;
+  --red: #ff8692;
+  --purple: #ba9aff;
+  --blue: #70baff;
+  --radius: 16px;
+  --control: 10px;
+  --gap: clamp(14px, 1.4vw, 24px);
+  --pad: clamp(18px, 1.8vw, 30px);
+  --ease: 160ms ease-out;
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.ux *, .ux *::before, .ux *::after { box-sizing: border-box }
+.ux :where(h1,h2,h3,p) { margin: 0 }
+.ux h1 { font-size: clamp(26px, 2.4vw, 38px); letter-spacing: -.04em }
+.ux h2 { font-size: clamp(18px, 1.47vw, 23px); letter-spacing: -.025em }
+.ux :where(button, input) { color: inherit; background: none; font: inherit; padding: 0; border: 0 }
+.ux a { text-decoration: none; color: inherit }
+.ux :where(button, summary, a) { cursor: pointer; touch-action: manipulation; transition: background-color var(--ease), color var(--ease) }
+.ux button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-weight: 600 }
+.ux :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px }
+.ux [id] { scroll-margin-block: 18px 84px }
+.ux .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none }
+.ux .sprite { position: absolute }
+.ux .sr, .ux .skip:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.ux .skip:focus { position: fixed; top: 8px; left: 8px; background: var(--surface); padding: 10px; z-index: 5 }
+.ux .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap }
+.ux .panel { padding: var(--pad); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); min-width: 0 }
+.ux .primary { padding: 0 16px; height: 44px; color: #201805; background: var(--gold); border-radius: var(--control); font-size: 14px; font-weight: 700 }
+.ux .primary:hover { background: #ffe294 }
+.ux .text { color: var(--gold); font-size: 13px; min-height: 36px; gap: 4px }
+.ux .text .icon { width: 16px }
+.ux .text:hover { text-decoration: underline }
+.ux .segment { display: flex; flex-wrap: wrap; padding: 4px; background: var(--bg); border-radius: var(--control); gap: 2px }
+.ux .segment button { min-height: 32px; min-width: 44px; padding: 0 10px; border-radius: 7px; color: var(--soft); font-size: 13px }
+.ux .segment button:hover { color: var(--ink) }
+.ux .segment [aria-pressed=true] { color: var(--gold); background: #3a3220 }
+.ux .avatar { display: inline-grid; place-items: center; width: 38px; aspect-ratio: 1; background: #453b62; border: 2px solid #78649b; overflow: hidden; border-radius: 50%; flex: none }
+.ux .avatar img { width: 100%; aspect-ratio: 1; object-fit: cover; transform: scale(1.13) }
+.ux .delta { display: inline-flex; gap: 3px; align-items: center; color: var(--green); font-weight: 650; font-size: 13px }
+.ux .delta .icon { width: 15px; height: 15px; stroke-width: 2.4 }
+.ux .loss, .ux .error { color: var(--red) }
+.ux .loss .icon { transform: rotate(90deg) }
+.ux dialog { width: min(94%, 490px); max-height: 85dvh; padding: var(--pad); color: var(--ink); background: var(--surface); border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 70px #0008 }
+.ux dialog::backdrop { background: #030408bd }
+.ux:has(dialog[open]) { overflow: hidden }
+.ux .close { width: 44px; height: 44px; background: var(--raised); border-radius: 50% }
+.ux .content { display: grid; gap: 14px; margin-top: 16px; color: var(--soft) }
+.ux .content strong { color: var(--ink) }
+.ux .content input { padding: 12px; color: var(--ink); border: 1px solid var(--line); border-radius: var(--control); width: 100%; font-size: 16px }
+.ux .list :is(button,a), .ux .entry { display: flex; align-items: center; gap: 12px; min-height: 50px; border-radius: var(--control); padding: 8px; width: 100%; justify-content: flex-start }
+.ux .list :is(button,a):hover, .ux .close:hover { background: var(--line) }
+.ux :is(.list,.entry) img { width: 40px; max-height: 46px; object-fit: contain }
+.ux table { border-collapse: collapse; width: 100%; font-size: 14px; color: var(--ink) }
+.ux :is(td, th) { padding: 10px 0; border-bottom: 1px solid var(--line); text-align: left }
+.ux :is(td, th):last-child { text-align: right }
+.ux th { position: sticky; top: calc(-1 * var(--pad)); background: var(--surface); color: var(--gold) }
+.ux th .icon { width: 14px }
+.ux .skeleton { height: 16px; margin-block: 14px; border-radius: 6px; background: linear-gradient(110deg, var(--raised) 35%, var(--line) 50%, var(--raised) 65%) 100% 0 / 250% 100%; animation: load 1.2s ease-out 3 }
+.ux .skeleton:last-child { width: 60% }
+@keyframes load { to { background-position: -60% 0 } }
+@media (max-width: 640px) {
+  .ux { --pad: 16px; --gap: 12px; --radius: 14px }
+  .ux .segment button { min-height: 38px; padding: 0 7px }
+  .ux .text { min-height: 44px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ux *, .ux *::before, .ux *::after { transition: none !important; animation: none !important }
+}
+.ux [hidden] { display: none !important }
+.ux progress { width: 100%; accent-color: var(--gold); display: block; margin-top: 12px }
+.ux table button { min-height: 36px }
+.ux .content .list h2 { font-size: 15px; color: var(--gold); margin-top: 10px }

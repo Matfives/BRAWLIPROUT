@@ -1,0 +1,22 @@
+{% from 'ux/components.html' import glyph %}
+{% set results = overview.results %}
+{% set link = '/joueurs/' ~ searched_tag[1:] %}
+<section class="player-week" aria-labelledby="week-heading">
+  <h2 id="week-heading">Les 7 derniers jours</h2>
+  {% if weekly_gains_error %}<p role="status">Historique indisponible.</p>{% else %}
+  <p class="muted">{{ results.total }} parties archivées · {{ results.decisive }} résultats décisifs · Les archives peuvent être partielles.</p>
+  <div class="ux-metrics">
+    {% for name,label,symbol,data,value,href in [
+      ('cup','Évolution','cup',overview.charts[7].points,overview.charts[7].delta,link ~ '/trophees'),
+      ('games','Parties','battle',overview.games,results.total,link ~ '/modes'),
+      ('wins','Taux de victoire','target',overview.rates,results.winrate,'#history-title'),
+      ('star','Trophées de prestige','star',overview.prestige.points,prestige_trophies,link ~ '/trophees?series=prestige')] %}
+    <a class="ux-stat" href="{{ href }}">
+      <span>{{ glyph(symbol) }}{{ label }}</span>
+      <strong>{% if value is none %}—{% elif name=='wins' %}{{ value|format_percent }}{% else %}{{ '+' if name=='cup' and value>0 else '' }}{{ value|format_number }}{% endif %}</strong>
+      <svg class="db-spark" data-series='{{ data|tojson }}' data-name="{{ name }}" aria-hidden="true"></svg>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>

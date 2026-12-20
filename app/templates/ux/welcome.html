@@ -1,0 +1,35 @@
+{% from "ux/components.html" import glyph %}
+{% from "brawler_portrait.html" import portrait with context %}
+<div class="welcome">
+  {% if account_deleted %}<p class="registration-status settings-success" role="status">Ton compte Brawliprout a été supprimé.</p>{% endif %}
+  <section class="welcome-hero" aria-labelledby="page-title">
+    <div>
+      <p class="eyebrow">{{ glyph('cup') }} Brawl Stars · Suivi gratuit</p>
+      <h1 id="page-title">Rechercher <span>un joueur</span></h1>
+      <p id="player-search-help">Retrouve tes trophées, ton rang et tes meilleurs brawlers avec ton tag, avec ou sans #.</p>
+      {% include 'player_search.html' %}
+      <a class="welcome-club" href="/clubs">{{ glyph('club') }} Rechercher un club</a>
+    </div>
+    <div class="welcome-art" aria-hidden="true">
+      {% for id in [16000011,16000001,16000005] %}<div>{{ portrait(id,true,false) }}</div>{% endfor %}
+    </div>
+  </section>
+  <div class="welcome-features">
+    <article>{{ glyph('cup') }}<h2>Trophées et prestige</h2><p>Compare tes relevés et repère les brawlers qui t’ont fait gagner le plus de trophées.</p></article>
+    <article>{{ glyph('rank') }}<h2>Classé</h2><p>Suis ton ELO et retrouve tes performances par mode, carte et coéquipier.</p></article>
+    <article>{{ glyph('week') }}<h2>Récaps hebdomadaires</h2><p>Revis ta semaine de jeu et partage tes résultats en image.</p></article>
+  </div>
+  <section class="welcome-start">
+    <div>
+      <h2>Garde une trace de tes parties</h2>
+      <p>Le suivi automatique continue même quand tu fermes le site. Les journaux du jeu sont limités, certaines parties peuvent manquer.</p>
+      <ol>
+        <li>Recherche ton tag Brawl Stars.</li>
+        <li>Crée ton compte gratuit ou connecte-toi.</li>
+        <li>Active le suivi automatique sur ta fiche.</li>
+        <li>Retrouve ta progression et tes statistiques dans « Mon profil ».</li>
+      </ol>
+    </div>
+    <a class="refresh-button" href="/inscription">Créer mon compte gratuit</a>
+  </section>
+</div>

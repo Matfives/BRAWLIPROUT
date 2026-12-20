@@ -2,14 +2,23 @@
 
 {% block title %}Mon tableau de bord — BRAWLIPROUT{% endblock %}
 
+{% block page_scripts %}
+  {% if ux_v2 %}
+  <link rel="stylesheet" href="/static/dashboard.css">
+  {% if not needs_player %}<script defer src="/static/dashboard.js"></script>{% endif %}
+  {% endif %}
+{% endblock %}
+
 {% block content %}
     {% if needs_player %}
-    <section class="search-home" aria-labelledby="page-title">
+    <section class="search-home{% if ux_v2 %} db-start{% endif %}" aria-labelledby="page-title">
       <h1 id="page-title">Active ton <span>suivi automatique</span></h1>
       <p class="intro-text" id="player-search-help">Choisis ton profil principal. Recherche ton tag Brawl Stars, puis clique sur « Activer le suivi automatique » sur ta fiche.</p>
       {% include 'player_search.html' %}
       <p class="intro-text">Tu pourras fermer le site. Tes parties seront enregistrées même hors connexion.</p>
     </section>
+    {% elif ux_v2 %}
+    {% include 'ux/dashboard.html' %}
     {% else %}
     <section class="intro" aria-labelledby="page-title">
       <div>
