@@ -1,0 +1,148 @@
+.ux { --side: clamp(224px, 17.8vw, 276px) }
+.rail { background: var(--rail); border-right: 1px solid var(--edge); position: fixed; inset: 0 auto 0 0; width: var(--side); padding: 0 16px 18px; display: flex; flex-direction: column; overflow: auto }
+.brand { display: flex; gap: 10px; align-items: center; font-size: 19px; font-weight: 900; letter-spacing: -.8px; min-height: 80px; padding-left: 8px }
+.brand b { display: grid; place-items: center; background: var(--gold); color: #141316; width: 37px; height: 37px; border-radius: 11px; font-size: 24px; font-weight: 950; letter-spacing: -2px; padding-right: 2px; transform: rotate(-6deg) }
+.brand em { font-style: normal; color: var(--gold) }
+.rail h2 { font-size: 11px; color: #939bad; letter-spacing: .14em; text-transform: uppercase; margin: 30px 14px 12px }
+.rail nav { flex: 1; padding-bottom: 32px }
+.rail nav a, .rail > a:last-child { display: flex; gap: 13px; align-items: center; border-radius: var(--control); padding: 0 14px; height: 46px; margin-block: 4px; font-size: 14px; font-weight: 550; color: #bdc3cf }
+.rail > a:last-child { padding: 0 8px; font-size: 13px; color: var(--soft); flex: none; gap: 8px }
+.rail nav a:hover, .rail > a:last-child:hover, .identity:hover { background: var(--raised); color: white }
+.rail nav a[aria-current] { color: var(--gold); background: #ffcd531a; font-weight: 700 }
+.workspace { margin-left: var(--side) }
+.wrap { margin-inline: auto; width: min(100% - clamp(40px,6vw,120px), 1392px) }
+.bottom, .bar .brand { display: none }
+header { border-bottom: 1px solid var(--edge); background: var(--rail) }
+.bar, .date, .demo { display: flex; align-items: center }
+.bar { height: 80px; gap: 22px }
+.bar .search { background: var(--surface); color: var(--soft); font-size: 14px; border-radius: 12px; border: 1px solid var(--edge); height: 44px; padding-inline: 14px 9px; gap: 10px; font-weight: 400; width: min(52%, 488px) }
+.bar .search:hover { border-color: var(--soft) }
+.search span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+kbd { font: 12px "Segoe UI",sans-serif; white-space: nowrap; border-radius: 6px; border: 1px solid var(--line); background: var(--raised); margin-left: auto; padding: 3px 7px }
+.demo { margin-left: auto; color: var(--soft); font-size: 13px; gap: 7px }
+.demo .icon { width: 16px }
+.bar .identity { gap: 10px; padding: 5px; border-radius: 24px }
+.identity .icon { color: var(--soft); width: 16px }
+.heading { margin: 26px 0 22px }
+.date { gap: 9px; font-size: 14px; color: #c1c6d1; font-weight: 500 }
+.date .icon { width: 18px; color: var(--soft) }
+.metrics, .layout, .portraits { display: grid; gap: var(--gap) }
+.metrics { grid-template-columns: repeat(4,minmax(0,1fr)) }
+.metrics .metric { text-align: left; display: block; position: relative; padding: clamp(16px,1.55vw,24px); background: linear-gradient(126deg, color-mix(in srgb, var(--tone) 5%, var(--surface)), var(--surface) 70%); transition: transform var(--ease),border-color var(--ease) }
+.metric .label { display: flex; align-items: center; gap: 10px; color: #ccd1dc; font-size: 14px }
+.label i { display: grid; place-items: center; color: var(--tone); width: 34px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--tone) 13%, transparent) }
+.metric .delta { white-space: nowrap }
+.metric strong { display: block; font-size: clamp(28px,2.4vw,40px); margin: 7px 0 1px; letter-spacing: -.04em }
+.spark { width: 42%; height: 31%; position: absolute; right: 7%; bottom: 11%; color: var(--tone) }
+.metric:nth-child(1) { --tone: var(--gold) }
+.metric:nth-child(2) { --tone: var(--purple) }
+.metric:nth-child(3) { --tone: var(--green) }
+.metric:nth-child(4) { --tone: var(--blue) }
+.layout { grid-template-columns: minmax(0,2fr) minmax(306px,1fr); margin-top: var(--gap) }
+.history { display: flex; flex-direction: column }
+.history .gain { color: var(--soft); font-size: 13px }
+.gain strong { color: var(--green); margin-right: 4px; font-size: 15px }
+.history .row + .row { margin-top: 4px }
+.plot { position: relative; min-height: 212px; flex: 1; margin-top: 10px }
+#curve { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--soft); font-size: 12px }
+#cursor { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: crosshair; margin: 0; touch-action: pan-y }
+.plot:focus-within { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 4px }
+.tip { position: absolute; z-index: 1; background: #292c34; border: 1px solid #494d57; border-radius: 9px; padding: 6px 11px; box-shadow: 0 4px 14px #0005; font-size: 12px; color: #c6ccda; pointer-events: none; white-space: nowrap }
+.tip strong { display: block; color: var(--gold); font-size: 15px }
+.layout .league { text-align: center; background: radial-gradient(ellipse at 50% 46%, #ff892115, transparent 56%),var(--surface) }
+.dial { position: relative; margin: 8px auto -28px; width: min(85%, clamp(190px,15vw,238px)); aspect-ratio: 1; display: grid; place-items: center }
+.dial svg { position: absolute; inset: 0; fill: none; stroke-width: 8; stroke-linecap: round }
+.dial circle:first-of-type { stroke: #363740; stroke-dasharray: 77.78 100; transform: rotate(130deg); transform-origin: center }
+.dial img { width: 56%; filter: drop-shadow(0 5px 16px #fc8b2838) }
+.league h3 { font-size: 24px; line-height: 1.25; letter-spacing: -.03em }
+.elo { font-weight: 700; font-size: 18px; margin-block: 3px 8px; color: var(--gold) }
+.goal, .mode-note, .summary { color: var(--soft); font-size: 14px }
+.portraits { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-top: 18px }
+.portraits button { display: flex; align-items: stretch; flex-direction: column; position: relative; gap: 0; background: var(--rail); border: 1px solid var(--line); border-radius: 13px; overflow: hidden; transition: transform var(--ease),border-color var(--ease) }
+.art { width: 100%; height: clamp(110px,10.5vw,166px); overflow: hidden; display: flex; justify-content: center; align-items: center; background: repeating-linear-gradient(125deg,#fff1 0 14px,transparent 14px 34px),linear-gradient(140deg,var(--tone),#12131c) }
+.art img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 8px #0006); transform: translateY(5%) scale(1.13) }
+.portraits button:nth-child(2) img { transform: translate(10%,6%) scale(1.36) }
+.portraits button:nth-child(1) { --tone: #9c58f4 }
+.portraits button:nth-child(2) { --tone: #ec565b }
+.portraits button:nth-child(3) { --tone: #13b896 }
+.portraits .row { padding: 12px 12px 3px; font-size: 17px }
+.portraits small { color: var(--soft); padding: 0 12px 14px; font-size: 13px; text-align: left; font-weight: 500 }
+@media (hover: hover) {
+  .metrics .metric:hover, .portraits button:hover { transform: translateY(-3px); border-color: var(--tone) }
+}
+.radar { position: relative; margin: 8px auto; width: min(100%, 340px); height: clamp(210px,17vw,265px) }
+.radar svg { cursor: pointer; position: absolute; width: 100%; height: 100%; inset: 0 }
+.radar button { position: absolute; color: #cbd0dc; font-size: 12px; min-height: 38px; min-width: 44px; flex-direction: column; line-height: 1.2; gap: 1px; transform: translate(-50%,-50%) }
+.radar button:hover, .radar button[aria-pressed=true] { color: var(--gold); text-decoration: underline }
+.mode-note { text-align: center; font-size: 13px }
+.recap, .lab { margin-top: var(--gap) }
+.summary, .lab .segment, .example { margin-top: 14px }
+.breakdown { display: flex; gap: 3px; height: 10px; border-radius: 6px; overflow: hidden; margin: 18px 0 12px }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 14px }
+.legend span::before { content: ""; display: inline-block; background: var(--tone); width: 9px; height: 9px; border-radius: 50%; margin-right: 7px }
+.lab summary { font-weight: 600 }
+.lab .segment { width: fit-content }
+footer { text-align: center; font-size: 13px; padding: 28px 0; color: var(--soft) }
+@media (max-width: 1090px) {
+  .ux { --side: 0px }
+  .rail { display: none }
+  .bar .brand { display: flex; padding: 0; min-height: 0 }
+  .bar .search { width: auto; min-width: 44px }
+  .bottom { display: flex; position: fixed; inset: auto 0 0; background: var(--rail); z-index: 3; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom) }
+  .bottom :is(button,a) { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 66px; font-size: 12px; font-weight: 600; gap: 4px; color: var(--soft) }
+  .bottom [aria-current] { color: var(--gold) }
+  .workspace { padding-bottom: calc(70px + env(safe-area-inset-bottom)) }
+  .demo { white-space: nowrap }
+}
+@media (max-width: 930px) {
+  .layout { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .history, .picks { grid-column: 1 / -1 }
+  .modes { grid-row: 2; grid-column: 2 }
+  .metrics { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .bar .search { order: 2; padding: 0 }
+  .bar .identity { order: 3 }
+  .bar { gap: 12px; height: 68px }
+  .search span, kbd { display: none }
+  .art { height: 146px }
+}
+@media (max-width: 640px) {
+  .wrap { width: calc(100% - 28px) }
+  .bar { gap: 7px; height: 64px }
+  .brand span, .identity strong, .identity .icon { display: none }
+  .brand b { width: 34px; height: 34px; font-size: 22px }
+  .demo { font-size: 12px; margin-right: auto; margin-left: 6px; gap: 5px }
+  .heading { margin: 18px 0 14px; gap: 2px }
+  .date { font-size: 13px; gap: 6px }
+  .layout { display: flex; flex-direction: column }
+  .metrics .metric { padding: 13px }
+  .metric .label { font-size: 13px; gap: 6px }
+  .label i { width: 26px; height: 26px; border-radius: 7px }
+  .label .icon { width: 17px }
+  .spark { height: 25px; width: 36%; bottom: 10% }
+  .metric strong { font-size: 26px; margin: 5px 0 0 }
+  .history .row:first-child { align-items: flex-start }
+  .history .row + .row { margin-top: 0 }
+  .plot { min-height: 190px; margin-top: 0 }
+  .portraits { grid-template-columns: 1fr; margin-top: 8px; gap: 8px }
+  .portraits button { display: grid; grid-template-columns: 30% 1fr; justify-content: stretch }
+  .art { grid-row: 1/3; height: 78px }
+  .portraits .row { padding-top: 8px }
+  .portraits small { padding-bottom: 8px }
+  .recap .row { gap: 14px }
+  .radar button { min-height: 44px }
+  .bottom :is(button,a) { font-size: 11px }
+}
+@media (max-width: 365px) {
+  .ux { --pad: 12px; --gap: 8px }
+  .metrics .metric { padding: 10px 8px }
+  .metric .label { font-size: 12px; gap: 4px }
+  .metric strong { font-size: 23px }
+  .metric .delta { font-size: 11px }
+  .spark { width: 28% }
+  .bar .identity { padding: 3px }
+  .lab .segment button { font-size: 12px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .metrics .metric:hover, .portraits button:hover { transform: none }
+}
+.bottom a, .bottom button { -webkit-tap-highlight-color: transparent }
