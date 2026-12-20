@@ -14,7 +14,8 @@
     <section class="intro" aria-labelledby="page-title">
       <div>
         <p class="eyebrow"><span></span> {{ 'TABLEAU DE BORD LOCAL' if player_scope.account_id is none else 'TON TABLEAU DE BORD' }}</p>
-        <h1 id="page-title">Chaque partie <span>compte.</span></h1>
+        {% if ux_v2 %}<h1 id="page-title" class="ux-title">Tableau de bord</h1>
+        {% else %}<h1 id="page-title">Chaque partie <span>compte.</span></h1>{% endif %}
         <p class="intro-text">Ton profil et tes dernières parties, au même endroit.</p>
       </div>
       <form method="get" action="{{ player_url('dashboard') }}" class="refresh-form">
@@ -31,6 +32,25 @@
     </div>
     {% endif %}
 
+    {% if ux_v2 %}
+    {% from 'ux/components.html' import metric, glyph %}
+    <section class="ux-metrics" aria-label="Derniers relevés du compte">
+      <div class="ux-stat ux-cup">
+        <span>{{ glyph('cup') }}{{ 'DERNIER TOTAL RELEVÉ' if archived_profile else 'Trophées' }}</span>
+        <a class="trophy-history-link" href="{{ player_url('account_trophy_history') }}">
+          <strong>{{ profile.trophies if profile else '—' }}</strong>
+          <span>Évolution du compte</span>
+        </a>
+      </div>
+      <div class="ux-stat ux-star">
+        {{ glyph('star') }}<p>Niveau de prestige</p>
+        <strong>{{ prestige_level | format_number if prestige_level is not none else '—' }}</strong>
+      </div>
+      {% for symbol, label, count in [('brawl','Brawlers',player_collection.brawlers),('battle','Hypercharges',player_collection.hypercharges)] %}
+        {{ metric(symbol, label, ('≥ ' if count.partial else '') ~ (count.value | format_number) if count.value is not none else '—', player_url('brawler_roster')) }}
+      {% endfor %}
+    </section>
+    {% endif %}
     {% include 'profile_card.html' %}
     {% if player_scope.account_id is not none %}
     {% include 'tracking_panel.html' %}

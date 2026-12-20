@@ -1,6 +1,7 @@
 """Recherche publique, tableau de bord du compte et historique de jeu."""
 
 import asyncio
+import os
 import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -19,7 +20,7 @@ from app.account_prestige_trophies import (
 )
 from app.club_pages import club_router
 from app.weekly_pages import weekly_router
-from app.game_images import cached_icon, game_image, member_icon, player_icon, profile_club, rank_info
+from app.game_images import cached_club_tag, cached_icon, game_image, member_icon, player_icon, profile_club, rank_info
 from app.admin_pages import admin_page_context, admin_router
 from app.settings_pages import settings_router
 from app.analytics import analytics_context
@@ -140,7 +141,8 @@ async def invalid_request(_request: Request, _error: RequestValidationError) -> 
 
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context])
 templates.env.globals.update(
-    cached_icon=cached_icon, game_image=game_image, rank_info=rank_info,
+    ux_v2=os.getenv("BRAWL_UX_V2", "1") != "0",
+    cached_club_tag=cached_club_tag, cached_icon=cached_icon, game_image=game_image, rank_info=rank_info,
     brawler_display_name=brawler_display_name, brawler_portrait_path=brawler_portrait_path, player_url=player_url,
 )
 templates.env.filters["format_number"] = format_number

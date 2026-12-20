@@ -51,6 +51,20 @@ def player_icon(profile):
     return game_image("profile-icons", as_dict(profile.get("icon")).get("id"))
 
 
+def cached_club_tag(request, tag):
+    """Destination du lien de club, uniquement depuis un profil déjà en mémoire."""
+    snapshot = request.app.state.collector.latest(tag)
+    club = as_dict(as_dict(snapshot.profile).get("club")) if snapshot else {}
+    raw = club.get("tag")
+    if not isinstance(raw, str):
+        return None
+    try:
+        key = normalize_tag(raw)
+    except ConfigurationError:
+        return None
+    return key if 3 <= len(key) <= 16 else None
+
+
 def cached_icon(request, tag):
     collector = request.app.state.collector
     snapshot = collector.latest(tag)

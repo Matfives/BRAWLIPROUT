@@ -1,0 +1,119 @@
+.ux2 {
+  --ux-side: clamp(224px, 17.8vw, 276px);
+  --ux-bg: #0c0e12;
+  --ux-rail: #111318;
+  --ux-panel: #181b22;
+  --ux-edge: #2a2e38;
+  --ux-soft: #a7afc1;
+  --ux-gold: #ffcd53;
+  --ux-gap: clamp(14px, 1.4vw, 24px);
+  padding-left: var(--ux-side);
+  background: var(--ux-bg);
+}
+.ux2 > .sprite { position: absolute }
+.ux2 > .shell { max-width: 1460px }
+.ux2 .ux-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none }
+.ux2 :is(.ux-bar,.ux-rail,.ux-dialog,.ux-bottom,.ux-stat) { color: #f6f7fa; line-height: 1.45; font-variant-numeric: tabular-nums }
+:where(.ux2) :where(.ux-find,[data-ux-menu],[data-close]) { color: inherit; background: none; border: 0; cursor: pointer }
+.ux-rail { position: fixed; inset: 0 auto 0 0; z-index: 4; width: var(--ux-side); background: var(--ux-rail); border-right: 1px solid var(--ux-edge); padding: 0 16px 24px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #414654 var(--ux-rail) }
+.ux-brand { display: flex; gap: 10px; align-items: center; font-size: 19px; font-weight: 900; letter-spacing: -.8px; min-height: 80px; padding-left: 8px }
+.ux-brand b { display: grid; place-items: center; background: var(--ux-gold); color: #141316; width: 37px; height: 37px; border-radius: 11px; font-size: 24px; font-weight: 950; letter-spacing: -2px; padding-right: 2px; transform: rotate(-6deg) }
+.ux-brand em { color: var(--ux-gold); font-style: normal }
+.ux2 :is(.ux-rail,.ux-dialog) nav h2 { font-size: 11px; color: #939bad; letter-spacing: .14em; text-transform: uppercase; margin: 30px 14px 12px; overflow-wrap: anywhere }
+.ux2 :is(.ux-rail,.ux-dialog) nav a { display: flex; gap: 13px; align-items: center; padding: 0 14px; min-height: 46px; border-radius: 10px; margin-block: 4px; font-size: 14px; font-weight: 550; color: #bdc3cf }
+.ux2 :is(.ux-rail,.ux-dialog) nav a:hover { background: #232731; color: white }
+.ux2 :is(.ux-rail,.ux-dialog) nav a[aria-current] { color: var(--ux-gold); background: #ffcd531a; font-weight: 700 }
+.ux-bottom, .ux-bar .ux-brand { display: none }
+.ux-bar { background: var(--ux-rail); min-height: 80px; border-bottom: 1px solid var(--ux-edge); display: flex; align-items: center; padding: 0 32px; gap: 20px }
+.ux2 .ux-bar button.ux-find { display: flex; align-items: center; gap: 10px; width: min(52%,488px); height: 44px; padding: 0 12px; border-radius: 12px; font-size: 14px; background: var(--ux-panel); color: var(--ux-soft); border: 1px solid var(--ux-edge) }
+.ux-find span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ux-find kbd { font: 12px "Segoe UI",sans-serif; white-space: nowrap; border-radius: 6px; border: 1px solid #363b47; background: #232731; margin-left: auto; padding: 3px 7px }
+.ux-context { margin-left: auto; color: var(--ux-soft); font-size: 14px; overflow-wrap: anywhere }
+.ux-back { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--ux-gold); font-size: 14px; font-weight: 600 }
+.ux-back a { padding-block: 11px }
+.ux-back a:hover { text-decoration: underline }
+.ux-dialog { width: min(94%, 460px); max-height: 85dvh; padding: 22px; background: var(--ux-panel); border-radius: 16px; border: 1px solid #363b47; scrollbar-width: thin }
+.ux-dialog::backdrop { background: #030408bd }
+.ux-dialog [data-close] { float: right; width: 44px; height: 44px }
+.ux-dialog form { display: grid; clear: both; gap: 18px }
+.ux-dialog :is(input,select) { border-radius: 10px; width: 100%; padding: 12px; font: inherit; font-size: 16px; color: inherit; background: var(--ux-bg); border: 1px solid #474d59; margin-top: 6px }
+.ux-dialog :is(input,select):focus-visible { outline: 3px solid var(--ux-gold) }
+.ux-dialog [role=status]:empty { display: none }
+.ux2:has(.ux-dialog[open]) { overflow: hidden }
+.ux2 .intro:has(.ux-title) { padding: 24px 0 20px }
+.ux2 .ux-title { font-size: clamp(26px,2.4vw,38px); letter-spacing: -.04em }
+.ux-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--ux-gap); margin-bottom: 20px }
+.ux-stat { --tone: var(--ux-gold); padding: clamp(16px,1.55vw,24px); background: var(--ux-panel); background: linear-gradient(126deg,color-mix(in srgb,var(--tone) 5%,var(--ux-panel)),var(--ux-panel) 70%); border: 1px solid var(--ux-edge); border-radius: 16px }
+.ux-star { --tone: #70baff }
+.ux-brawl { --tone: #59e2a5 }
+.ux-battle { --tone: #ba9aff }
+.ux-stat > span, .ux-stat > p { display: flex; align-items: center; gap: 10px; color: #ccd1dc; font-size: 14px; font-weight: 600 }
+.ux-stat .ux-icon { width: 34px; height: 34px; padding: 7px; color: var(--tone); border-radius: 10px; background: color-mix(in srgb,var(--tone) 13%,transparent) }
+.ux-stat strong { display: block; font-size: clamp(28px,2.4vw,40px); margin-top: 7px; letter-spacing: -.04em; overflow-wrap: anywhere }
+.ux-stat:has(a):hover, a.ux-stat:hover { border-color: var(--tone) }
+@media (prefers-reduced-motion: no-preference) {
+  .ux-stat, .ux-rail a { transition: border-color .16s ease-out, background-color .16s ease-out }
+}
+@media (max-width: 1090px) {
+  .ux2 { --ux-side: 0px; padding-bottom: calc(78px + env(safe-area-inset-bottom)) }
+  .ux-rail { display: none }
+  .ux-bar .ux-brand { display: flex; min-height: 0; padding: 0 }
+  .ux-bar { min-height: 68px; gap: 12px; padding: 0 18px }
+  .ux2 .ux-bottom { display: flex; position: fixed; inset: auto 0 0; z-index: 10; background: var(--ux-rail); border-top: 1px solid #363b47; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+  .ux2 .ux-bottom :is(button,a) { flex: 1; display: flex; align-items: center; flex-direction: column; justify-content: center; height: 66px; padding: 0; gap: 4px; font-weight: 600; font-size: 12px; color: var(--ux-soft) }
+  .ux-bottom a[aria-current] { color: var(--ux-gold) !important }
+  .ux2 :is([id],a,button,input,select,summary) { scroll-margin-bottom: calc(84px + env(safe-area-inset-bottom)) }
+}
+@media (max-width: 950px) {
+  .ux-find span, .ux-find kbd { display: none }
+  .ux2 .ux-bar button.ux-find { width: 44px; justify-content: center; order: 1 }
+  .ux-bar :is(.account-menu,.account-sign-in) { order: 2 }
+  .ux-metrics { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@media (max-width: 650px) {
+  .ux-bar .ux-brand span { display: none }
+  .ux-bar { padding: 0 12px; gap: 8px; min-height: 64px }
+  .ux-context { font-size: 12px }
+  .ux-bar .account-sign-in { font-size: 12px; padding: 4px; white-space: nowrap }
+  .ux2 .ux-bottom :is(button,a) { font-size: 11px }
+  .ux-metrics { gap: 10px }
+  .ux-stat { padding: 12px 8px }
+  .ux-stat > span, .ux-stat > p { font-size: 12px; gap: 4px }
+  .ux-stat .ux-icon { width: 24px; height: 24px; padding: 4px }
+  .ux-stat strong { font-size: 24px }
+}
+
+.ux-star > .ux-icon { float: left; margin-right: 10px }
+.ux-star > p { min-height: 34px }
+.ux-star > strong { clear: both }
+.ux-goals { position: relative; color: #bdc3cf }
+.ux-goals .ux-icon { position: absolute; top: 13px; left: 14px; pointer-events: none }
+.ux2 .ux-goals a { padding-left: 47px !important }
+.ux-metrics + .profile-card { background: var(--ux-panel); border-color: var(--ux-edge); padding: 22px; min-height: 0 }
+.ux-metrics + .profile-card::after { display: none }
+.ux-metrics + .profile-card .profile-identity > div { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; column-gap: 24px }
+.ux-metrics + .profile-card .player-club { grid-column: 2; grid-row: 1/4; margin: 0 }
+.ux-metrics + .profile-card .player-tag { grid-row: 3 }
+.ux-metrics + .profile-card .ranked-reset { grid-column: 1; grid-row: 4; margin-top: 6px }
+.ux-profile-actions { flex: none }
+.ux-profile-actions .trophy-progress { color: var(--ux-soft) }
+@media (max-width: 720px) {
+  .ux-metrics + .profile-card { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px }
+  .ux-metrics + .profile-card .profile-identity > div { display: block }
+  .ux-metrics + .profile-card .player-club { margin-top: 10px }
+  .ux-star > p { min-height: 24px }
+  .ux-star > .ux-icon { margin-right: 4px }
+}
+@media (max-width: 1090px) {
+  .ux2 { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); padding-top: env(safe-area-inset-top) }
+  .ux-dialog { max-height: calc(90dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) }
+}
+
+@media (scripting: none) {
+  .ux2 .ux-bottom, .ux2 .ux-bar .ux-find { display: none }
+  .ux-rail { display: block }
+}
+@media (scripting: none) and (max-width: 1090px) {
+  .ux-rail { position: static; width: auto; max-height: 36vh }
+  .ux-rail .ux-brand { display: none }
+}

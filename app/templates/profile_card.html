@@ -15,6 +15,16 @@
       <p class="player-tag">{{ searched_tag or (profile.tag if profile else (player_tag or 'Ton tag apparaîtra ici')) }}</p>
     </div>
   </div>
+  {% if ux_v2 and not searched_tag %}
+  <div class="ux-profile-actions">
+    {% if trophy_progress %}<small class="trophy-progress">{{ trophy_progress }}</small>{% endif %}
+    <div class="ux-back">
+      <a href="{{ player_url('brawler_roster') }}">Mes brawlers</a>
+      <a href="{{ player_url('trophy_modes') }}">Modes</a>
+      <a href="{{ player_url('ranked_history') }}">Classé</a>
+    </div>
+  </div>
+  {% else %}
   {% set history_url = url_for('public_account_trophy_history', tag=searched_tag[1:]).path
       if searched_tag else player_url('account_trophy_history') %}
   <div class="trophy-stats">
@@ -37,4 +47,5 @@
       </div>
     </div>
   </div>
+  {% endif %}
 </section>
