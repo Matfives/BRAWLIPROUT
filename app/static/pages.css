@@ -185,3 +185,44 @@
   [data-view] .club-leaders { grid-template-columns:1fr }
   [data-view] .club-table tbody tr:not([hidden]) { background:var(--ux-rail); border-bottom:6px solid var(--surface) }
 }
+
+/* Brawlers, modes et cartes */
+[data-view] :is(.roster-grid,.mode-index,.mode-map-list) { gap:var(--ux-gap); grid-template-columns:repeat(auto-fit,minmax(min(100%,276px),1fr)) }
+[data-view] :is(.roster-card,.mode-index li,.detail-identity) { --art:#794cbe }
+[data-view] :is(.roster-card,.mode-index li):nth-child(5n+2) { --art:#ac4258 }
+[data-view] :is(.roster-card,.mode-index li):nth-child(5n+3) { --art:#1c816e }
+[data-view] :is(.roster-card,.mode-index li):nth-child(5n+4) { --art:#3876c8 }
+[data-view] :is(.roster-card,.mode-index li):nth-child(5n) { --art:#a55d19 }
+[data-view] :is(.roster-card,.mode-index-link,.mode-map-card) { border-radius:16px; max-width:540px }
+[data-view] :is(.roster-card-heading,.detail-identity,.mode-index-art) {
+  background:repeating-linear-gradient(125deg,#ffffff0a 0 15px,transparent 15px 34px),radial-gradient(ellipse at 12% 40%,var(--art),#161921 86%);
+  overflow:hidden; padding:0 12px 0 0
+}
+[data-view] .roster-card-heading { margin:-14px -14px 0; border-radius:16px 16px 0 0 }
+[data-view] .roster-card-heading h2 { font-size:22px; text-shadow:0 2px 6px #000 }
+[data-view] :is(.roster-card-heading,.detail-identity) .brawler-portrait { background:none; border:none; width:clamp(100px,9vw,140px); height:auto; aspect-ratio:1; border-radius:0 }
+[data-view] .detail-identity { flex:1 1 400px; padding-right:16px; border-radius:16px; min-width:0 }
+[data-view] .detail-identity .intro-text { color:#e0e5ef; font-size:14px }
+[data-view] .roster-card-stats>div:not(.roster-card-progress) { background:#101318; display:flex; flex-direction:column; justify-content:space-between }
+[data-view] .roster-card-stats dd { font-size:16px }
+.gear-list { display:flex; gap:5px 10px; align-items:center; flex-wrap:wrap; margin-bottom:14px; font-size:14px; color:#c7cfdf }
+.roster-card .gear-list { min-height:44px; margin:0; font-size:12px }
+.gear-list strong { padding:4px 8px; border-radius:7px; color:#dac6ff; background:#b68aff1c }
+.gear-list b { color:#fff }
+.recent-form { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:14px; background:#141a21; padding:var(--pad); border:1px solid var(--border); border-radius:14px; margin-top:var(--ux-gap) }
+.recent-form b { color:var(--green) }
+[data-view] .mode-index-art { padding:14px; background-position:center; order:-1; max-height:172px }
+[data-view] .mode-index-heading { padding-top:16px }
+[data-view] .mode-index-footer { margin-top:auto; background:#12151b }
+.mode-rate { padding:0 16px 12px; color:#c7cfdf; font-size:14px }
+.mode-rate .win-meter { margin:6px 0 0; width:100% }
+[data-view] .mode-map-card { padding:14px }
+[data-view] .mode-map-thumb { padding:8px; height:150px; background:radial-gradient(#253748,#0c1016) }
+[data-view] .mode-map-thumb img { height:134px; filter:drop-shadow(0 6px 7px #0006) }
+[data-view] .map-preview a { cursor:zoom-in; display:block }
+[data-view] .map-metrics { border-radius:12px; gap:8px; background:none; border:none }
+[data-view] .map-metrics>div { border-radius:12px; background:#11141b; border:1px solid var(--border) }
+[data-view] .map-metrics .win-meter { margin-left:0 }
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  [data-view] :is(.roster-card,.mode-index-link,.skin-card,.mode-map-card):hover { transform:translateY(-3px); border-color:var(--gold) }
+}

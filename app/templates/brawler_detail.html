@@ -32,6 +32,7 @@
     <a class="ranked-reset" href="{{ player_url('skin_catalog_page') }}?brawler={{ brawler.id }}">Voir les skins</a>
     {% endif %}
   </div>
+  {% if ux_v2 %}{% include 'ux/loadout.html' %}{% endif %}
   <dl class="brawler-stats" aria-label="Statistiques actuelles">
     <div><dt>Trophées actuels</dt><dd>{{ stat(brawler.trophies) }}</dd></div>
     <div><dt>Prestige</dt><dd>{{ stat(brawler.prestige) }}</dd></div>
@@ -39,6 +40,13 @@
     <div><dt>Record de série</dt><dd>{{ stat(brawler.record_streak) }}</dd></div>
   </dl>
 
+  {% if ux_v2 and recent and recent.total %}
+  <a class="recent-form" href="#archived-matches-title">
+    <strong>Forme récente · {{ recent.total }} parties archivées</strong>
+    <span>{{ recent.victories }} V · {{ recent.defeats }} D · {{ recent.draws }} égalités · {{ recent.unknown }} inconnus</span>
+    {% if recent.decisive %}<b>{{ recent.winrate | format_percent }} sur {{ recent.decisive }} décisives</b>{% endif %}
+  </a>
+  {% endif %}
   {% if not searched_tag %}
   <section class="goal-panel" id="objectif-prestige" aria-labelledby="prestige-goal-title">
     <div>

@@ -1,0 +1,9 @@
+{% set loadout = loadouts.get(brawler.id) %}
+{% if loadout and (loadout.power is not none or loadout.gear) %}
+<div class="gear-list">
+  {% if loadout.power is not none %}<strong>Niveau {{ loadout.power }}</strong>{% endif %}
+  {% for name,count in loadout.gear.items() %}
+  <span>{{ name }} <b>{{ '≥ ' if count.partial else '' }}{{ count.value }}</b></span>
+  {% endfor %}
+</div>
+{% endif %}

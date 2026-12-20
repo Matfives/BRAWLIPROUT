@@ -25,6 +25,11 @@
           <span>Visuel indisponible</span>
           {% endif %}
         </span>
+        {% if ux_v2 and row.results.decisive and row.key != "showdown" %}
+        <span class="mode-rate">{{ row.results.winrate | format_percent }} de victoires · {{ row.results.decisive }} décisives
+          <meter class="win-meter" min="0" max="100" value="{{ row.results.winrate }}" aria-hidden="true"></meter>
+        </span>
+        {% endif %}
         <span class="mode-index-footer">
           <span>{{ row.entries | format_number }} {{ 'partie' if row.entries == 1 else 'parties' }} · {{ row.map_count | format_number }} {{ 'carte' if row.map_count == 1 else 'cartes' }}</span>
           <span class="mode-record">

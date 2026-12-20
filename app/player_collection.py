@@ -114,3 +114,19 @@ def summarize_player_collection(profile: dict) -> PlayerCollection:
         by_rarity=_breakdown(brawlers, "rarity", RARITY_NAMES),
         by_class=_breakdown(brawlers, "class", CLASS_NAMES),
     )
+
+def brawler_equipment(profile: dict | None) -> dict:
+    """Réutilise les règles de comptage de la collection sur chaque fiche."""
+    rows = as_dict(profile).get("brawlers")
+    equipment = {}
+    for entry in rows if isinstance(rows, list) else ():
+        key = integer_or_none(as_dict(entry).get("id"))
+        if key is None:
+            continue
+        gear = {}
+        for field, label in (("gadgets", "Gadgets"), ("starPowers", "Pouvoirs star"), ("hyperCharges", "Hypercharges")):
+            count = _equipment_count({key: [entry]}, field, True)
+            if count.value is not None:
+                gear[label] = count
+        equipment[key] = {"power": integer_or_none(entry.get("power")), "gear": gear}
+    return equipment

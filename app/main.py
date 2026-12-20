@@ -3,6 +3,7 @@
 import asyncio
 import os
 import sqlite3
+from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,6 +27,7 @@ from app.admin_pages import admin_page_context, admin_router
 from app.settings_pages import settings_router
 from app.analytics import analytics_context
 from app.accounts import AccountScopeExpired, read_favorites, save_primary_profile, set_favorite
+from app.battle_stats import BattleResults, battle_outcome
 from app.battle_archive import (
     BRAWLER_HISTORY_LIMIT,
     RANKED_HISTORY_LIMIT,
@@ -39,7 +41,7 @@ from app.config import (
 )
 from app.equipment_catalog import read_equipment_totals
 from app.map_previews import find_map_preview, read_map_preview
-from app.player_collection import PlayerCollection, summarize_player_collection
+from app.player_collection import PlayerCollection, brawler_equipment, summarize_player_collection
 from app.player_pages import (
     account_player, canonical_player_path, player_page_context, player_path, player_url, require_account_scope,
     require_current_player_form, require_local_scope, require_primary_scope, require_public_stats_scope,
@@ -1058,6 +1060,7 @@ async def _brawler_roster_response(
             "sort_options": BRAWLER_SORT_OPTIONS,
             "searched_tag": searched_tag,
             "roster_path": _brawler_roster_path(request, searched_tag),
+            "loadouts": brawler_equipment(profile) if templates.env.globals["ux_v2"] else {},
         },
         headers={"Cache-Control": "no-store"},
     )
@@ -1193,6 +1196,9 @@ async def _brawler_detail_response(
         context={
             **context,
             "brawler": brawler,
+            "recent": BattleResults.from_counts(Counter(battle_outcome(item["battle"]) for item in items))
+            if templates.env.globals["ux_v2"] else None,
+            "loadouts": brawler_equipment(profile) if templates.env.globals["ux_v2"] else {},
             "brawler_name": brawler_display_name(selected_id, brawler["name"]),
             "period": period,
             "periods": TROPHY_PERIODS,
