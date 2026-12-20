@@ -26,7 +26,7 @@
       {% for entry in chart.points %}
       {% set reset = entry.reset %}
       <circle class="chart-point{% if reset is not none %} chart-point-reset{% endif %}" cx="{{ entry.x }}" cy="{{ entry.y }}" r="{{ 5 if reset is not none or chart.points | length == 1 else 3 }}">
-        <title>{{ entry.point.recorded_at | paris_datetime }} · {{ entry.point.trophies | format_number }} {{ chart_unit | default("trophées") }}{% if reset is not none %} · Passage au prestige {{ reset }}{% endif %}</title>
+        <title>{{ entry.point.recorded_at | paris_datetime }} · {{ entry.point.trophies | format_number }} {{ chart_unit | default("trophées") }}{% if history.season_breaks and entry.point.recorded_at in history.season_breaks %} · Nouvelle saison{% endif %}{% if reset is not none %} · Passage au prestige {{ reset }}{% endif %}</title>
       </circle>
       {% endfor %}
     </svg>

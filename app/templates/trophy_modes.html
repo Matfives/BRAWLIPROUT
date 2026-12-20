@@ -14,6 +14,7 @@
   {% include 'trophy_archive_notice.html' %}
   {% if report is not none %}
     {% if report.mode_rows %}
+    {% if ux_v2 %}<p class="comparison-hint">Du plus joué au moins joué sur toute l’archive. À égalité, les modes sont classés par nom.</p>{% endif %}
     <ul class="mode-index" role="list" aria-labelledby="page-title">
       {% for row in report.mode_rows %}
       <li><a class="mode-index-link" href="{{ player_url('trophy_mode', mode=row.key) }}">

@@ -59,10 +59,14 @@ window.brawlCharts = (() => {
       const coords = positions();
       if (!coords || plot.hidden) return;
       const x = e.clientX-plot.getBoundingClientRect().left;
-      let nearest = 0;
-      coords.forEach(([px],i)=>{
-        if (Math.abs(px-x)<Math.abs(coords[nearest][0]-x)) nearest=i;
-      });
+      // Les relevés sont ordonnés. Garder les points exacts même sur les longues séries.
+      let lo = 0, hi = coords.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (coords[mid][0] < x) lo = mid + 1;
+        else hi = mid;
+      }
+      const nearest = lo && x-coords[lo-1][0] <= coords[lo][0]-x ? lo-1 : lo;
       if (nearest!==Number(cursor.value)) select(nearest);
     }
     cursor.addEventListener("input",()=>select(+cursor.value));
@@ -93,7 +97,7 @@ document.querySelectorAll(".chart-scroll").forEach((plot,id)=>{
   svg(gradient,"stop",{"stop-color":"var(--accent)","stop-opacity":.28});
   svg(gradient,"stop",{offset:1,"stop-color":"var(--accent)","stop-opacity":.01});
   for (const line of drawing.querySelectorAll("polyline")) {
-    const first = line.points.getItem(0), last = line.points.getItem(line.points.length-1);
+    const first = line.points.getItem(0);
     const area = svg(drawing,"path",{d:"M"+line.getAttribute("points")+"V"+bottom+"H"+first.x+"Z",fill:"url(#"+fill+")"});
     line.before(area);
     line.setAttribute("pathLength",1);

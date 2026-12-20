@@ -35,7 +35,7 @@
   {% if not tag %}<p>Choisis un bilan et saisis le tag correspondant pour découvrir la dernière semaine terminée.</p>
   {% elif not available %}
   <h2>{{ name }} · {{ period }}{{ " · Provisoire" if day == current }}</h2>
-  <p>Aucune donnée collectée pour ce bilan. Si le suivi vient de commencer, les prochains récapitulatifs s’enrichiront au fil des relevés. Essaie la semaine en cours.</p>
+  <p>Aucune donnée collectée pour ce bilan. {% if day != current %}<a href="?{{ dict(tag=tag[1:],type_bilan=kind,semaine=current)|urlencode }}">Voir la semaine en cours</a>{% else %}Le bilan s’enrichira au fil des relevés.{% endif %}</p>
   {% else %}
   {% set unit = "ELO" if ranked else "trophées" %}
   {% set status = "Provisoire" if day == current else "Semaine terminée" %}

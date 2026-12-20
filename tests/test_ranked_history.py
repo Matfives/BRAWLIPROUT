@@ -80,3 +80,15 @@ def test_import_old_ranked_file_is_explicit_atomic_and_repeatable(archive_path):
     with pytest.raises(ValueError, match="contradictoires"):
         import_ranked(conflicting)
     assert [point.trophies for point in read_ranked_history(conflicting, PLAYER, None).points] == [1300]
+
+def test_confirmed_season_break_preserves_exact_observations(archive_path, client_factory):
+    now = datetime.now(timezone.utc)
+    for i, (season, elo) in enumerate([(7, 7200), (7, 7100), (8, 200), (8, 220)]):
+        save_ranked_profile(archive_path, PLAYER, {"rankedSeasonId": season, "rankedElo": elo},
+                            now - timedelta(hours=5-i))
+    client, calls = client_factory()
+    page = client.get("/local/ranked")
+    assert len(page.context["chart"]["segments"]) == 2
+    assert "200 ELO · Nouvelle saison" in page.text
+    assert page.text.count("Nouvelle saison") == 1
+    assert "Voir les relevés (4)" in page.text and not calls

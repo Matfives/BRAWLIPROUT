@@ -3,6 +3,7 @@
 {% from 'brawler_links.html' import brawler_detail_path with context %}
 {% from 'brawler_stats.html' import stat, progress_cell %}
 
+{% block page_scripts %}{% if ux_v2 and brawlers %}<script src="/static/roster.js" defer></script>{% endif %}{% endblock %}
 {% block title %}{{ 'Brawlers de ' ~ profile.name if searched_tag else 'Mes brawlers' }} — BRAWLIPROUT{% endblock %}
 
 {% block navigation %}
@@ -82,15 +83,25 @@
     {% endif %}
   </div>
   {% else %}
+  {% if ux_v2 %}
+  <div class="gallery-tools" hidden>
+    <div role="group" aria-label="Affichage de la collection">
+      <button type="button" data-density="compact">Compact</button>
+      <button type="button" data-density="detail">Détaillé</button>
+    </div>
+    <select aria-label="Filtrer par rareté" hidden><option value="">Toutes les raretés</option></select>
+    <span role="status"></span>
+  </div>
+  {% endif %}
   <ul class="roster-grid" role="list" aria-labelledby="page-title">
     {% for brawler in brawlers %}
     {% set name = brawler_display_name(brawler.id, brawler.name) %}
     <li class="roster-card">
-      <div class="roster-card-heading">
-        {{ portrait(brawler.id, large=true, lazy=true) }}
+      <div class="roster-card-heading"{% if ux_v2 %} data-alias="{{ brawler.name }}" data-rarity="{{ brawler_rarity(brawler.id) }}"{% endif %}>
+        {{ portrait(brawler.id, large=true, lazy=not ux_v2 or loop.index > 4) }}
         <div>
           <h2>{{ name }}</h2>
-          <p class="roster-card-trophies">{{ icon('trophy', 18) }} <strong>{{ stat(brawler.trophies) }}</strong> trophées</p>
+          <p class="roster-card-trophies">{% if ux_v2 %}<svg class="ux-icon" aria-hidden="true"><use href="#i-cup"/></svg>{% else %}{{ icon('trophy', 18) }}{% endif %} <strong>{{ stat(brawler.trophies) }}</strong> trophées</p>
         </div>
       </div>
   {% if ux_v2 %}{{ gear(loadouts.get(brawler.id)) }}{% endif %}

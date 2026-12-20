@@ -63,6 +63,12 @@
     }
   });
   document.addEventListener("keydown", event => {
+    // Un champ type=search peut sinon consommer Échap pour effacer sa valeur.
+    if (event.key === "Escape" && search.open && !event.isComposing) {
+      event.preventDefault();
+      search.close();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
       openSearch();

@@ -49,6 +49,7 @@
   </form>
 
   {% set totals = report.totals %}
+  {% if report.archive_has_ranked or not ux_v2 %}
   <section class="ranked-summary" aria-labelledby="ranked-summary-title">
     <div class="section-heading">
       <div class="heading-with-count"><h2 id="ranked-summary-title">Bilan</h2></div>
@@ -77,16 +78,19 @@
     </div>
   </section>
 
+  {% endif %}
   {% if chart and chart.points | length > 1 %}
   <section class="history chart-panel" aria-labelledby="elo-title">
     <h2 id="elo-title">Évolution de l’ELO</h2>
     <p class="comparison-hint">Relevés du profil sur la période choisie, tous brawlers, modes, cartes et coéquipiers confondus.</p>
+    {% if history.season_breaks %}<p class="comparison-hint">La courbe s’interrompt à chaque changement de saison confirmé.</p>{% endif %}
     {% set chart_title = 'Évolution de l’ELO' %}
     {% set chart_unit = 'ELO' %}
     {% set chart_gap_label = 'ELO indisponible' %}
     {% include 'trophy_chart.html' %}
   </section>
   {% endif %}
+  {% if ux_v2 and history.elo is not none and (not chart or chart.points|length < 2) %}<p class="comparison-hint">Deux relevés ELO sur la période sont nécessaires pour tracer la courbe.</p>{% endif %}
   {% if ux_v2 and report.mode_rows %}
   <nav class="section-jumps" aria-label="Explorer le Classé">
     <a href="#comparaison-brawlers">Brawlers</a><a href="#ranked-modes">Modes</a>

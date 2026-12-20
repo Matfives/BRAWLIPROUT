@@ -115,6 +115,12 @@ def summarize_player_collection(profile: dict) -> PlayerCollection:
         by_class=_breakdown(brawlers, "class", CLASS_NAMES),
     )
 
+def brawler_rarity(brawler_id: int | None) -> str:
+    """Ne proposer que les catégories connues du catalogue local."""
+    row = brawler_catalog().get(str(brawler_id), {})
+    return RARITY_NAMES.get(text_or(row.get("rarity"), "").casefold(), "")
+
+
 def brawler_equipment(profile: dict | None) -> dict:
     """Réutilise les règles de comptage de la collection sur chaque fiche."""
     rows = as_dict(profile).get("brawlers")

@@ -41,7 +41,7 @@ from app.config import (
 )
 from app.equipment_catalog import read_equipment_totals
 from app.map_previews import find_map_preview, read_map_preview
-from app.player_collection import PlayerCollection, brawler_equipment, summarize_player_collection
+from app.player_collection import PlayerCollection, brawler_equipment, brawler_rarity, summarize_player_collection
 from app.player_pages import (
     account_player, canonical_player_path, player_page_context, player_path, player_url, require_account_scope,
     require_current_player_form, require_local_scope, require_primary_scope, require_public_stats_scope,
@@ -81,7 +81,9 @@ from app.skin_catalog import (
 )
 from app.skin_collection import read_skin_collection, set_manual_skin
 from app.trophy_chart import present_trophy_chart
-from app.trophy_map_stats import MODE_ICONS, SURVIVOR_FORMATS, TROPHY_MAP_PERIODS, TrophyMapFilters, read_trophy_map_report
+from app.trophy_map_stats import (
+    MODE_ICONS, SURVIVOR_FORMATS, TROPHY_MAP_PERIODS, TrophyMapFilters, read_mode_index, read_trophy_map_report,
+)
 from app.trophy_history import (
     AccountTrophyHistory,
     BrawlerHistory,
@@ -561,7 +563,9 @@ async def ranked_history(
             context["archive_error"] = True
         else:
             context["report"] = report
-            context["chart"] = present_trophy_chart(report.history.points)
+            context["chart"] = present_trophy_chart(
+                report.history.points, breaks=report.history.season_breaks
+            )
             context["mode_icons"] = MODE_ICONS
             context["ranked_previews"] = {
                 (row.mode, row.name): find_map_preview(row.name, row.map_ids) for row in report.map_rows if filters.mode
@@ -591,7 +595,7 @@ def _trophy_map_filters(
     )
 
 
-async def _trophy_map_context(request: Request, filters: TrophyMapFilters) -> dict:
+async def _trophy_map_context(request: Request, filters: TrophyMapFilters | None) -> dict:
     context = {
         "report": None,
         "config_error": None,
@@ -606,9 +610,11 @@ async def _trophy_map_context(request: Request, filters: TrophyMapFilters) -> di
         context["config_error"] = scope.config_error
     else:
         try:
-            report = await asyncio.to_thread(
-                read_trophy_map_report, request.app.state.collector.archive_path, player_tag, filters
-            )
+            path = request.app.state.collector.archive_path
+            if filters is None:
+                context["report"] = await asyncio.to_thread(read_mode_index, path, player_tag)
+                return context
+            report = await asyncio.to_thread(read_trophy_map_report, path, player_tag, filters)
         except sqlite3.Error:
             context["archive_error"] = True
         else:
@@ -630,6 +636,10 @@ async def trophy_maps(
 ):
     filters = _trophy_map_filters(period, mode, brawler, showdown_format, map_name)
     context = await _trophy_map_context(request, filters)
+    if templates.env.globals["ux_v2"] and context["report"]:
+        context["map_previews"] = {
+            row.name: find_map_preview(row.name, row.map_ids) for row in context["report"].maps
+        }
 
     return templates.TemplateResponse(
         request=request, name="trophy_maps.html", context=context, headers={"Cache-Control": "no-store"}
@@ -640,7 +650,7 @@ async def trophy_maps(
 @player_pages.get("/modes", response_class=HTMLResponse)
 @public_stats.get("/modes", response_class=HTMLResponse, name="public_trophy_modes")
 async def trophy_modes(request: Request):
-    context = await _trophy_map_context(request, TrophyMapFilters())
+    context = await _trophy_map_context(request, None)
     return templates.TemplateResponse(
         request=request, name="trophy_modes.html", context=context, headers={"Cache-Control": "no-store"}
     )
@@ -1060,6 +1070,7 @@ async def _brawler_roster_response(
             "sort_options": BRAWLER_SORT_OPTIONS,
             "searched_tag": searched_tag,
             "roster_path": _brawler_roster_path(request, searched_tag),
+            "brawler_rarity": brawler_rarity,
             "loadouts": brawler_equipment(profile) if templates.env.globals["ux_v2"] else {},
         },
         headers={"Cache-Control": "no-store"},

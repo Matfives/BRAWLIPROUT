@@ -57,15 +57,22 @@
 </dl>
 {% if ux_v2 %}
 <nav class="section-jumps" aria-label="Explorer le club">
-  <a href="#effectif">Membres</a><a href="#equipe">Classé collectif</a><a href="#mouvements">Mouvements</a>
+  <a href="#effectif">Membres</a>{% if members %}<a href="#equipe">Classé collectif</a>{% endif %}<a href="#mouvements">Mouvements</a>
 </nav>
+{% if members %}
 <div class="club-coverage">
-  {% for title,n in [('Suivi individuel',tracked),('Actifs dans les archives',active),('Relevés comparables',measured)] %}
+  {% for title,n,hint in [
+    ('Suivi individuel',tracked,'Profils inscrits à la collecte des joueurs.'),
+    ('Actifs dans les archives',active,'Au moins une participation archivée en ' ~ days ~ ' j, tous modes confondus.'),
+    ('Relevés comparables',measured,'Membres présents au premier et au dernier relevé sur ' ~ days ~ ' j.')
+  ] %}
   <div><span>{{ title }}</span><strong>{{ n }} / {{ members|length }}</strong>
-    {% if members %}<progress aria-label="{{ title }}" value="{{ n }}" max="{{ members|length }}"></progress>{% endif %}
+    <progress aria-label="{{ title }}" value="{{ n }}" max="{{ members|length }}"></progress>
+    <small>{{ hint }}</small>
   </div>
   {% endfor %}
 </div>
+{% endif %}
 {% endif %}
 <section class="history">
   <div class="section-heading"><h2>Évolution du club</h2>
@@ -84,7 +91,7 @@
   <ol class="club-leaders">{% for m in leaders[:5] %}<li>{% if ux_v2 %}<a href="/joueurs/{{ m.tag[1:] }}">{{ game_icon(cached_icon(request,m.tag),m.name) }} {{ m.name }}</a>{% else %}{{ m.name }}{% endif %} {{ delta(m.delta) }}</li>{% endfor %}</ol>{% endif %}
   {% if members %}
   <label class="roster-filter">Rechercher un pseudo<span class="roster-search-box"><input type="search" id="club-filter" placeholder="Pseudo"></span></label>
-  <p class="muted">Le suivi individuel indique les profils inscrits à la collecte. Les parties comptent toutes les participations archivées. Le prestige additionne les derniers niveaux connus par brawler. — indique une valeur indisponible.</p>
+  <p class="muted">{% if not ux_v2 %}Le suivi individuel indique les profils inscrits à la collecte. {% endif %}Les parties comptent toutes les participations archivées. Le prestige additionne les derniers niveaux connus par brawler. — indique une valeur indisponible.</p>
   <div class="roster-panel" tabindex="0"><table class="roster-table club-table" data-sortable>
     <thead><tr>{% for label in ['Joueur','Rôle','Trophées','Variation','Prestige','Rang','ELO','Parties','Winrate classé','Suivi'] %}{{ sort_heading(label, 'text' if loop.index in [1,2,6,10] else 'number') }}{% endfor %}</tr></thead>
     <tbody>{% for m in members %}
@@ -100,17 +107,21 @@
   </table></div><p id="club-empty" hidden>Aucun pseudo correspondant.</p>
   {% else %}<p>Ce club est vide.</p>{% endif %}
 </section>
+{% if members or not ux_v2 %}
 <section class="history"{% if ux_v2 %} id="equipe"{% endif %}>
   <h2>Performances collectives · {{ days }} j</h2>
-  <p>Suivi individuel de {{ tracked }} sur {{ members|length }} membres · {{ active }} actifs dans les archives · {{ games }} participations tous modes</p>
+  <p>{% if not ux_v2 %}Suivi individuel de {{ tracked }} sur {{ members|length }} membres · {{ active }} actifs dans les archives · {% endif %}{{ games }} participations tous modes</p>
   <p class="muted">Les archives peuvent être partielles et inclure des parties antérieures à l’arrivée au club. Chaque joueur compte une participation par partie, même lors d’un match commun.</p>
   <div class="ranked-winrate"><p>{{ totals.total }} participations classées · {{ totals.victories }} victoires · {{ totals.defeats }} défaites</p><strong>{{ rate(totals.winrate) }}</strong></div>
   <p>Rangs connus {% for rank,n in ranks.items() %} · {{ rank_info(rank)[0] }} ({{ n }}){% else %} · —{% endfor %}</p>
+  {% if totals.total or not ux_v2 %}
   <p class="muted">Classement par victoires, puis par participations.</p>
   <div class="club-groups">{% for label, rows in groups.items() %}
     <div><h3>{{ label }}</h3>{% for name,r in rows %}<div class="club-line"><span>{{ name }}</span><span>{{ r.victories }} V / {{ r.defeats }} D · {{ rate(r.winrate) }}</span></div>{% else %}<p class="muted">Aucune participation classée.</p>{% endfor %}</div>
   {% endfor %}</div>
+  {% else %}<p>Aucune participation classée sur cette période.</p>{% endif %}
 </section>
+{% endif %}
 <section class="history"{% if ux_v2 %} id="mouvements"{% endif %}><h2>Vie du club</h2>
   <p class="muted">Dates d’observation du tracker. Un départ demande deux absences successives.</p>
   {% for t,m,label in events %}<div class="club-line"><span>{{ label }} · {% if ux_v2 %}<a class="brawler-link" href="/joueurs/{{ m.tag[1:] }}">{% endif %}{{ m.name }} {{ m.tag }}{% if ux_v2 %}</a>{% endif %}{% if label == 'Changement de rôle' %} · {{ roles.get(m.role,m.role) }}{% endif %}</span>{{ t|paris_datetime }}</div>{% else %}<p>Aucun changement confirmé.</p>{% endfor %}

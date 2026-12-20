@@ -57,7 +57,7 @@
       {% else %}<a href="/#player-search-tag">{{ glyph('map') }}Modes et cartes</a>{% endif %}
     {% endfor %}
     {% if signed_in_account %}<a href="/#favoris">{{ glyph('star') }}Favoris</a>{% endif %}
-    {% if personal and not public %}<div class="ux-goals">{{ glyph('target') }}<a href="{{ player_url('prestige_goals') }}">Mes objectifs</a></div>{% endif %}
+    {% if personal and not public %}<div class="ux-goals">{{ glyph('target') }}<a{% if path == player_url('prestige_goals') %} aria-current="page"{% endif %} href="{{ player_url('prestige_goals') }}">Mes objectifs</a></div>{% endif %}
     {% if not selected %}{{ item(space[5]) }}{% endif %}
   </nav>
 </aside>
@@ -105,13 +105,12 @@
     <button class="refresh-button">Rechercher</button>
   </form>
 </dialog>
-{% if roster_url or public or (player_scope and path != dashboard) or club_context %}
+{% if roster_url or public or (player_scope and path != dashboard) or (club_context and path == '/recaps') %}
 <div class="shell ux-back">
   {% if public or roster_url %}<a href="/">Rechercher un joueur</a>{% endif %}
   {% if roster_url %}<a href="{{ roster_url }}">Retour aux brawlers</a>{% endif %}
   {% if public %}<a href="{{ profile_link }}">Retour au profil</a>
   {% elif player_scope and path != dashboard %}<a href="{{ dashboard }}">Retour au tableau de bord</a>{% endif %}
-  {% if club_context %}<a href="/clubs/{{ club_context[1:] }}">Club {{ club_context }}</a>
-    <a href="/recaps?type_bilan=club&amp;tag={{ club_context[1:] }}">Récap du club</a>{% endif %}
+  {% if club_context and path == '/recaps' %}<a href="/clubs/{{ club_context[1:] }}">Club {{ club_context }}</a>{% endif %}
 </div>
 {% endif %}

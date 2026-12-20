@@ -215,9 +215,13 @@ def read_ranked_battles(
     return list(_iter_matching_battles(path, normalize_tag(player_tag), _is_ranked_battle, limit=limit))
 
 
+def iter_trophy_battles(path: Path, player_tag: str) -> Generator[dict, None, None]:
+    """Évite de conserver les objets JSON une fois leurs indicateurs extraits."""
+    return _iter_matching_battles(path, normalize_tag(player_tag), is_trophy_battle, limit=None)
+
+
 def read_trophy_battles(path: Path, player_tag: str) -> list[dict]:
-    """Lit toutes les parties à trophées reconnues pour le joueur."""
-    return list(_iter_matching_battles(path, normalize_tag(player_tag), is_trophy_battle, limit=None))
+    return list(iter_trophy_battles(path, player_tag))
 
 
 def read_trophy_results_by_brawler(
