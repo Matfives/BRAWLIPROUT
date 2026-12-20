@@ -34,3 +34,5 @@
   .weekly label:has([name=semaine]) { flex-basis: 100%; }
   .weekly [name=semaine] { font-size: 14px; }
 }
+
+.weekly .wk-pick { display: flex; align-items: center; gap: 8px; }

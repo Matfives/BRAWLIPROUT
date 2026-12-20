@@ -12,20 +12,23 @@
     <div>
       <h1 id="page-title">Parties <span>classées</span></h1>
       {% include 'public_stats_player.html' %}
-      {% if player_scope and player_scope.tag %}<a class="ranked-reset" href="/recaps?tag={{ player_scope.tag[1:] }}&amp;type_bilan=classe">Récap Classé</a>{% endif %}
     </div>
-    {% if report %}
+    {% if player_scope and player_scope.tag %}<a class="refresh-button recap-action" href="/recaps?tag={{ player_scope.tag[1:] }}&amp;type_bilan=classe">Récap Classé</a>{% endif %}
+  </section>
+  {% if report %}
     {% set history = report.history %}
-    <div class="ranked-badge">
-      <span class="ranked-emblem" aria-hidden="true">{{ icon('star', 24) }}</span>
-      <div>
-        <strong>{{ history.rank or 'Rang indisponible' }}</strong>
-        <span>{{ history.elo | format_number ~ ' ELO' if history.elo is not none else 'ELO indisponible' }}</span>
+    {% set rank, emblem = rank_info(history.rank) %}
+    <section class="rank-current" aria-label="Classement actuel">
+      {{ game_icon(cached_icon(request, player_scope.tag), "Joueur", 68) }}
+      <div class="rank-level">
+        {{ game_icon(emblem, rank or "?", 68) }}
+        <div><small>Rang actuel</small><strong>{{ rank or 'Rang indisponible' }}</strong></div>
+      </div>
+      <div><strong>{{ history.elo | format_number ~ ' ELO' if history.elo is not none else 'ELO indisponible' }}</strong>
         {% if history.observed_at %}<small>Relevé du {{ history.observed_at | paris_datetime }}</small>{% endif %}
       </div>
-    </div>
-    {% endif %}
-  </section>
+    </section>
+  {% endif %}
 
   {% include 'trophy_archive_notice.html' %}
   {% if report is not none %}

@@ -4,7 +4,7 @@
 {% if report.totals.total or filters.map_name %}
 <section class="history" id="comparaison-brawlers" aria-labelledby="ranked-comparison-title">
   <div class="section-heading">
-    <div class="heading-with-count"><h2 id="ranked-comparison-title">{{ 'Ses brawlers' if public_stats_tag else 'Mes brawlers' }}{% if filters.map_name %} sur cette carte{% endif %}</h2></div>
+    <div class="heading-with-count"><h2 id="ranked-comparison-title">{{ 'Ses brawlers' if public_stats_tag else 'Mes brawlers' }}{% if filters.map_name %} sur cette carte{% elif filters.mode in report.modes %} · {{ report.modes[filters.mode] }}{% endif %}</h2></div>
     {% if report.comparison %}
     <nav class="period-picker comparison-order" aria-label="Tri de la comparaison">
       {% for key, label in comparison_sorts.items() %}

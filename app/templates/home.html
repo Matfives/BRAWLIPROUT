@@ -31,6 +31,7 @@
         {% for favorite in favorites %}
         <li>
           <a href="{{ url_for('searched_player_profile', tag=favorite.tag[1:]).path }}">
+            {{ game_icon(cached_icon(request, favorite.tag), favorite.name) }}
             <strong>{{ favorite.name }}</strong>
             <span class="player-tag">{{ favorite.tag }}</span>
           </a>

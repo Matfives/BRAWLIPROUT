@@ -19,6 +19,7 @@ from app.account_prestige_trophies import (
 )
 from app.club_pages import club_router
 from app.weekly_pages import weekly_router
+from app.game_images import cached_icon, game_image, member_icon, player_icon, profile_club, rank_info
 from app.admin_pages import admin_page_context, admin_router
 from app.settings_pages import settings_router
 from app.analytics import analytics_context
@@ -139,6 +140,7 @@ async def invalid_request(_request: Request, _error: RequestValidationError) -> 
 
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context])
 templates.env.globals.update(
+    cached_icon=cached_icon, game_image=game_image, rank_info=rank_info,
     brawler_display_name=brawler_display_name, brawler_portrait_path=brawler_portrait_path, player_url=player_url,
 )
 templates.env.filters["format_number"] = format_number
@@ -176,7 +178,10 @@ async def _profile_context(
     collector: Collector, player_tag: str | None, result: CollectionResult | None, *, public: bool = False,
 ) -> dict:
     snapshot = result or CollectionResult()
+    raw = snapshot.profile or {}
     context = {
+        "avatar_url": player_icon(raw) or member_icon(collector, player_tag),
+        "player_club": await asyncio.to_thread(profile_club, collector, raw, player_tag),
         "profile": present_profile(snapshot.profile) if snapshot.profile is not None else None,
         "battles": [],
         "player_tag": player_tag,
@@ -543,7 +548,7 @@ async def ranked_history(
             context["chart"] = present_trophy_chart(report.history.points)
             context["mode_icons"] = MODE_ICONS
             context["ranked_previews"] = {
-                (row.mode, row.name): find_map_preview(row.name, row.map_ids) for row in report.map_rows
+                (row.mode, row.name): find_map_preview(row.name, row.map_ids) for row in report.map_rows if filters.mode
             }
             context["map_options"] = {name: name for name in report.maps}
             context["battles"] = present_battles(

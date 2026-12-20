@@ -1,0 +1,6 @@
+{% macro game_icon(src, label, size=38) -%}
+<span class="game-icon" data-size="{{ size }}" role="img" aria-label="{{ label }}">
+  <span aria-hidden="true">{{ label[0] | upper }}</span>
+  {% if src %}<img src="{{ src }}" alt="" referrerpolicy="no-referrer" loading="lazy">{% endif %}
+</span>
+{%- endmacro %}
