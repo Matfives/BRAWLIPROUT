@@ -14,7 +14,7 @@
 {% endif %}
 {% endblock %}
 
-{% block content %}
+{% block content %}{% if ux_v2 %}{% from 'ux/loadout.html' import gear %}{% endif %}
   <section class="intro" aria-labelledby="page-title">
     <div>
       <h1 id="page-title">{{ 'Ses' if searched_tag else 'Mes' }} <span>brawlers</span></h1>
@@ -93,7 +93,7 @@
           <p class="roster-card-trophies">{{ icon('trophy', 18) }} <strong>{{ stat(brawler.trophies) }}</strong> trophées</p>
         </div>
       </div>
-  {% if ux_v2 %}{% include 'ux/loadout.html' %}{% endif %}
+  {% if ux_v2 %}{{ gear(loadouts.get(brawler.id)) }}{% endif %}
       <dl class="roster-card-stats">
         <div><dt>Prestige</dt><dd>{{ stat(brawler.prestige) }}</dd></div>
         <div><dt>Série actuelle</dt><dd>{{ stat(brawler.current_streak) }}</dd></div>

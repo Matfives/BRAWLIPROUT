@@ -11,7 +11,7 @@
 <a href="{{ url_for('home').path }}">Rechercher un joueur</a>
 {% endblock %}
 
-{% block content %}
+{% block content %}{% if ux_v2 %}{% from 'ux/loadout.html' import gear %}{% endif %}
   <div class="intro">
     <div class="brawler-identity detail-identity">
       {{ portrait(brawler.id, large=true) }}
@@ -32,7 +32,7 @@
     <a class="ranked-reset" href="{{ player_url('skin_catalog_page') }}?brawler={{ brawler.id }}">Voir les skins</a>
     {% endif %}
   </div>
-  {% if ux_v2 %}{% include 'ux/loadout.html' %}{% endif %}
+  {% if ux_v2 %}{{ gear(loadouts.get(brawler.id)) }}{% endif %}
   <dl class="brawler-stats" aria-label="Statistiques actuelles">
     <div><dt>Trophées actuels</dt><dd>{{ stat(brawler.trophies) }}</dd></div>
     <div><dt>Prestige</dt><dd>{{ stat(brawler.prestige) }}</dd></div>
