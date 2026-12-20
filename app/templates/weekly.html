@@ -21,6 +21,17 @@
     {% if tag %}<label>Semaine<select name="semaine">{% for d,p in weeks %}<option value="{{ d }}" {{ "selected" if d == day }}>{{ p }}{{ " · Provisoire" if d == current }}</option>{% endfor %}</select></label>{% endif %}
     <button>Afficher</button>
   </form>
+  {% if ux_v2 and tag %}
+  <nav class="week-nav" aria-label="Semaines proposées">
+    {% for date,label in weeks if date == day %}
+      {% set index = weeks.index((date,label)) %}
+      {% if index+1 < weeks|length %}<a href="?{{ dict(tag=tag[1:],type_bilan=kind,semaine=weeks[index+1][0])|urlencode }}">← Plus ancien</a>{% endif %}
+      <strong>{{ label }}</strong>
+      {% if index %}<a href="?{{ dict(tag=tag[1:],type_bilan=kind,semaine=weeks[index-1][0])|urlencode }}">Plus récent →</a>{% endif %}
+    {% endfor %}
+    {% if available %}<a class="to-preview" href="#wk-preview">Voir la carte PNG ↓</a>{% endif %}
+  </nav>
+  {% endif %}
   {% if not tag %}<p>Choisis un bilan et saisis le tag correspondant pour découvrir la dernière semaine terminée.</p>
   {% elif not available %}
   <h2>{{ name }} · {{ period }}{{ " · Provisoire" if day == current }}</h2>
@@ -90,8 +101,9 @@
       {% if not club and not ranked %}<p>La série décrit les victoires consécutives du journal disponible. Des parties manquantes peuvent l’interrompre.</p>{% endif %}
       {% if club %}<p>Dernier effectif observé. Plusieurs membres peuvent participer au même match, y compris avant leur arrivée. Les mouvements d’effectif comparent les deux extrémités observées.</p>{% endif %}
     </article>
-    <aside>
+    <aside{% if ux_v2 %} id="wk-preview"{% endif %}>
       <h2>Carte à partager</h2>
+      {% if ux_v2 %}<p>PNG · 1 080 × 1 080 px</p>{% endif %}
       <canvas width="1080" height="1080" aria-label="Carte {{ kinds[kind] }} de {{ name }}"
         data-kind="{{ kind }}" data-name="{{ name }}" data-tag="{{ tag }}" data-period="{{ period }}"
         data-current="{{ '1' if day == current else '' }}" data-date="{{ day }}" data-link="{{ link }}"

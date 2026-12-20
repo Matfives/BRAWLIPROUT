@@ -226,3 +226,81 @@
 @media(hover:hover) and (prefers-reduced-motion:no-preference) {
   [data-view] :is(.roster-card,.mode-index-link,.skin-card,.mode-map-card):hover { transform:translateY(-3px); border-color:var(--gold) }
 }
+
+/* Bilans */
+[data-view] .weekly { padding-block:var(--pad) }
+[data-view] .weekly form { padding:18px; border-radius:16px; background:var(--surface); border:1px solid var(--border); margin-bottom:12px }
+[data-view] .weekly :is(input,select) { background:var(--ux-bg); border-color:#373e4c }
+[data-view] .weekly form button { border:0 }
+.week-nav { display:flex; flex-wrap:wrap; gap:0 20px; align-items:center; font-size:14px; margin-bottom:14px }
+.week-nav a { padding-block:13px; color:var(--accent); font-weight:600 }
+.week-nav a:hover { text-decoration:underline }
+.week-nav strong { color:#d5dbea }
+[data-view] .wk-grid { gap:var(--ux-gap); grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) }
+[data-view] .wk-grid>* { border-radius:16px }
+[data-view] .wk-grid article { background:linear-gradient(140deg,color-mix(in srgb,var(--accent) 10%,var(--surface)),var(--surface) 30%) }
+[data-view] .wk-grid article>svg { border-radius:10px; padding:14px; background-color:#101319; margin:4px 0 12px }
+[data-view] .wk-grid dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-block:14px }
+[data-view] .wk-grid dl div { background:#11141a; border-radius:10px; padding:13px; display:block; border:0 }
+[data-view] .wk-grid dt { font-size:13px }
+[data-view] .wk-grid dd { text-align:left; font-size:16px; margin-top:6px; color:#f4f6fb }
+[data-view] .wk-grid aside { background:#15181f; scroll-margin-top:10px }
+[data-view] .wk-actions button { background:#272c36; color:#eceef5; border:none; font-size:14px; padding:10px }
+[data-view] #wk-download { flex-basis:100%; color:#101318; background:var(--accent) }
+[data-view] .weekly canvas { box-shadow:0 10px 24px #0005 }
+@media(min-width:821px) {
+  .week-nav .to-preview { display:none }
+}
+@media(max-width:820px) {
+  [data-view] .wk-grid { grid-template-columns:1fr }
+  .week-nav strong { order:-1; width:100% }
+  [data-view] .weekly form { gap:10px; padding:12px }
+}
+@media(max-width:480px) {
+  [data-view] .wk-grid dl { grid-template-columns:1fr }
+  [data-view] .wk-grid dl div { display:flex; flex-wrap:wrap; gap:5px 10px; align-items:center }
+  [data-view] .wk-grid dd { margin:0 }
+  [data-view] .wk-summary { flex-wrap:wrap; gap:10px }
+}
+
+/* Compte, collection et outils techniques */
+[data-view] .search-home { margin:clamp(24px,5vw,72px) auto; background:radial-gradient(ellipse at 100% 0%,#373122,transparent 58%),var(--surface); padding:clamp(16px,3vw,40px) }
+[data-view] .search-home .roster-filters { background:#101318; margin:20px 0 12px }
+[data-view] .account-form input { color:white }
+[data-view] .search-home:has(.account-form) { max-width:540px }
+[data-view] .account-form .refresh-button { justify-self:stretch }
+[data-view] .search-home:has(.home-favorites) { width:min(100%,880px) }
+[data-view] .favorite-list { grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:12px }
+[data-view] .favorite-list a { background:var(--ux-rail); border-radius:14px; display:grid; grid-template-columns:auto 1fr; gap:4px 12px; padding:16px }
+[data-view] .favorite-list .game-icon { grid-row:1/3; width:54px; height:54px; border-radius:50%; border:2px solid #7361a4 }
+[data-view] :is(.settings-card,.goal-record,.goal-panel,.skin-card) { border-radius:16px; border-color:var(--border); background:var(--surface) }
+[data-view] .settings-card { padding:var(--pad) }
+[data-view] .settings-card .account-form { background:var(--ux-rail) }
+[data-view] .settings-identity { background:linear-gradient(120deg,#302c41,#181b22); border-radius:16px; padding:var(--pad) }
+[data-view] .settings-identity .game-icon { border-radius:50% }
+[data-view] .goals-total { height:10px; width:100%; accent-color:var(--green); margin-top:14px }
+[data-view] .goal-record-heading .brawler-portrait { width:64px; height:64px; background:linear-gradient(135deg,#8154ce,#352552); border:0; border-radius:16px }
+[data-view] .goal-record { padding:var(--pad) }
+[data-view] .goal-values>div { background:#0f1219; border-radius:10px; padding:12px }
+[data-view] .skin-card { padding:12px }
+[data-view] .skin-card h2 { font-size:16px }
+[data-view] .skin-art { border-radius:12px; background:radial-gradient(ellipse,#38344e,#10121a) }
+[data-view] .skin-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr)); gap:var(--ux-gap) }
+[data-view] .admin-dashboard { padding:var(--pad) 0 }
+[data-view] .admin-sections { background:var(--ux-rail); padding:6px; border-radius:14px; gap:4px }
+[data-view] .admin-sections a { border:0; color:#c6cddd; background:none }
+[data-view] .admin-sections :is([aria-current],a:hover) { background:#393221; color:var(--gold) }
+[data-view] .admin-metrics { grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); gap:12px; margin:14px 0 }
+[data-view] .admin-metrics>div { border:1px solid var(--border); background:var(--surface); min-width:0; padding:16px }
+[data-view] .admin-metrics dt { color:#bec6d6 }
+[data-view] .admin-metrics dd { color:#f6f7fa; font-size:clamp(18px,1.6vw,26px); line-height:1.3; margin-top:10px }
+[data-view] .admin-metrics>div:first-child dd { color:var(--gold) }
+[data-view] .admin-table-wrap { border-radius:12px; scrollbar-color:#4c5362 #12151b }
+[data-view] .admin-table { font-size:13px }
+@media(max-width:520px) {
+  [data-view] .admin-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  [data-view] .admin-metrics>div { padding:10px }
+  [data-view] .skin-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  [data-view] .skin-card { padding:8px }
+  [data-view] .skin-card h2 { font-size:14px }
+}
