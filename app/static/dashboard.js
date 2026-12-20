@@ -109,23 +109,7 @@
       draw();
     }
 
-    function pointAt(e) {
-      if (!coords || plot.hidden) return;
-      const x = e.clientX-plot.getBoundingClientRect().left;
-      let nearest = 0;
-      coords.forEach(([px],i)=>{
-        if (Math.abs(px-x)<Math.abs(coords[nearest][0]-x)) nearest=i;
-      });
-      if (nearest!==index) select(nearest);
-    }
-    cursor.addEventListener("input",()=>select(+cursor.value));
-    cursor.addEventListener("pointerdown",e=>{
-      e.preventDefault();
-      cursor.focus({preventScroll:true});
-      cursor.setPointerCapture(e.pointerId);
-      pointAt(e);
-    });
-    cursor.addEventListener("pointermove",pointAt);
+    window.brawlCharts.scrub(plot,cursor,()=>coords,select);
     segment("days",period);
     period(30);
     new ResizeObserver(draw).observe(plot);

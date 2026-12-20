@@ -30,6 +30,10 @@
       </circle>
       {% endfor %}
     </svg>
+    {% if ux_v2 %}
+    <input type="range" min="0" max="{{ chart.points|length - 1 }}" aria-label="{{ chart_title }} · Explorer les relevés" hidden>
+    <output hidden aria-hidden="true"></output>
+    {% endif %}
   </div>
   {% if chart.has_reset %}
   <figcaption class="chart-caption"><span class="chart-key" aria-hidden="true"></span> Remise à zéro lors d’un passage de prestige</figcaption>

@@ -54,5 +54,94 @@ window.brawlCharts = (() => {
   }
 
   document.querySelectorAll(".db-spark").forEach(spark);
-  return {svg, lines};
+  function scrub(plot, cursor, positions, select) {
+    function pointAt(e) {
+      const coords = positions();
+      if (!coords || plot.hidden) return;
+      const x = e.clientX-plot.getBoundingClientRect().left;
+      let nearest = 0;
+      coords.forEach(([px],i)=>{
+        if (Math.abs(px-x)<Math.abs(coords[nearest][0]-x)) nearest=i;
+      });
+      if (nearest!==Number(cursor.value)) select(nearest);
+    }
+    cursor.addEventListener("input",()=>select(+cursor.value));
+    cursor.addEventListener("pointerdown",e=>{
+      e.preventDefault();
+      cursor.focus({preventScroll:true});
+      cursor.setPointerCapture(e.pointerId);
+      pointAt(e);
+    });
+    cursor.addEventListener("pointermove",pointAt);
+  }
+  return {svg, lines, scrub};
 })();
+
+// Conserver les segments, cibles et passages de prestige du rendu serveur.
+document.querySelectorAll(".chart-scroll").forEach((plot,id)=>{
+  const cursor = plot.querySelector("input");
+  if (!cursor) return;
+  const {svg,scrub} = window.brawlCharts;
+  const drawing = plot.querySelector("svg");
+  const points = [...drawing.querySelectorAll(".chart-point")];
+  const tip = plot.querySelector("output");
+  const box = drawing.viewBox.baseVal;
+  const width = box.width, left = Number(drawing.querySelector(".chart-grid").getAttribute("x1"));
+  const bottom = Number(drawing.querySelector(".chart-grid").getAttribute("y1"));
+  const fill = "curve-shade-"+id;
+  const gradient = svg(svg(drawing,"defs"),"linearGradient",{id:fill,x2:0,y2:1});
+  svg(gradient,"stop",{"stop-color":"var(--accent)","stop-opacity":.28});
+  svg(gradient,"stop",{offset:1,"stop-color":"var(--accent)","stop-opacity":.01});
+  for (const line of drawing.querySelectorAll("polyline")) {
+    const first = line.points.getItem(0), last = line.points.getItem(line.points.length-1);
+    const area = svg(drawing,"path",{d:"M"+line.getAttribute("points")+"V"+bottom+"H"+first.x+"Z",fill:"url(#"+fill+")"});
+    line.before(area);
+    line.setAttribute("pathLength",1);
+  }
+  const marker = svg(drawing,"line",{class:"chart-guide",y1:10,y2:bottom});
+  const axes = [...drawing.querySelectorAll("text")];
+  let coords, current;
+  function select(index) {
+    if (current) current.classList.remove("selected");
+    current=points[index];
+    current.classList.add("selected");
+    const x = current.cx.baseVal.value;
+    marker.setAttribute("x1",x);
+    marker.setAttribute("x2",x);
+    cursor.value=index;
+    tip.textContent=current.querySelector("title").textContent;
+    cursor.setAttribute("aria-valuetext",tip.textContent);
+    const [left,y]=coords[index];
+    tip.style.left=Math.max(0,Math.min(left-tip.offsetWidth/2,plot.clientWidth-tip.offsetWidth))+"px";
+    tip.style.top=(y>tip.offsetHeight+12 ? y-tip.offsetHeight-12 : y+12)+"px";
+  }
+  function resize() {
+    const w=drawing.clientWidth,h=drawing.clientHeight;
+    if (!w || !h) return;
+    const inset=Math.max(0,60-left*w/width);
+    const sx=(w-inset)/width,sy=h/box.height;
+    drawing.setAttribute("viewBox",[-inset/sx,0,w/sx,box.height].join(" "));
+    coords=points.map(p=>[p.cx.baseVal.value*sx+inset,p.cy.baseVal.value*sy]);
+    let previous=-Infinity;
+    for(const axis of axes) {
+      const x=axis.x.baseVal.getItem(0).value, y=axis.y.baseVal.getItem(0).value;
+      const label=y>bottom;
+      const offset=label ? Math.max(0,Math.min(w-100,x*sx+inset-50))+50 : x*sx+inset;
+      axis.setAttribute("transform","translate("+(offset-inset)/sx+" "+y+") scale("+1/sx+" "+1/sy+") translate("+(-x)+" "+(-y)+")");
+      if(label) {
+        const hide=offset-previous<(axis.textContent.length>10?125:84);
+        axis.style.display=hide?"none":"";
+        if (!hide) previous=offset;
+      }
+    }
+    select(Number(cursor.value));
+  }
+  drawing.setAttribute("preserveAspectRatio","none");
+  plot.classList.add("explore");
+  plot.removeAttribute("tabindex");
+  cursor.value=cursor.max;
+  cursor.hidden=tip.hidden=false;
+  scrub(plot,cursor,()=>coords,select);
+  resize();
+  new ResizeObserver(resize).observe(plot);
+});

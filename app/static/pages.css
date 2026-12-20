@@ -89,3 +89,62 @@
   [data-view] .ux-stat>span { flex-wrap:wrap }
   [data-view] :is(.brawler-stats,.ranked-counts) { gap:8px }
 }
+
+/* Historiques et Classé */
+[data-view]:has(.account-series-picker a[href*="prestige"][aria-current]) { --accent:#7dc4ff }
+[data-view] .account-trophy-stats { grid-template-columns:repeat(3,minmax(0,1fr)) }
+[data-view] .account-trophy-stats>div:first-child dd:first-of-type { color:var(--accent) }
+[data-view] .chart-panel .chart-panel { margin:0 }
+[data-view] .trophy-figure { margin:0 }
+[data-view] .chart-scroll.explore { position:relative; margin:12px 0; overflow:hidden; border-radius:8px }
+.explore .trophy-chart { min-width:0; height:clamp(210px,23vw,324px) }
+.explore .chart-axis { font-size:12px; fill:#bbc5d8 }
+.explore .chart-grid { stroke-dasharray:4 4 }
+.explore .chart-guide { stroke:var(--accent); stroke-dasharray:4 4 }
+.explore .chart-line { vector-effect:non-scaling-stroke; stroke:var(--accent) }
+.explore .chart-point { fill:var(--accent) }
+.explore .chart-point-reset { fill:#cebaff }
+.explore .chart-point.selected { r:6px; stroke:#181b22; stroke-width:2 }
+.explore input { position:absolute; inset:0; height:100%; width:100%; opacity:0; touch-action:pan-y; cursor:crosshair; margin:0 }
+.explore:focus-within { outline:2px solid var(--accent) }
+.explore output { pointer-events:none; position:absolute; color:#f3f5ff; background:#282d37; border:1px solid #494f61; border-radius:9px; font-size:13px; font-weight:600; padding:8px 12px; max-width:100%; box-shadow:0 6px 12px #0005 }
+[data-view] .trophy-reports summary { font-weight:600; color:var(--gold); padding-block:12px; cursor:pointer }
+[data-view]:has(.ranked-filters) { --accent:#c5a5ff }
+[data-view] .rank-current { padding:18px var(--pad); border:1px solid color-mix(in srgb,var(--league) 30%,var(--border)); border-radius:18px; justify-content:space-evenly; text-align:left }
+[data-view] .rank-current strong { font-size:clamp(21px,2.2vw,34px); color:var(--glint) }
+[data-view] .rank-current .db-ring { width:132px; margin:0 }
+[data-view] .rank-current>.game-icon { border-radius:50%; border:2px solid var(--league) }
+[data-view] .ranked-winrate { padding:18px; background:linear-gradient(125deg,#18332e,#142024); border:1px solid #285046; border-radius:14px }
+[data-view] .ranked-winrate strong { color:var(--green); font-size:30px }
+[data-view] .ranked-summary .ranked-counts>div { background:var(--ux-rail); padding:14px 10px }
+[data-view] .section-jumps { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 }
+.section-jumps a,[data-view] .detail-action { padding:11px 14px; border-radius:10px; font-size:14px; color:var(--gold); background:#ffcd5312; font-weight:600 }
+.section-jumps a:hover { background:#ffcd5323 }
+[data-view] .ranked-location { gap:12px }
+[data-view] .ranked-comparison-table .brawler-portrait { width:44px; height:44px }
+@media(prefers-reduced-motion:no-preference) {
+  .explore .chart-line,[data-view] .db-ring path { stroke-dasharray:1; animation:ux-trace .6s ease-out }
+}
+@keyframes ux-trace { from { stroke-dashoffset:1 } }
+@media(max-width:1180px) {
+  [data-view] .ranked-overview { grid-template-columns:1fr }
+}
+@media(max-width:760px) {
+  [data-view] .account-trophy-stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  [data-view] .account-trophy-stats>div:first-child { grid-column:1/-1 }
+  [data-view] .account-trophy-stats dd { font-size:21px }
+  [data-view] .account-trophy-stats .account-trophy-date { font-size:12px }
+  [data-view] .rank-current { gap:8px; text-align:center }
+  [data-view] .rank-current>.game-icon { width:44px; height:44px }
+  [data-view] .rank-current .db-ring { width:90px }
+  [data-view] .rank-level { gap:6px }
+  [data-view] .rank-current>div:last-child { width:100% }
+  [data-view] .rank-current strong { font-size:19px }
+  [data-view] .ranked-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  [data-view] .ranked-filters label:nth-of-type(5) { grid-column:1/-1 }
+}
+
+.win-meter { display:block; width:min(100%,130px); height:10px; margin:4px auto 0; border:0; background:none }
+.win-meter::-webkit-meter-bar { background:#363c49; border:none }
+.win-meter::-webkit-meter-optimum-value { background:var(--green) }
+.win-meter::-moz-meter-bar { background:var(--green) }

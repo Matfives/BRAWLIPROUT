@@ -117,3 +117,17 @@
   .ux-rail { position: static; width: auto; max-height: 36vh }
   .ux-rail .ux-brand { display: none }
 }
+
+/* Écusson partagé entre tableau de bord et Classé. */
+[data-league] { --league:#78818f; --glint:#d4deed; text-align:center; background:radial-gradient(ellipse at 50% 46%,color-mix(in srgb,var(--league) 10%,transparent),transparent 56%),var(--ux-panel) }
+[data-league][data-league=Masters] { --league:#ff7439; --glint:#ffd261 }
+[data-league][data-league=Gold] { --league:#db9418; --glint:#ffe290 }
+[data-league][data-league=Bronze] { --league:#b06036; --glint:#ffbc80 }
+[data-league][data-league=Silver] { --league:#95a7c7; --glint:#e0eaff }
+[data-league][data-league=Diamond] { --league:#3284f5; --glint:#77e9ff }
+[data-league][data-league=Mythic] { --league:#a05aff; --glint:#edb3ff }
+[data-league][data-league=Legendary] { --league:#ef2939; --glint:#ffad82 }
+[data-league][data-league=Pro] { --league:#29c2aa; --glint:#a0ffe9 }
+.db-ring { position:relative; margin:8px auto -28px; width:min(85%,clamp(190px,15vw,238px)); aspect-ratio:1; display:grid; place-items:center }
+.db-ring svg { position:absolute; inset:0; width:100%; height:100% }
+.db-ring .game-icon { width:56%; height:auto; aspect-ratio:1; background:transparent; color:var(--glint); border:0; filter:drop-shadow(0 5px 16px color-mix(in srgb,var(--league) 25%,transparent)) }

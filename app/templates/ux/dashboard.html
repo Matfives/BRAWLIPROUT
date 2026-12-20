@@ -104,13 +104,7 @@
     </section>
     <section class="db-panel db-rank" data-league="{{ board.league }}">
       <div class="db-row"><h2>Classé</h2><a class="db-link" href="{{ player_url('ranked_history') }}">Détails {{ glyph('right') }}</a></div>
-      <div class="db-ring">
-        <svg viewBox="0 0 200 200" aria-hidden="true">
-          <defs><linearGradient id="db-fire" x2="1" y2="1"><stop stop-color="var(--league)"/><stop offset="1" stop-color="var(--glint)"/></linearGradient></defs>
-          <path d="M42 169 A90 90 0 1 1 158 169" fill="none" stroke="url(#db-fire)" stroke-width="8" pathLength="1" stroke-linecap="round"/>
-        </svg>
-        {{ game_icon(board.badge,board.rank_name or '—',68) }}
-      </div>
+      {% with emblem=board.badge, rank=board.rank_name %}{% include 'ux/ring.html' %}{% endwith %}
       <h3>{{ board.rank_name or 'Rang indisponible' }}</h3>
       <strong>{{ (board.rank.elo | format_number) ~ ' ELO' if board.rank.elo is not none else 'ELO indisponible' }}</strong>
       <p>{{ ('Relevé du ' ~ (board.rank.observed_at | paris_datetime)) if board.rank.observed_at else 'Aucun relevé Classé' }}</p>
