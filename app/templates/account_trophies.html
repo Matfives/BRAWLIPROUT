@@ -43,6 +43,11 @@
       <dt>Variation sur la période</dt>
       <dd>{{ trophy_variation(history.variation) }}</dd>
     </div>
+    {% if ux_v2 %}
+    {% set peak = history.points | rejectattr('trophies','none') | max(attribute='trophies') %}
+    {% if peak %}<div><dt>Record des relevés affichés</dt><dd>{{ peak.trophies | format_number }}</dd>
+      <dd class="account-trophy-date">{{ peak.recorded_at | paris_datetime }}</dd></div>{% endif %}
+    {% endif %}
   </dl>
   {% if prestige_view and history.first_complete_at %}
   <p class="account-history-start">Premier relevé complet le <time datetime="{{ history.first_complete_at.isoformat() }}">{{ history.first_complete_at | paris_date }}</time></p>
@@ -50,6 +55,7 @@
   <section class="history chart-panel" aria-label="Courbe et relevés des trophées">
     {% set chart_title = 'Courbe des trophées de prestige' if prestige_view else 'Courbe des trophées du compte' %}
     {% if prestige_view %}{% set chart_gap_label = 'Relevé incomplet' %}{% endif %}
+    {% if ux_v2 and period != 'all' %}<p class="comparison-hint">Période glissante. La variation peut inclure le relevé de référence juste avant la période. Dates en heure de Paris.</p>{% endif %}
     {% include 'trophy_chart.html' %}
   </section>
   {% else %}

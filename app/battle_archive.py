@@ -215,9 +215,13 @@ def read_ranked_battles(
     return list(_iter_matching_battles(path, normalize_tag(player_tag), _is_ranked_battle, limit=limit))
 
 
+def iter_trophy_battles(path: Path, player_tag: str) -> Generator[dict, None, None]:
+    """Évite de conserver les objets JSON une fois leurs indicateurs extraits."""
+    return _iter_matching_battles(path, normalize_tag(player_tag), is_trophy_battle, limit=None)
+
+
 def read_trophy_battles(path: Path, player_tag: str) -> list[dict]:
-    """Lit toutes les parties à trophées reconnues pour le joueur."""
-    return list(_iter_matching_battles(path, normalize_tag(player_tag), is_trophy_battle, limit=None))
+    return list(iter_trophy_battles(path, player_tag))
 
 
 def read_trophy_results_by_brawler(
@@ -225,12 +229,16 @@ def read_trophy_results_by_brawler(
 ) -> dict[int, BattleResults]:
     """Calcule les résultats des brawlers demandés en parcourant une seule fois les matchs de la période."""
     player_tag = normalize_tag(player_tag)
-    names_by_id = {brawler_id: _brawler_names(brawler_id, name) for brawler_id, name in brawlers.items()}
-    counts = {brawler_id: Counter() for brawler_id in brawlers}
     with closing(_iter_matching_battles(path, player_tag, is_trophy_battle, limit=None, window=window)) as matches:
-        for item in matches:
-            outcome = battle_outcome(item["battle"])
-            for brawler_id, names in names_by_id.items():
-                if _played_brawler(item, player_tag, brawler_id, names):
-                    counts[brawler_id][outcome] += 1
-    return {brawler_id: BattleResults.from_counts(totals) for brawler_id, totals in counts.items()}
+        return trophy_results_by_brawler(matches, player_tag, brawlers)
+
+
+def trophy_results_by_brawler(matches, player_tag: str, brawlers: dict[int, str]) -> dict[int, BattleResults]:
+    names_by_id = {key: _brawler_names(key, name) for key, name in brawlers.items()}
+    counts = {key: Counter() for key in brawlers}
+    for item in matches:
+        outcome = battle_outcome(item["battle"])
+        for brawler_id, names in names_by_id.items():
+            if _played_brawler(item, player_tag, brawler_id, names):
+                counts[brawler_id][outcome] += 1
+    return {key: BattleResults.from_counts(totals) for key, totals in counts.items()}

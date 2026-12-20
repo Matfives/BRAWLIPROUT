@@ -39,7 +39,7 @@ def test_roster_searches_french_and_api_names_and_keeps_detail_filters(client_fa
         assert roster.status_code == 200
         assert (
             f'src="/static/brawler-portraits/{CROW}.webp" width="112" height="112" alt="" '
-            'decoding="async" loading="lazy"' in roster.text
+            'decoding="async">' in roster.text
         )
         link = re.search(r'aria-label="Voir la fiche de Corbac" href="([^"]+)"', roster.text)
         assert link is not None

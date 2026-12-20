@@ -11,6 +11,7 @@
     <div>
       <h1 id="page-title">Mes <span>objectifs</span></h1>
       {% if summary %}
+      {% if ux_v2 and summary.total and goals|selectattr("progress")|list|length == summary.total %}<progress class="goals-total" value="{{ summary.reached }}" max="{{ summary.total }}" aria-label="Objectifs atteints"></progress>{% endif %}
       <p class="goal-summary"><strong>{{ summary.reached }} {{ 'objectif atteint' if summary.reached <= 1 else 'objectifs atteints' }} sur {{ summary.total }}</strong> · {{ summary.percent }} %</p>
       {% endif %}
     </div>

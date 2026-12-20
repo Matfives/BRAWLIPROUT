@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'trophy_map_components.html' import trophy_gain, winrate %}
+{% from 'trophy_map_components.html' import trophy_gain, winrate, map_image with context %}
 {% from 'table_sort.html' import sort_heading, sort_key %}
 
 {% block title %}Cartes à trophées — BRAWLIPROUT{% endblock %}
@@ -45,7 +45,9 @@
           {% set selected = row.name == report.selected_map %}
           {% set results = row.totals.results %}
           <tr role="row"{% if selected %} class="comparison-selected"{% endif %}>
-            <th scope="row" role="rowheader" {{ sort_key(row.name) }}><a class="brawler-link" href="{{ filter_url }}?{{ dict(params, map=row.name) | urlencode }}#comparaison-carte"{% if selected %} aria-current="true"{% endif %}>{{ row.name }}</a></th>
+            <th scope="row" role="rowheader" {{ sort_key(row.name) }}>
+              {% if ux_v2 %}<span class="map-thumb" aria-hidden="true">{% if map_previews[row.name] %}{{ map_image(map_previews[row.name], lazy=loop.index > 4) }}{% endif %}</span>{% endif %}
+              <a class="brawler-link" href="{{ filter_url }}?{{ dict(params, map=row.name) | urlencode }}#comparaison-carte"{% if selected %} aria-current="true"{% endif %}>{{ row.name }}</a></th>
             <td role="cell" {{ sort_key(row.totals.entries) }}><span class="mobile-label" aria-hidden="true">Entrées</span>{{ row.totals.entries | format_number }}</td>
             <td role="cell" {{ sort_key(row.totals.net_trophies) }}><span class="mobile-label" aria-hidden="true">Trophées nets</span>{{ trophy_gain(row.totals) }}</td>
             <td role="cell" {{ sort_key(results.winrate) }}><span class="mobile-label" aria-hidden="true">Taux de victoire</span>{{ winrate(results) }}</td>

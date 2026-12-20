@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1{% if ux_v2 %}, viewport-fit=cover{% endif %}">
   <meta name="color-scheme" content="dark">
   <title>{% block title %}BRAWLIPROUT — Mon tracker Brawl Stars{% endblock %}</title>
   <link rel="icon" href="{{ url_for('static', path='favicon.svg').path }}" type="image/svg+xml">
@@ -14,9 +14,16 @@
   <script id="brawl-analytics" src="{{ url_for('static', path='analytics.js').path }}" defer
           data-website="{{ umami.website }}" data-path="{{ umami.path }}" data-domains="{{ umami.domains }}"></script>
   {% endif %}
+  {% set workspace = ux_v2 and not needs_player and board is undefined and (request.url.path != '/' or signed_in_account) %}
+  {% if ux_v2 and (board is defined or overview is defined or chart) %}<script defer src="/static/insights.js"></script>{% endif %}
   {% block page_scripts %}{% endblock %}
+  {% if ux_v2 %}
+  <link rel="stylesheet" href="/static/ux-v2.css">
+  <script defer src="/static/ux-v2.js"></script>
+  {% if workspace %}<link rel="stylesheet" href="/static/pages.css">{% endif %}
+  {% endif %}
 </head>
-<body>
+<body{% if ux_v2 %} class="ux2"{% endif %}>
   {% from "game_icon.html" import game_icon %}
   {% macro icon(name, size=20) -%}
   <svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -45,6 +52,9 @@
   {%- endmacro %}
 
   <a class="skip-link" href="#contenu">Aller au contenu</a>
+  {% if ux_v2 %}
+    {% include 'ux/navigation.html' %}
+  {% else %}
   <header class="site-header shell">
     <a class="brand" href="{{ url_for('home').path }}" aria-label="BRAWLIPROUT, accueil">
       <span class="brand-mark" aria-hidden="true">B<span>!</span></span>
@@ -73,8 +83,9 @@
       {% include 'account_menu.html' %}
     </div>
   </header>
+  {% endif %}
 
-  <main id="contenu" class="shell">
+  <main id="contenu" class="shell"{% if workspace %} data-view="{{ request.scope.route.name }}"{% endif %}>
     {% block content %}{% endblock %}
   </main>
 

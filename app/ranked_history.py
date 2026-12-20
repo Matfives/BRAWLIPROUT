@@ -17,6 +17,7 @@ class RankedHistory:
     elo: int | None = None
     observed_at: datetime | None = None
     points: tuple[TrophyPoint, ...] = ()
+    season_breaks: frozenset[datetime] = frozenset()
 
 
 RANKED_SCHEMA = """
@@ -80,17 +81,24 @@ def _read_points(path: Path, tag: str, cutoff: datetime | None) -> RankedHistory
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='ranked_profile_points'").fetchone():
             return RankedHistory()
         rows = db.execute("""
-            SELECT recorded_at, last_seen, rank_name, elo FROM ranked_profile_points
+            SELECT recorded_at, last_seen, rank_name, elo, season FROM ranked_profile_points
             WHERE player_tag = ? ORDER BY recorded_at
         """, (normalize_tag(tag),)).fetchall()
     if not rows:
         return RankedHistory()
-    _, last, rank, elo = rows[-1]
+    _, last, rank, elo, _ = rows[-1]
     # Adaptateur pour le composant SVG commun. Les valeurs sont exclusivement des ELO.
     points = []
-    for first, seen, _, value in rows:
+    previous_season = None
+    breaks = set()
+    for first, seen, _, value, season in rows:
         start, end = datetime.fromisoformat(first), datetime.fromisoformat(seen)
         if cutoff and end < cutoff:
             continue
-        points.append(TrophyPoint(end if cutoff and start < cutoff else start, value))
-    return RankedHistory(rank, elo, datetime.fromisoformat(last), tuple(points))
+        stamp = end if cutoff and start < cutoff else start
+        # Une chute d’ELO seule ne prouve pas un changement de saison.
+        if season is not None and previous_season is not None and season != previous_season:
+            breaks.add(stamp)
+        previous_season = season
+        points.append(TrophyPoint(stamp, value))
+    return RankedHistory(rank, elo, datetime.fromisoformat(last), tuple(points), frozenset(breaks))

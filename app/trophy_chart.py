@@ -1,11 +1,14 @@
 """Mise en forme des courbes de trophées du compte et des brawlers."""
 
+from datetime import datetime
+
 from app.presentation import PARIS, format_number
 from app.trophy_history import BrawlerTrophyPoint, TrophyPoint
 
 
 def present_trophy_chart(
     points: tuple[TrophyPoint, ...], *, target_trophies: int | None = None, daily: bool = False,
+    breaks: frozenset[datetime] = frozenset(),
 ) -> dict | None:
     if daily:
         # Les relevés arrivent dans l’ordre chronologique. Le dernier peut être incomplet.
@@ -48,7 +51,7 @@ def present_trophy_chart(
         plot_y = y(point.trophies)
         reset = point.reached_prestige if isinstance(point, BrawlerTrophyPoint) else None
         plotted.append({"x": x, "y": plot_y, "point": point, "reset": reset})
-        if reset is not None:
+        if reset is not None or point.recorded_at in breaks:
             segments.append([])
         segments[-1].append(f"{x},{plot_y}")
 

@@ -26,10 +26,14 @@
       {% for entry in chart.points %}
       {% set reset = entry.reset %}
       <circle class="chart-point{% if reset is not none %} chart-point-reset{% endif %}" cx="{{ entry.x }}" cy="{{ entry.y }}" r="{{ 5 if reset is not none or chart.points | length == 1 else 3 }}">
-        <title>{{ entry.point.recorded_at | paris_datetime }} · {{ entry.point.trophies | format_number }} {{ chart_unit | default("trophées") }}{% if reset is not none %} · Passage au prestige {{ reset }}{% endif %}</title>
+        <title>{{ entry.point.recorded_at | paris_datetime }} · {{ entry.point.trophies | format_number }} {{ chart_unit | default("trophées") }}{% if history.season_breaks and entry.point.recorded_at in history.season_breaks %} · Nouvelle saison{% endif %}{% if reset is not none %} · Passage au prestige {{ reset }}{% endif %}</title>
       </circle>
       {% endfor %}
     </svg>
+    {% if ux_v2 %}
+    <input type="range" min="0" max="{{ chart.points|length - 1 }}" aria-label="{{ chart_title }} · Explorer les relevés" hidden>
+    <output hidden aria-hidden="true"></output>
+    {% endif %}
   </div>
   {% if chart.has_reset %}
   <figcaption class="chart-caption"><span class="chart-key" aria-hidden="true"></span> Remise à zéro lors d’un passage de prestige</figcaption>

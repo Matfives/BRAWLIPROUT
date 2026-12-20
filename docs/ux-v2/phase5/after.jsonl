@@ -1,0 +1,16 @@
+{"size": -1, "path": "/tableau-de-bord", "median": 36.5, "p95": 81.6, "html": 22000, "svg": 45, "svg_bytes": 6556, "sql": 6, "api": 0, "peak_kib": 217, "four_max": 96.3}
+{"size": 0, "path": "/tableau-de-bord", "median": 37.3, "p95": 43.2, "html": 23612, "svg": 45, "svg_bytes": 6610, "sql": 8, "api": 0, "peak_kib": 239, "four_max": 118.4}
+{"size": 0, "path": "/brawlers", "median": 134.9, "p95": 147.4, "html": 203711, "svg": 466, "svg_bytes": 33821, "sql": 3, "api": 0, "peak_kib": 1255, "four_max": null}
+{"size": 1000, "path": "/tableau-de-bord", "median": 57.8, "p95": 66.5, "html": 29686, "svg": 48, "svg_bytes": 7087, "sql": 8, "api": 0, "peak_kib": 276, "four_max": 289.2}
+{"size": 1000, "path": "/ranked", "median": 119.6, "p95": 158.9, "html": 207368, "svg": 23, "svg_bytes": 3978, "sql": 4, "api": 0, "peak_kib": 1273, "four_max": null}
+{"size": 1000, "path": "/modes", "median": 42.0, "p95": 51.2, "html": 13136, "svg": 21, "svg_bytes": 3369, "sql": 3, "api": 0, "peak_kib": 160, "four_max": null}
+{"size": 1000, "path": "/cartes", "median": 49.3, "p95": 61.7, "html": 21865, "svg": 21, "svg_bytes": 3369, "sql": 3, "api": 0, "peak_kib": 496, "four_max": null}
+{"size": 10000, "path": "/tableau-de-bord", "median": 89.1, "p95": 99.8, "html": 29723, "svg": 47, "svg_bytes": 7019, "sql": 8, "api": 0, "peak_kib": 276, "four_max": 561.2}
+{"size": 10000, "path": "/ranked", "median": 246.2, "p95": 312.4, "html": 208068, "svg": 23, "svg_bytes": 3978, "sql": 4, "api": 0, "peak_kib": 5740, "four_max": null}
+{"size": 10000, "path": "/modes", "median": 183.5, "p95": 230.5, "html": 13185, "svg": 21, "svg_bytes": 3369, "sql": 3, "api": 0, "peak_kib": 160, "four_max": null}
+{"size": 10000, "path": "/cartes", "median": 266.1, "p95": 299.7, "html": 21954, "svg": 21, "svg_bytes": 3369, "sql": 3, "api": 0, "peak_kib": 4207, "four_max": null}
+{"size": 50000, "path": "/tableau-de-bord", "median": 139.7, "p95": 174.6, "html": 29723, "svg": 47, "svg_bytes": 7019, "sql": 8, "api": 0, "peak_kib": 276, "four_max": 619.8}
+{"size": 50000, "path": "/ranked", "median": 764.6, "p95": 882.6, "html": 208804, "svg": 23, "svg_bytes": 3978, "sql": 4, "api": 0, "peak_kib": 29462, "four_max": null}
+{"size": 50000, "path": "/modes", "median": 869.3, "p95": 1077.5, "html": 13210, "svg": 21, "svg_bytes": 3369, "sql": 3, "api": 0, "peak_kib": 161, "four_max": null}
+{"size": 50000, "path": "/cartes", "median": 1285.7, "p95": 1412.7, "html": 21969, "svg": 21, "svg_bytes": 3369, "sql": 3, "api": 0, "peak_kib": 21016, "four_max": null}
+{"size": "club", "path": "/clubs/ABC", "median": 60.4, "p95": 172.2, "html": 62938, "svg": 22, "svg_bytes": 8595, "sql": 13, "api": 0, "peak_kib": 711, "four_max": 243.5}

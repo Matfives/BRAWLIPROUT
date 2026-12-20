@@ -14,6 +14,7 @@
   {% include 'trophy_archive_notice.html' %}
   {% if report is not none %}
     {% if report.mode_rows %}
+    {% if ux_v2 %}<p class="comparison-hint">Du plus joué au moins joué sur toute l’archive. À égalité, les modes sont classés par nom.</p>{% endif %}
     <ul class="mode-index" role="list" aria-labelledby="page-title">
       {% for row in report.mode_rows %}
       <li><a class="mode-index-link" href="{{ player_url('trophy_mode', mode=row.key) }}">
@@ -25,6 +26,11 @@
           <span>Visuel indisponible</span>
           {% endif %}
         </span>
+        {% if ux_v2 and row.results.decisive and row.key != "showdown" %}
+        <span class="mode-rate">{{ row.results.winrate | format_percent }} de victoires · {{ row.results.decisive }} décisives
+          <meter class="win-meter" min="0" max="100" value="{{ row.results.winrate }}" aria-hidden="true"></meter>
+        </span>
+        {% endif %}
         <span class="mode-index-footer">
           <span>{{ row.entries | format_number }} {{ 'partie' if row.entries == 1 else 'parties' }} · {{ row.map_count | format_number }} {{ 'carte' if row.map_count == 1 else 'cartes' }}</span>
           <span class="mode-record">
