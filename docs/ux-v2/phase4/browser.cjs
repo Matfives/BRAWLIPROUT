@@ -84,6 +84,7 @@ async function inspect(browser,width) {
           assert.ok(await sort.evaluate(e=>e.parentElement.closest("th").hasAttribute("aria-sort")));
         }
       }
+      if (process.env.UX_PHASE5) await require("../phase5/interactions.cjs")({name,page,width,shot,click});
       if(name==="rich-roster.html") {
         await page.fill("#brawler-search","Colt");
         await page.selectOption("select[name=sort]","prestige");
@@ -133,7 +134,7 @@ async function inspect(browser,width) {
   fs.mkdirSync(out,{recursive:true});
   const browser=await chromium.launch({channel:"msedge"});
   try {
-    for(const width of [1280,390,320,768,1920]) await inspect(browser,width);
+    for(const width of [1280,390,320,768,1024,1920]) await inspect(browser,width);
   } finally {await browser.close();}
   if(errors.length){console.log(JSON.stringify(errors));process.exitCode=1;}
 })().catch(err=>{console.error(err);process.exitCode=1;});

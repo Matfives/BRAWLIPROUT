@@ -88,7 +88,20 @@ async function check(browser,width) {
       await page.keyboard.press("End");
       const max = Number(await cursor.getAttribute("max"));
       assert.equal(await cursor.inputValue(),String(max));
-      assert.ok(max>=days-1 && max<=days);
+      // render.py génère 89 points espacés de 24 h UTC, puis le total du profil.
+      // Au passage à l’heure d’hiver, deux dates UTC peuvent partager une date à Paris.
+      const series = await page.locator(".db-history").evaluate(el=>JSON.parse(el.dataset.charts));
+      const first = series[90].points[0][0];
+      const last = series[90].points.at(-1)[0];
+      const dayInParis = new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris"});
+      const expected = new Map();
+      const start = first + Math.max(0,89-days)*86400000;
+      for(let t=start;t<=first+88*86400000;t+=86400000) expected.set(dayInParis.format(t),t);
+      expected.set(dayInParis.format(last),last);
+      const stamps = [...expected.values()];
+      if(stamps[0]!==start) stamps.unshift(start);
+      assert.deepEqual(series[days].points.map(row=>row[0]),stamps);
+      assert.equal(max,stamps.length-1);
       await click(".db-plot input");
       const index = Number(await cursor.inputValue());
       assert.ok(index>0 && index<max);
@@ -158,6 +171,6 @@ async function check(browser,width) {
   fs.mkdirSync(out,{recursive:true});
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL || "msedge"});
   try {
-    for(const width of [1280,390,320,768,1920]) await check(browser,width);
+    for(const width of [1280,390,320,768,1024,1920]) await check(browser,width);
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
