@@ -5,7 +5,7 @@ import json
 import logging
 import os
 import sqlite3
-from collections import deque
+from collections import OrderedDict, deque
 from contextlib import closing
 from datetime import datetime, timezone
 from functools import partial
@@ -135,6 +135,7 @@ class ClubService:
         self.interval = option("INTERVAL_MINUTES", 60, 5)
         self.lock = asyncio.Lock()
         self.cache = {}
+        self.member_icons = OrderedDict()
         self.requests = deque()
         self.blocked = 0
         self.cycles = deque(maxlen=5)
@@ -167,12 +168,22 @@ class ClubService:
             async with self.factory() as client:
                 api = BrawlClient(client, settings, partial(self.metrics.record_api, origin))
                 try:
-                    data = validate_club(await api.club(), tag)
+                    raw = await api.club()
+                    data = validate_club(raw, tag)
                 except BrawlAPIError as error:
                     self.errors += 1
                     if error.status_code == 429:
                         self.blocked = monotonic() + max(error.retry_after or 60, 1)
                     raise
+            # Même capacité que le cache de 256 clubs de 30 membres, en mémoire uniquement.
+            for member in raw["members"]:
+                icon = member.get("icon")
+                ident = icon.get("id") if isinstance(icon, dict) else None
+                if type(ident) is int and ident > 0:
+                    self.member_icons[member["tag"]] = ident
+                    self.member_icons.move_to_end(member["tag"])
+                    if len(self.member_icons) > 256 * 30:
+                        self.member_icons.popitem(last=False)
             result = (data, utcnow())
             self.cache[tag] = (now, result)
             if len(self.cache) > 256:

@@ -41,7 +41,7 @@
     ctx.fillText(value, x, y, width);
   }
 
-  function render(avatar, portrait) {
+  function render(avatar, emblem) {
     const bg = ctx.createLinearGradient(0, 980, 910, 0);
     bg.addColorStop(0, "#101320");
     bg.addColorStop(.52, "#1a1e30");
@@ -62,7 +62,7 @@
     ctx.textAlign = "left";
     label(d.period,62,203,47,630,"#e1e4f2",600);
     if (d.current) label("PROVISOIRE",720,200,40,300,accent);
-    const image = d.kind === "trophees" ? portrait || avatar : avatar || portrait;
+    const image = avatar;
     box(60,252,152,152,40,accent);
     box(67,259,138,138,34,"#202339");
     if (image) {
@@ -75,8 +75,9 @@
       label(symbol,136,365,106,120,accent);
       ctx.textAlign = "left";
     }
-    label(d.name,244,328,84,770);
-    label(d.tag + "   /   " + d.highlight,246,390,42,760,accent);
+    if (emblem) ctx.drawImage(emblem,888,260,134,134);
+    label(d.name,244,328,84,emblem ? 625 : 770);
+    label(d.tag + "   /   " + d.highlight,246,390,42,emblem ? 625 : 760,accent);
     const unit = d.kind === "classe" ? "ELO" : "TROPHÉES";
     const color = d.delta.startsWith("-") ? "#ff899c" : Number(d.delta) > 0 ? "#70f3b4" : accent;
     label(d.reset ? "Nouvelle saison" : d.delta,56,570,d.reset ? 62 : 144,560,color,900);
@@ -93,7 +94,7 @@
       box(598+x*.4,438+y*.92,24,24,12,color);
     }
     const metrics = [[d.total,d.kind === "club" ? "PARTICIPATIONS" : "PARTIES"],
-                     [d.victories,"VICTOIRES"],[d.rate,"TAUX DE VICTOIRE"]];
+                     [d.middle,d.kind === "club" ? "ACTIFS" : d.kind === "classe" ? "DÉCISIVES" : "PRESTIGE"],[d.rate,"TAUX DE VICTOIRE"]];
     ctx.textAlign = "center";
     metrics.forEach(([value, name], i) => {
       const x = 60 + i*325;
@@ -127,7 +128,7 @@
       if (error.name !== "AbortError") manual();
     }
   };
-  Promise.all([picture(d.avatar), picture(d.portrait)]).then(images => {
+  Promise.all([picture(d.avatar), picture(d.emblem)]).then(images => {
     if (images[0]) document.getElementById("wk-avatar").replaceChildren(images[0]);
     render(...images);
     canvas.toBlob(blob => {

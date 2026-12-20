@@ -1,10 +1,17 @@
 <section class="profile-card" aria-labelledby="profile-title">
   <div class="profile-identity">
-    <div class="avatar">{{ icon('star', 39) }}<span class="avatar-dot"></span></div>
+    {{ game_icon(avatar_url, profile.name if profile and profile.name else "Joueur", 68) }}
     <div>
       <p class="eyebrow" id="profile-title">{{ 'PROFIL CONSULTÉ · LECTURE SEULE' if searched_tag else 'MON PROFIL' }}</p>
       {% if searched_tag %}<h1>{{ profile.name }}</h1>{% else %}<h2>{{ profile.name if profile else 'Profil en attente' }}</h2>{% endif %}
       {% if searched_tag or player_tag %}<a class="ranked-reset" href="/recaps?tag={{ (searched_tag or player_tag)[1:] }}">Récap hebdomadaire</a>{% endif %}
+      {% if player_club %}
+      <a class="player-club" href="/clubs/{{ player_club.tag[1:] }}">
+        {{ game_icon(player_club.badge, player_club.name) }}
+        <span>{{ player_club.name }}<small>{{ player_club.tag }}{% if player_club.role %} · {{ player_club.role }}{% endif %}</small></span>
+      </a>
+      {% elif player_club == {} %}<p>Sans club</p>
+      {% else %}<p class="muted">Club indisponible</p>{% endif %}
       <p class="player-tag">{{ searched_tag or (profile.tag if profile else (player_tag or 'Ton tag apparaîtra ici')) }}</p>
     </div>
   </div>

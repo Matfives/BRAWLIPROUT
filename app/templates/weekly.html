@@ -64,11 +64,16 @@
         {{ row("Participations classées" if club else "Parties archivées", totals.total) }}
         {{ row("Victoires / défaites", totals.victories ~ " / " ~ totals.defeats) }}
         {{ row("Égalités / inconnues", totals.draws ~ " / " ~ totals.unknown) }}
+        {{ row("Résultats connus, égalités incluses", (totals.total - totals.unknown) ~ " sur " ~ totals.total) }}
         {{ row("Taux de victoire", rate(totals)) }}
+        {{ row("Parties décisives pour le taux", totals.decisive ~ " sur " ~ totals.total) }}
         {% if club %}
           {% for n,r in collective %}{{ row(n, r.victories ~ " victoires · " ~ rate(r)) }}{% else %}{{ row("Brawlers collectifs", "Échantillon insuffisant") }}{% endfor %}
         {% else %}
-          {{ row("Le plus joué", pick.name ~ " · " ~ pick.totals.total if pick else none) }}
+          <div><dt>Le plus joué</dt><dd class="wk-pick">
+            {% if portrait %}<img src="/static/{{ portrait }}" width="38" height="38" alt="">{% endif %}
+            {{ pick.name ~ " · " ~ pick.totals.total if pick else "—" }}
+          </dd></div>
           {{ row("Meilleur brawler", winner(champion)) }}
           {% if ranked %}
             {{ row("Meilleur mode", winner(mode)) }}{{ row("Meilleure carte", winner(arena)) }}
@@ -80,6 +85,7 @@
           {% endif %}
         {% endif %}
       </dl>
+      {% if not club and not ranked %}<p>Un classement en Survivant sans résultat explicite reste inconnu.</p>{% endif %}
       <p>Archives potentiellement incomplètes. Seules les victoires et défaites comptent pour les taux. Classements dès {{ minimum }} parties décisives{{ ", 5 pour le partenaire" if ranked }}.</p>
       {% if not club and not ranked %}<p>La série décrit les victoires consécutives du journal disponible. Des parties manquantes peuvent l’interrompre.</p>{% endif %}
       {% if club %}<p>Dernier effectif observé. Plusieurs membres peuvent participer au même match, y compris avant leur arrivée. Les mouvements d’effectif comparent les deux extrémités observées.</p>{% endif %}
@@ -89,11 +95,11 @@
       <canvas width="1080" height="1080" aria-label="Carte {{ kinds[kind] }} de {{ name }}"
         data-kind="{{ kind }}" data-name="{{ name }}" data-tag="{{ tag }}" data-period="{{ period }}"
         data-current="{{ '1' if day == current else '' }}" data-date="{{ day }}" data-link="{{ link }}"
-        data-avatar="{{ avatar }}" data-portrait="{{ '/static/' ~ portrait if portrait else '' }}"
+        data-avatar="{{ avatar }}" data-emblem="{{ rank_info(ranks[-1])[1] if ranked and ranks else '' }}"
         data-delta="{{ delta(curve.delta) }}" data-end="{{ number(curve.last) }}" data-rate="{{ rate(totals) }}"
-        data-total="{{ totals.total }}" data-victories="{{ totals.victories }}" data-reset="{{ '1' if reset else '' }}"
+        data-total="{{ totals.total }}" data-middle="{{ active if club else (totals.decisive if ranked else delta(prestige.delta)) }}" data-reset="{{ '1' if reset else '' }}"
         data-lines="{{ curve.lines|tojson|forceescape }}"
-        data-highlight="{{ (active ~ '/' ~ count ~ ' actifs') if club else ((ranks[-1] if ranks else 'Rang indisponible') if ranked else (pick.name if pick else tag)) }}"></canvas>
+        data-highlight="{{ (count ~ ' membres') if club else ((ranks[-1] if ranks else 'Rang indisponible') if ranked else (pick.name if pick else tag)) }}"></canvas>
       <div class="wk-actions"><button id="wk-download" disabled>Télécharger en PNG</button><button id="wk-copy">Copier le lien</button><button id="wk-share">Partager</button></div>
       <p id="wk-feedback" role="status"></p><input hidden id="wk-link" readonly aria-label="Lien public">
       <noscript>Active JavaScript pour générer la carte. <a href="{{ link }}">Lien public du bilan</a></noscript>
