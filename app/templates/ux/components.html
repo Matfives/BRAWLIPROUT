@@ -15,6 +15,12 @@
     <symbol id="i-target" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-10-10m5 10a5 5 0 1 1-5-5m0 5 6-6V3l3-2v3h3l-3 3h-3"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2l3.2 6.3 7 1-5.1 5 1.2 7-6.3-3.4-6.3 3.4 1.2-7-5.1-5 7-1z"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    {% if board is defined %}
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-table" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M3 14h18M10 9v11"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><path d="M4 17 17 4H6m11 0v11"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
+    {% endif %}
   </svg>
 {% endmacro %}
 
@@ -24,10 +30,4 @@
 
 {% macro brand() %}
 <a class="ux-brand" href="/" aria-label="Brawliprout, accueil"><b>B!</b><span>BRAWLI<em>PROUT</em></span></a>
-{% endmacro %}
-
-{% macro metric(symbol, label, value, url) %}
-<a class="ux-stat ux-{{ symbol }}" href="{{ url }}">
-  <span>{{ glyph(symbol) }}{{ label }}</span><strong>{{ value }}</strong>
-</a>
 {% endmacro %}

@@ -16,10 +16,11 @@ from fastapi.templating import Jinja2Templates
 
 from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
 from app.account_prestige_trophies import (
-    AccountPrestigeTrophyHistory, read_account_prestige_trophy_history,
+    AccountPrestigeTrophyHistory, prestige_trophy_total, read_account_prestige_trophy_history,
 )
 from app.club_pages import club_router
 from app.weekly_pages import weekly_router
+from app.dashboard import Dashboard
 from app.game_images import cached_club_tag, cached_icon, game_image, member_icon, player_icon, profile_club, rank_info
 from app.admin_pages import admin_page_context, admin_router
 from app.settings_pages import settings_router
@@ -206,6 +207,10 @@ async def _profile_context(
         context["trophy_progress"] = present_trophy_progress(
             progress.delta, progress.started_at, progress.only_baseline, public=public,
         )
+    premium = not public and templates.env.globals["ux_v2"]
+    if premium:
+        context["board"] = Dashboard()
+        context["prestige_trophies"] = prestige_trophy_total(raw)
     if player_tag is None:
         return context
 
@@ -221,9 +226,14 @@ async def _profile_context(
         context["battles"] = present_battles(items, player_tag)
 
     try:
-        context["weekly_gains"] = await asyncio.to_thread(read_weekly_brawler_gains, collector.archive_path, player_tag)
+        options = {"results_reader": context["board"].read} if premium else {}
+        context["weekly_gains"] = await asyncio.to_thread(
+            read_weekly_brawler_gains, collector.archive_path, player_tag, **options,
+        )
     except (sqlite3.Error, OSError, ValueError):
         context["weekly_gains_error"] = True
+        if premium:
+            context["board"] = Dashboard()
     return context
 
 

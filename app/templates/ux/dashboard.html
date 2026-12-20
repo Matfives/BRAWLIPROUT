@@ -1,0 +1,159 @@
+{% from 'ux/components.html' import glyph %}
+{% set week = board.results %}
+{% set previous = board.previous %}
+{% set history = player_url('account_trophy_history') %}
+{% set trophy_value = profile.trophies if profile else '—' %}
+{% set delta = board.charts[7].delta if board.charts[7].points and board.charts[7].points[-1][1] | format_number == trophy_value else none %}
+{% set prestige_delta = board.prestige.delta if board.prestige.points and board.prestige.points[-1][1] == prestige_trophies else none %}
+
+{% macro change(value, unit='') %}
+  {% if value is not none %}
+  <span class="db-delta {{ 'loss' if value < 0 else 'flat' if value == 0 else '' }}">
+    {% if value %}{{ glyph('trend') }}{% endif %}
+    {{ '+' if value > 0 else '' }}{{ (value | format_percent).removesuffix(' %') if unit else value | format_number }}{{ unit }}
+  </span>
+  {% else %}<span class="db-null">Écart indisponible</span>{% endif %}
+{% endmacro %}
+{% macro spark(values, name) %}
+  <svg class="db-spark" data-series='{{ values | tojson }}' data-name="{{ name }}" aria-hidden="true"></svg>
+{% endmacro %}
+{% macro segment(name, periods, default, label) %}
+  <div class="db-segment db-js" role="group" aria-label="{{ label }}">
+    {% for n in periods %}<button type="button" data-{{ name }}="{{ n }}" aria-pressed="{{ 'true' if n == default else 'false' }}">{{ n }} j</button>{% endfor %}
+  </div>
+{% endmacro %}
+
+<div class="db">
+  <div class="db-row db-heading">
+    <h1 id="page-title">Tableau de bord</h1>
+    {% if player_scope.account_id is not none %}
+      {% include 'tracking_panel.html' %}
+    {% else %}
+    <span class="db-local">Espace local{% if collection_in_progress %} · Collecte en cours.{% elif last_success_at %} · {{ last_success_at | paris_datetime }}{% endif %}</span>
+    {% endif %}
+    <form method="get" action="{{ player_url('dashboard') }}" class="refresh-form">
+      {% if player_scope.account_id is not none %}<input type="hidden" name="player_tag" value="{{ player_scope.tag }}">{% endif %}
+      <button class="refresh-button" type="submit" name="refresh" value="1">{{ icon('refresh', 18) }} <span>Actualiser</span></button>
+    </form>
+  </div>
+
+  {% if config_error and player_scope.account_id is none %}
+  <div class="notice" role="alert">{{ icon('alert') }}<div><strong>Connecte ton compte pour commencer</strong><p>{{ config_error }}</p><p>Consulte le README pour configurer ton accès, puis clique sur « Actualiser ».</p></div></div>
+  {% endif %}
+  {% if profile_error %}<div class="notice" role="alert">{{ icon('alert') }}<div><strong>Profil indisponible</strong><p>{{ profile_error }}</p></div></div>{% endif %}
+  {% if weekly_gains_error %}<div class="notice" role="alert">Lecture des statistiques indisponible. Réessaie plus tard.</div>{% endif %}
+  {% if not board.charts[90].points and not week.total and not weekly_gains_error and not profile_error %}
+  <p class="db-welcome">Joue une partie, puis actualise ton profil. Les courbes apparaîtront dès que deux relevés seront disponibles.</p>
+  {% endif %}
+
+  <section class="ux-metrics" aria-label="Indicateurs des sept derniers jours" aria-describedby="db-coverage">
+    <div class="ux-stat ux-cup">
+      <span>{{ glyph('cup') }}{{ 'DERNIER TOTAL RELEVÉ' if archived_profile else 'Trophées' }}</span>
+      <a class="trophy-history-link" href="{{ history }}">
+        <strong>{{ trophy_value }}</strong>
+        <span class="db-sr">Évolution du compte</span>
+      </a>
+      {{ change(delta) }}{{ spark(board.charts[7].points,'cup') }}
+    </div>
+    <a class="ux-stat db-games" href="#db-week">
+      <span>{{ glyph('battle') }}Parties</span>
+      <strong>{{ week.total | format_number if week.total or (archive_count is not none and not weekly_gains_error and not archive_error) else '—' }}</strong>
+      {{ change(board.games_delta) }}{{ spark(board.games,'games') }}
+    </a>
+    <a class="ux-stat db-wins" href="#db-week">
+      <span>{{ glyph('target') }}Taux de victoire</span>
+      <strong>{{ week.winrate | format_percent if week.decisive else '—' }}</strong>
+      {{ change(board.rate_delta,' pts') }}{{ spark(board.rates,'wins') }}
+    </a>
+    <a class="ux-stat db-prestige" href="{{ history }}?series=prestige&amp;period=7">
+      <span>{{ glyph('star') }}Prestige<span class="db-sr"> · Trophées de prestige</span></span>
+      <strong>{{ prestige_trophies | format_number if prestige_trophies is not none else '—' }}</strong>
+      {{ change(prestige_delta) }}{{ spark(board.prestige.points,'prestige') }}
+    </a>
+  </section>
+  <div class="db-row db-coverage" id="db-coverage">
+    <span>{{ glyph('week') }}7 derniers jours · {{ board.start | paris_date }} – {{ board.board_time | paris_date }}</span>
+    <a href="#db-week">{{ week.decisive }} résultats décisifs · Archives limitées {{ glyph('right') }}</a>
+  </div>
+
+  <div class="db-layout">
+    <section class="db-panel db-history" aria-labelledby="db-curve-heading" data-charts='{{ board.charts | tojson }}'>
+      <div class="db-row">
+        <h2 id="db-curve-heading">Évolution des trophées</h2>
+        {{ segment('days', [7,30,90], 30, 'Période de la courbe') }}
+      </div>
+      <div class="db-row">
+        <span id="db-range" role="status"></span>
+        <button type="button" class="db-link db-js" data-open="db-readings">{{ glyph('table') }}Relevés</button>
+      </div>
+      <div class="db-plot" hidden>
+        <svg id="db-curve" aria-hidden="true"></svg>
+        <output class="db-tip" aria-hidden="true"></output>
+        <input type="range" min="0" aria-label="Relevé de trophées" aria-describedby="db-instructions">
+      </div>
+      <p class="db-sr" id="db-instructions">Flèches pour changer de relevé, Début et Fin pour les extrêmes. Le bouton Relevés ouvre le tableau.</p>
+      <div class="db-empty" id="db-no-curve" hidden></div>
+      <noscript><a class="db-link" href="{{ history }}">Consulter l’historique des relevés</a></noscript>
+      <dialog class="ux-dialog" id="db-readings" aria-labelledby="db-dates">
+        <button data-close type="button" aria-label="Fermer">{{ glyph('close') }}</button>
+        <h2 id="db-dates">Relevés de la courbe</h2>
+        <p>Premier point et dernier relevé de chaque jour observé, heure de Paris. Les jours sans relevé interrompent la courbe.</p>
+        <a href="{{ history }}?period=all" class="db-link">Historique complet {{ glyph('right') }}</a>
+        <table><thead><tr><th>Date</th><th>Trophées</th></tr></thead><tbody></tbody></table>
+      </dialog>
+    </section>
+    <section class="db-panel db-rank" data-league="{{ board.league }}">
+      <div class="db-row"><h2>Classé</h2><a class="db-link" href="{{ player_url('ranked_history') }}">Détails {{ glyph('right') }}</a></div>
+      <div class="db-ring">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <defs><linearGradient id="db-fire" x2="1" y2="1"><stop stop-color="var(--league)"/><stop offset="1" stop-color="var(--glint)"/></linearGradient></defs>
+          <path d="M42 169 A90 90 0 1 1 158 169" fill="none" stroke="url(#db-fire)" stroke-width="8" pathLength="1" stroke-linecap="round"/>
+        </svg>
+        {{ game_icon(board.badge,board.rank_name or '—',68) }}
+      </div>
+      <h3>{{ board.rank_name or 'Rang indisponible' }}</h3>
+      <strong>{{ (board.rank.elo | format_number) ~ ' ELO' if board.rank.elo is not none else 'ELO indisponible' }}</strong>
+      <p>{{ ('Relevé du ' ~ (board.rank.observed_at | paris_datetime)) if board.rank.observed_at else 'Aucun relevé Classé' }}</p>
+    </section>
+
+    {% include 'weekly_brawler_gains.html' %}
+    {% include 'ux/radar.html' %}
+  </div>
+
+  <section class="db-panel db-week" id="db-week">
+    <div class="db-row"><h2>Bilan des 7 derniers jours</h2>
+      {% if player_tag %}<a class="db-primary" href="/recaps?tag={{ player_tag[1:] }}">Récap hebdomadaire {{ glyph('arrow') }}</a>{% endif %}
+    </div>
+    <p>Du {{ board.start | paris_datetime }} au {{ board.board_time | paris_datetime }} (Paris) · Tous modes et types de parties archivées.</p>
+    {% if week.total %}
+      {% set breakdown = [(week.victories,'victoires'),(week.defeats,'défaites'),(week.draws,'égalités'),(week.unknown,'inconnus')] %}
+      <svg class="db-strip" aria-hidden="true" viewBox="0 0 {{ week.total }} 1" preserveAspectRatio="none">
+        {% set bar = namespace(x=0) %}
+        {% for n,label in breakdown %}<rect x="{{ bar.x }}" width="{{ n }}" height="1"/>{% set bar.x = bar.x+n %}{% endfor %}
+      </svg>
+      <div class="db-legend">{% for n,label in breakdown %}<span>{{ n }} {{ label }}</span>{% endfor %}</div>
+      <p>{{ week.victories }} victoires sur {{ week.decisive }} résultats décisifs ({{ week.total }} parties archivées). Les égalités et les résultats inconnus sont exclus du taux.</p>
+    {% else %}<p>{{ 'Lecture impossible.' if weekly_gains_error else 'Aucune partie archivée sur cette période.' }}</p>{% endif %}
+    <p>7 jours précédents · {% if previous.total %}{{ previous.total }} parties, {{ previous.decisive }} résultats décisifs{% if previous.decisive %}, {{ previous.winrate | format_percent }} de victoires{% endif %}.{% else %}aucune comparaison disponible.{% endif %}</p>
+    <details>
+      <summary>Couverture et calcul des écarts</summary>
+      <p>Les journaux peuvent être incomplets. Une absence de données ne prouve pas l’inactivité. Les placements en Survivant ne déterminent aucun résultat.</p>
+      <p>Parties et taux sont comparés aux sept jours précédents. Les mini-courbes présentent chaque tranche de 24 h observée. Le taux varie en points de pourcentage.</p>
+      <p>Les trophées et le prestige comparent le premier et le dernier relevé utilisables dans la période. Les trophées du compte sont enregistrés lors des changements. Les récaps détaillés utilisent des semaines civiles, séparées par type.</p>
+    </details>
+  </section>
+  <div class="db-secondary">
+    <div class="db-row">
+      <div>{% if trophy_progress %}<small>{{ trophy_progress }}</small>{% endif %}
+        <p>Niveau de prestige</p><strong>{{ prestige_level | format_number if prestige_level is not none else '—' }}</strong>
+      </div>
+      <div class="ux-back">
+        <a href="{{ player_url('brawler_roster') }}">Mes brawlers</a>
+        <a href="{{ player_url('trophy_modes') }}">Modes</a>
+        <a href="{{ player_url('ranked_history') }}">Classé</a>
+      </div>
+    </div>
+    {% include 'player_collection.html' %}
+    {% include 'recent_battles.html' %}
+  </div>
+</div>

@@ -28,7 +28,9 @@ class WeeklyBrawlerGains:
     has_comparison: bool = False
 
 
-def read_weekly_brawler_gains(path: Path, player_tag: str, *, now: datetime | None = None) -> WeeklyBrawlerGains:
+def read_weekly_brawler_gains(
+    path: Path, player_tag: str, *, now: datetime | None = None, results_reader=None,
+) -> WeeklyBrawlerGains:
     now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     candidates = []
     has_comparison = False
@@ -43,12 +45,13 @@ def read_weekly_brawler_gains(path: Path, player_tag: str, *, now: datetime | No
             name = brawler_display_name(brawler_id, observations.brawler_name or f"Brawler #{brawler_id}")
             candidates.append((brawler_id, name, variation))
 
-    if not candidates:
+    if not candidates and results_reader is None:
         return WeeklyBrawlerGains(has_comparison=has_comparison)
 
     candidates.sort(key=lambda entry: (-entry[2].delta, brawler_name_key(entry[1]), entry[0]))
     top = candidates[:TOP_LIMIT]
-    results = read_trophy_results_by_brawler(
+    # Le tableau de bord agrège les modes et les résultats des meilleurs brawlers en une seule passe.
+    results = (results_reader or read_trophy_results_by_brawler)(
         path, player_tag, {brawler_id: observations_by_id[brawler_id].brawler_name or "" for brawler_id, _, _ in top},
         window=(now_utc - timedelta(days=WEEK_DAYS), now_utc),
     )
@@ -56,4 +59,4 @@ def read_weekly_brawler_gains(path: Path, player_tag: str, *, now: datetime | No
         WeeklyBrawlerGain(brawler_id, name, variation, results[brawler_id])
         for brawler_id, name, variation in top
     )
-    return WeeklyBrawlerGains(rows=rows, has_comparison=True)
+    return WeeklyBrawlerGains(rows=rows, has_comparison=has_comparison)

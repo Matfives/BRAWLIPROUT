@@ -3,7 +3,14 @@
 {% block title %}Rechercher un joueur — BRAWLIPROUT{% endblock %}
 {% block navigation %}{% endblock %}
 
+{% block page_scripts %}
+  {% if ux_v2 and not signed_in_account %}<link rel="stylesheet" href="/static/welcome.css">{% endif %}
+{% endblock %}
+
 {% block content %}
+  {% if ux_v2 and not signed_in_account %}
+    {% include 'ux/welcome.html' %}
+  {% else %}
   <section class="search-home" aria-labelledby="page-title">
     <h1 id="page-title">Rechercher <span>un joueur</span></h1>
     {% if account_deleted %}<p class="registration-status settings-success" role="status">Ton compte Brawliprout a été supprimé.</p>{% endif %}
@@ -43,4 +50,5 @@
     <p class="intro-text" role="status">Tes favoris sont momentanément indisponibles.</p>
     {% endif %}
   </section>
+  {% endif %}
 {% endblock %}

@@ -1,4 +1,4 @@
-{% from "ux/components.html" import glyph, symbols, brand %}
+{% from "ux/components.html" import glyph, symbols, brand with context %}
 {% set local = player_scope and not player_scope.is_public and player_scope.account_id is none %}
 {% set personal = player_scope.tag if local else (signed_in_account.primary_tag if signed_in_account else none) %}
 {% set recap_player = tag if kind is defined and kind != 'club' and tag else none %}
@@ -66,7 +66,20 @@
   <button type="button" class="ux-find" aria-label="Recherche globale" aria-haspopup="dialog">
     {{ glyph('find') }}<span>Rechercher un joueur, un club, un brawler…</span><kbd>Ctrl K</kbd>
   </button>
+  {% if board is defined %}
+  <div class="db-identity" id="profile-title">
+    {% if player_club %}
+    <a class="db-club" href="/clubs/{{ player_club.tag[1:] }}">
+      {{ game_icon(player_club.badge, player_club.name) }}<span>{{ player_club.name }}<small>{{ player_club.tag }}{% if player_club.role %} · {{ player_club.role }}{% endif %}</small></span>
+    </a>
+    {% elif player_club == {} %}<span class="db-club">Sans club</span>
+    {% else %}<span class="db-club">Club indisponible</span>{% endif %}
+    {{ game_icon(avatar_url, profile.name if profile else "Joueur") }}
+    <div><h2>{{ profile.name if profile else 'Profil en attente' }}</h2><small>{{ player_tag or 'Sans tag' }}</small></div>
+  </div>
+  {% else %}
   <span class="ux-context">{% if club_context %}Club · {{ club_context }}{% elif public %}Consultation · {{ public }}{% elif local %}Local · {{ personal or 'Sans profil' }}{% elif signed_in_account %}{{ personal or 'Sans profil principal' }}{% else %}Visiteur{% endif %}</span>
+  {% endif %}
   {% include 'account_menu.html' %}
 </header>
 <nav class="ux-bottom" aria-label="Accès rapides">

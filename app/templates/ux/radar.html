@@ -1,0 +1,43 @@
+<section class="db-panel db-modes" aria-labelledby="db-modes-heading">
+  <div class="db-row">
+    <h2 id="db-modes-heading">Par mode</h2>
+    <button type="button" class="db-link db-js" data-open="db-mode-table">Résultats {{ glyph('right') }}</button>
+  </div>
+  <div class="db-row db-mode-controls">
+    <div class="db-segment db-js" role="group" aria-label="Type de parties">
+      <button type="button" data-kind="trophees" aria-pressed="true">Trophées</button>
+      <button type="button" data-kind="classe" aria-pressed="false">Classé</button>
+    </div>
+    {{ segment('period',[7,30],7,'Période des modes') }}
+  </div>
+  <div class="db-radar"></div>
+  <p class="db-mode-note" role="status"></p>
+  <dialog class="ux-dialog" id="db-mode-table" aria-labelledby="db-mode-title">
+    <button type="button" data-close aria-label="Fermer">{{ glyph('close') }}</button>
+    <h2 id="db-mode-title">Résultats par mode</h2>
+    <p>Victoires sur résultats décisifs, de 0 à 100 %. Le radar montre jusqu’à cinq modes par volume avec un taux calculable.</p>
+    {% for (kind, days), rows in board.modes.items() %}
+    <table data-group="{{ kind }}-{{ days }}">
+      <caption>{{ 'Trophées' if kind == 'trophees' else 'Classé' }} · {{ days }} jours</caption>
+      <thead><tr><th>Mode</th><th>Parties</th><th>V / décisifs</th><th>Taux</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        {% set r = row.results %}
+        <tr data-rate="{{ r.winrate if r.decisive else '' }}">
+          <th scope="row">
+            {% if kind == 'classe' %}
+            <a href="{{ player_url('ranked_history') }}?period={{ days }}&amp;mode={{ row.key | urlencode }}">{{ row.name }}</a>
+            {% elif row.key.isalnum() %}
+            <a href="{{ player_url('trophy_mode',mode=row.key) }}?period={{ days }}">{{ row.name }}</a>
+            {% else %}{{ row.name }}{% endif %}
+          </th>
+          <td>{{ r.total }}</td><td>{{ r.victories }}/{{ r.decisive }}</td>
+          <td>{{ r.winrate | format_percent if r.decisive else '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endfor %}
+  </dialog>
+  <noscript><a class="db-link" href="{{ player_url('trophy_modes') }}">Statistiques par mode</a></noscript>
+</section>
