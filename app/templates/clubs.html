@@ -36,7 +36,7 @@
 {% else %}
 <section class="intro club-intro">
   <div>
-    {% if club.badgeId is integer and club.badgeId > 0 %}<img src="https://cdn.brawlify.com/club-badges/regular/{{ club.badgeId }}.png" alt="Emblème" width="64" height="64" referrerpolicy="no-referrer">{% endif %}
+    {{ game_icon(game_image("club-badges", club.badgeId), club.name, 68) }}
     <div class="eyebrow">{{ club.tag }} · {{ {'open':'Ouvert','closed':'Fermé','inviteOnly':'Sur invitation'}.get(club.type, club.type or 'Type inconnu') }}</div>
     <h1>{{ club.name }}</h1>
     <a class="ranked-reset" href="/recaps?tag={{ key[1:] }}&amp;type_bilan=club">Récap du club</a><p>{{ club.description }}</p>
@@ -78,10 +78,10 @@
     <tbody>{% for m in members %}
       {% set role=roles.get(m.role,m.role) %}
       <tr data-member="{{ m.name }}">
-        <th scope="row" {{ sort_key(m.name) }}><a class="brawler-link" href="/joueurs/{{ m.tag[1:] }}">{{ m.name }}</a><small class="roster-period">{{ m.tag }}</small></th>
+        <th scope="row" {{ sort_key(m.name) }}>{{ game_icon(cached_icon(request, m.tag), m.name) }} <a class="brawler-link" href="/joueurs/{{ m.tag[1:] }}">{{ m.name }}</a><small class="roster-period">{{ m.tag }}</small></th>
         <td data-label="Rôle" {{ sort_key(role) }}>{{ role }}</td><td data-label="Trophées" {{ sort_key(m.trophies) }}>{{ m.trophies | format_number }}</td>
         <td data-label="Variation" {{ sort_key(m.delta) }}>{{ delta(m.delta) }}</td>
-        {% for val in [m.prestige,m.rank,m.elo,m.games] %}<td data-label="{{ ['Prestige','Rang','ELO','Parties'][loop.index0] }}" {{ sort_key(val) }}>{{ val if val is not none and val != '' else '—' }}</td>{% endfor %}
+        {% for val in [m.prestige,rank_info(m.rank)[0],m.elo,m.games] %}<td data-label="{{ ['Prestige','Rang','ELO','Parties'][loop.index0] }}" {{ sort_key(val) }}>{{ val if val is not none and val != '' else '—' }}</td>{% endfor %}
         <td data-label="Winrate" {{ sort_key(m.rate) }}>{{ rate(m.rate) }}</td><td data-label="Suivi" {{ sort_key(m.tracked) }}>{{ 'Individuel' if m.tracked else 'Club seul' }}</td>
       </tr>
     {% endfor %}</tbody>
@@ -93,7 +93,7 @@
   <p>Suivi individuel de {{ tracked }} sur {{ members|length }} membres · {{ active }} actifs dans les archives · {{ games }} participations tous modes</p>
   <p class="muted">Les archives peuvent être partielles et inclure des parties antérieures à l’arrivée au club. Chaque joueur compte une participation par partie, même lors d’un match commun.</p>
   <div class="ranked-winrate"><p>{{ totals.total }} participations classées · {{ totals.victories }} victoires · {{ totals.defeats }} défaites</p><strong>{{ rate(totals.winrate) }}</strong></div>
-  <p>Rangs connus {% for rank,n in ranks.items() %} · {{ rank }} ({{ n }}){% else %} · —{% endfor %}</p>
+  <p>Rangs connus {% for rank,n in ranks.items() %} · {{ rank_info(rank)[0] }} ({{ n }}){% else %} · —{% endfor %}</p>
   <p class="muted">Classement par victoires, puis par participations.</p>
   <div class="club-groups">{% for label, rows in groups.items() %}
     <div><h3>{{ label }}</h3>{% for name,r in rows %}<div class="club-line"><span>{{ name }}</span><span>{{ r.victories }} V / {{ r.defeats }} D · {{ rate(r.winrate) }}</span></div>{% else %}<p class="muted">Aucune participation classée.</p>{% endfor %}</div>

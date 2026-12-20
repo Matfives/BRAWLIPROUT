@@ -187,3 +187,13 @@ def test_overlapping_members_and_ranked_breakdown(archive_path):
     result = report(archive_path, sample(), [], 1, now)
     assert result["games"] == 2 and result["totals"].total == 1
     assert all(rows[0][1].victories == 1 for rows in result["groups"].values())
+
+
+def test_member_icon_without_player_lookup(client_factory):
+    club = sample()
+    club["members"][0]["icon"] = {"id": 28000014}
+    client, calls = client_factory(lambda r: httpx.Response(200, json=club))
+    page = client.get("/clubs/ABC")
+    assert "/profile-icons/regular/28000014.png" in page.text
+    assert "icon" not in page.context["club"]["members"][0]
+    assert len(calls) == 1

@@ -14,6 +14,7 @@ from app.account_pages import NO_STORE
 from app.club_pages import club_tag
 from app.config import ConfigurationError, normalize_tag, _read_local_env
 from app.presentation import as_dict, text_or
+from app.game_images import game_image, member_icon, player_icon, rank_info
 from app.weekly import KINDS, WEEK, monday, recap
 
 
@@ -63,10 +64,11 @@ def weekly_router(templates):
             club = type_bilan == "club"
             cached = None if club else collector.latest(key)
             profile = as_dict(cached.profile) if cached else {}
-            ident = context.get("badge") if club else as_dict(profile.get("icon")).get("id")
-            folder = "club-badges/regular" if club else "profile-icons/regular"
-            if type(ident) is int and ident > 0:
-                context["avatar"] = f"https://cdn.brawlify.com/{folder}/{ident}.png"
+            context["avatar"] = game_image("club-badges", context.get("badge")) if club else (
+                player_icon(profile) or member_icon(collector, key)
+            )
+            if context.get("ranks"):
+                context["ranks"] = [rank_info(name)[0] for name in context["ranks"]]
             context["name"] = text_or(profile.get("name"), "") or context.get("name") or key
             context["link"] = "/recaps?" + urlencode(dict(tag=key[1:], type_bilan=type_bilan, semaine=day.isoformat()))
         return templates.TemplateResponse(request=request, name="weekly.html", context=context, headers=NO_STORE)

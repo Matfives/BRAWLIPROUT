@@ -248,10 +248,13 @@ def test_ranked_modes_maps_and_brawlers_use_all_filtered_games(client_factory, a
     assert [row.mode for row in report.map_rows] == ["brawlBall", "heist"]
     assert report.map_rows[0].totals == report.mode_rows[0].totals == report.comparison[0].totals
     assert report.map_rows[0].totals.winrate == 50
-    assert "mode-icons/brawlBall.webp" in page.text and "15000024" in page.text
-    assert page.text.index('id="ranked-modes"') < page.text.index('id="ranked-cartes"') < page.text.index('id="coequipiers"')
+    assert "mode-icons/brawlBall.webp" in page.text and "Détails" in page.text
+    assert 'id="ranked-cartes"' not in page.text
+    assert page.text.index('id="ranked-modes"') < page.text.index('id="coequipiers"')
     href = re.search(r'href="([^"]+#ranked-cartes)"', page.text)
     by_mode = client.get(unescape(href[1]))
+    assert "15000024" in by_mode.text and 'id="ranked-cartes"' in by_mode.text
+    assert len(by_mode.context["report"].comparison) == 1
     assert len(by_mode.context["report"].map_rows) == 1
     assert by_mode.context["report"].totals.total == 300
     href = re.search(r'href="([^"]+#comparaison-brawlers)"', by_mode.text.split('id="ranked-cartes"')[1])

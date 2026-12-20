@@ -2,13 +2,16 @@
 {% from 'table_sort.html' import sort_heading, sort_key %}
 {% from 'trophy_map_components.html' import map_image with context %}
 
-{% for key, label, rows in [('modes', 'Mode', report.mode_rows), ('cartes', 'Carte', report.map_rows)] if rows %}
+{% for key, label, rows in [('modes', 'Mode', report.mode_rows), ('cartes', 'Carte', report.map_rows)] if (rows and key == 'modes') or (key == 'cartes' and filters.mode and report.mode_rows) %}
 {% set is_map = key == 'cartes' %}
 <section class="history" id="ranked-{{ key }}" aria-labelledby="ranked-{{ key }}-title">
   <div class="section-heading heading-with-count">
     <h2 id="ranked-{{ key }}-title">{{ label }}s{% if is_map and filters.mode in report.modes %} · {{ report.modes[filters.mode] }}{% endif %}</h2>
     <span class="count">{{ rows | length }}</span>
   </div>
+  {% if is_map %}<a href="#comparaison-brawlers" class="ranked-reset">Voir les brawlers de cette sélection</a>{% endif %}
+  {% if not rows %}<p class="comparison-hint">Aucune carte identifiée pour ce mode.</p>
+  {% else %}
   <div class="roster-panel">
     <table class="roster-table ranked-comparison-table" role="table" aria-labelledby="ranked-{{ key }}-title" data-sortable>
       <thead role="rowgroup">
@@ -27,15 +30,16 @@
         {% set query = dict(ranked_query, mode=row.mode, map=row.name) if is_map else dict(ranked_query, mode=row.mode) %}
         <tr role="row">
           <th scope="row" role="rowheader" {{ sort_key(row.name) }}>
-            <a class="brawler-link ranked-location" href="{{ ranked_url }}?{{ query | urlencode }}#{{ 'comparaison-brawlers' if is_map else 'ranked-cartes' }}">
+            <div class="ranked-location">
               {% if is_map %}
                 {% set preview = ranked_previews[row.mode, row.name] %}
-                {% if preview %}{{ map_image(preview, lazy=true) }}{% endif %}
+                {% if preview %}<a href="{{ url_for('trophy_map_image', image_id=preview.image).path }}" target="_blank" rel="noopener" aria-label="Agrandir {{ row.name }}">{{ map_image(preview, lazy=true) }}</a>{% endif %}
               {% elif row.mode in mode_icons %}
                 <img src="{{ url_for('static', path='mode-icons/' ~ row.mode ~ '.webp').path }}" alt="" width="42" height="42" loading="lazy">
               {% endif %}
-              <span>{{ row.name }}<small>{{ report.modes.get(row.mode, 'Mode inconnu') if is_map else 'Voir les cartes' }}</small></span>
-            </a>
+              <span>{{ row.name }}</span>
+              <a class="detail-action" href="{{ ranked_url }}?{{ query | urlencode }}#{{ 'comparaison-brawlers' if is_map else 'ranked-cartes' }}">{{ 'Brawlers' if is_map else 'Détails' }}</a>
+            </div>
           </th>
           {{ result_cells(row.totals) }}
         </tr>
@@ -43,5 +47,6 @@
       </tbody>
     </table>
   </div>
+  {% endif %}
 </section>
 {% endfor %}

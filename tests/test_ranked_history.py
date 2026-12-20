@@ -43,7 +43,7 @@ def test_collected_profile_points_are_dated_scoped_and_filtered(archive_path, cl
     assert "700 ELO" in page.text and "700 trophées" not in page.text and not calls
     save_ranked_profile(archive_path, PLAYER, {"rankedRank": 4}, now)
     updated = client.get("/local/ranked")
-    assert "Rang 4" in updated.text and "ELO indisponible" in updated.text
+    assert "Argent I" in updated.text and "ELO indisponible" in updated.text
     assert "chart-gap" in updated.text
 
 

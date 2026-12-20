@@ -162,3 +162,19 @@ def test_separate_accounts(client_factory, archive_path):
         assert page.status_code == 200
         assert all(value not in page.text for value in (token, "Confidentiel", "Favori privé", "#PRIVATE"))
     assert not calls
+
+
+def test_partial_results_and_survivor(client_factory, archive_path):
+    games = []
+    for i, outcome in enumerate(["victory"]*24 + ["defeat"]*13 + ["draw"] + [None]*152):
+        item = game(START + timedelta(minutes=i), result=outcome)
+        if outcome is None:
+            item["battle"].update(mode="soloShowdown", rank=1)
+            item["event"]["mode"] = "soloShowdown"
+        games.append(item)
+    save_battles(archive_path, TAG, games)
+    client, calls = client_factory()
+    page = client.get(f"/recaps?tag=2ABC123&semaine={DAY}")
+    assert "38 sur 190" in page.text and "37 sur 190" in page.text
+    assert "64,9 %" in page.text and 'data-middle="—"' in page.text
+    assert page.context["totals"].unknown == 152 and not calls
