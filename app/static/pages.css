@@ -10,7 +10,9 @@
 [data-view] h1 span { color:var(--accent) }
 [data-view] h2 { font-size:clamp(18px,1.45vw,22px); letter-spacing:-.025em }
 [data-view] .intro, [data-view] .searched-player { margin:clamp(18px,2vw,32px) 0 }
-[data-view] .intro { flex-wrap:wrap; gap:16px }
+[data-view] .intro { flex-wrap:wrap; gap:16px; padding-block:0; margin-bottom:20px }
+[data-view] .intro:not(.club-intro) h1 { margin-top:0 }
+.ux-back + [data-view] .intro:not(.club-intro) { margin-top:12px }
 [data-view] :is(.history,.ranked-summary,.tracking-panel,.search-home,.roster-filters,.empty-state,.chart-panel) {
   padding:var(--pad); margin-block:var(--ux-gap); border-radius:16px; background:var(--surface);
   min-width:0; border:1px solid var(--border)
@@ -142,6 +144,20 @@
   [data-view] .rank-current strong { font-size:19px }
   [data-view] .ranked-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
   [data-view] .ranked-filters label:nth-of-type(5) { grid-column:1/-1 }
+  [data-view] .club-intro + .ranked-counts { grid-template-columns:repeat(6,minmax(0,1fr)) }
+  [data-view] .club-intro + .ranked-counts>div { grid-column:span 2; padding:10px 8px }
+  [data-view] .club-intro + .ranked-counts>div:nth-child(-n+2) { grid-column:span 3 }
+  [data-view] .club-intro + .ranked-counts dt { font-size:12px }
+  [data-view] .explore { display:flex; flex-direction:column; gap:6px }
+  [data-view] .explore output { position:static; width:100%; text-align:center; font-size:12px; box-shadow:none }
+  [data-view] .explore input { height:clamp(210px,23vw,324px) }
+}
+@media(max-width:450px) {
+  [data-view] .roster-filters.ranked-filters { grid-template-columns:1fr }
+  [data-view] .search-home .player-search-form { grid-template-columns:1fr }
+  [data-view] .ranked-filters { gap:10px }
+  [data-view] .period-picker { width:100% }
+  [data-view] .period-picker a { flex:1; padding-inline:4px }
 }
 
 .win-meter { display:block; width:min(100%,130px); height:10px; margin:4px auto 0; border:0; background:none }
@@ -201,7 +217,7 @@
 [data-view] .roster-card-heading { margin:-14px -14px 0; border-radius:16px 16px 0 0 }
 [data-view] .roster-card-heading h2 { font-size:22px; text-shadow:0 2px 6px #000 }
 [data-view] :is(.roster-card-heading,.detail-identity) .brawler-portrait { background:none; border:none; width:clamp(100px,9vw,140px); height:auto; aspect-ratio:1; border-radius:0 }
-[data-view] .detail-identity { flex:1 1 400px; padding-right:16px; border-radius:16px; min-width:0 }
+[data-view] .detail-identity { flex:1 1 auto; width:min(100%,400px); padding-right:16px; border-radius:16px; min-width:0 }
 [data-view] .detail-identity .intro-text { color:#e0e5ef; font-size:14px }
 [data-view] .roster-card-stats>div:not(.roster-card-progress) { background:#101318; display:flex; flex-direction:column; justify-content:space-between }
 [data-view] .roster-card-stats dd { font-size:16px }

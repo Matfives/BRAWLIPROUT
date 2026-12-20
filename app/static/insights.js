@@ -121,7 +121,11 @@ document.querySelectorAll(".chart-scroll").forEach((plot,id)=>{
     const inset=Math.max(0,60-left*w/width);
     const sx=(w-inset)/width,sy=h/box.height;
     drawing.setAttribute("viewBox",[-inset/sx,0,w/sx,box.height].join(" "));
-    coords=points.map(p=>[p.cx.baseVal.value*sx+inset,p.cy.baseVal.value*sy]);
+    coords=points.map(p=>{
+      const x=p.cx.baseVal.value, y=p.cy.baseVal.value;
+      p.setAttribute("transform","translate("+x+" "+y+") scale("+1/sx+" "+1/sy+") translate("+(-x)+" "+(-y)+")");
+      return [x*sx+inset,y*sy];
+    });
     let previous=-Infinity;
     for(const axis of axes) {
       const x=axis.x.baseVal.getItem(0).value, y=axis.y.baseVal.getItem(0).value;
