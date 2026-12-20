@@ -2,7 +2,7 @@
   <div class="profile-identity">
     {{ game_icon(avatar_url, profile.name if profile and profile.name else "Joueur", 68) }}
     <div>
-      <p class="eyebrow" id="profile-title">{{ 'PROFIL CONSULTÉ · LECTURE SEULE' if searched_tag else 'MON PROFIL' }}</p>
+      <p class="eyebrow" id="profile-title">{{ 'MON PROFIL · SUIVI ACTIF' if ux_v2 and searched_tag and signed_in_account and signed_in_account.primary_tag == searched_tag else 'PROFIL CONSULTÉ · LECTURE SEULE' if searched_tag else 'MON PROFIL' }}</p>
       {% if searched_tag %}<h1>{{ profile.name }}</h1>{% else %}<h2>{{ profile.name if profile else 'Profil en attente' }}</h2>{% endif %}
       {% if searched_tag or player_tag %}<a class="ranked-reset" href="/recaps?tag={{ (searched_tag or player_tag)[1:] }}">Récap hebdomadaire</a>{% endif %}
       {% if player_club %}
@@ -17,6 +17,12 @@
   </div>
   {% set history_url = url_for('public_account_trophy_history', tag=searched_tag[1:]).path
       if searched_tag else player_url('account_trophy_history') %}
+  {% if overview is defined %}
+  <a class="profile-rank" href="/joueurs/{{ searched_tag[1:] }}/ranked">
+    {{ game_icon(overview.badge, overview.rank_name or '—',68) }}
+    <span>Classé<strong>{{ overview.rank_name or 'Rang indisponible' }}</strong>{{ (overview.rank.elo | format_number) ~ ' ELO' if overview.rank.elo is not none else 'ELO indisponible' }}</span>
+  </a>
+  {% endif %}
   <div class="trophy-stats">
     <div class="trophy-stat">
       <span class="trophy-icon">{{ icon('trophy', 29) }}</span>

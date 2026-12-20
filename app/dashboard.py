@@ -67,7 +67,8 @@ def mode_rows(counts):
 class Dashboard:
     """Agrégats d'une requête. Le flux des matchs à trophées sert aussi au palmarès."""
 
-    def __init__(self):
+    def __init__(self, *, compact=False):
+        self.compact = compact
         self.board_time = datetime.now(timezone.utc)
         self.start = self.board_time - WEEK
         self.charts = {days: chart_series([], self.start) for days in (7, 30, 90)}
@@ -87,8 +88,9 @@ class Dashboard:
         with closing(open_read_only(path)) as db:
             db.execute("BEGIN")
             names = tables(db)
-            points = readings(db, names, player_tag, TROPHIES, self.board_time - 90 * DAY, self.board_time)
-            self.charts = {n: chart_series(points, self.board_time - n * DAY) for n in self.charts}
+            start = self.start if self.compact else self.board_time - 90 * DAY
+            points = readings(db, names, player_tag, TROPHIES, start, self.board_time)
+            self.charts = {n: chart_series(points, self.board_time - n * DAY) for n in ((7,) if self.compact else self.charts)}
             prestige = readings(db, names, player_tag, PRESTIGE, self.start, self.board_time)
             self.prestige = chart_series(prestige, self.start)
             if RANKS in names:
@@ -108,7 +110,7 @@ class Dashboard:
         modes = {key: defaultdict(Counter) for key in self.modes}
         rows = db.execute("""SELECT battle_time, payload FROM battles
             WHERE player_tag=? AND battle_time BETWEEN ? AND ?""",
-            (tag, stamp(self.board_time - 30 * DAY), stamp(self.board_time)))
+            (tag, stamp(self.start if self.compact else self.board_time - 30 * DAY), stamp(self.board_time)))
         for time, raw in rows:
             at = datetime.fromisoformat(time)
             item = as_dict(json.loads(raw))
@@ -120,6 +122,10 @@ class Dashboard:
             elif at >= self.start - WEEK:
                 previous[outcome] += 1
 
+            if self.compact:
+                if is_trophy_battle(item):
+                    yield item
+                continue
             if is_trophy_battle(item):
                 kind = "trophees"
                 mode = trophy_battle_mode(battle, event)

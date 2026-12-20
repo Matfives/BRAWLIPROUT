@@ -45,7 +45,9 @@
     <p class="favorite-hint">Les favoris te permettent de retrouver un joueur rapidement, sans activer son suivi automatique.</p>
     {% endif %}
   </div>
+  {% if overview is defined %}{% include 'ux/overview.html' %}{% endif %}
   {% include 'weekly_brawler_gains.html' %}
+  {% if overview is defined %}{% include 'player_collection.html' %}{% endif %}
   {% include 'recent_battles.html' %}
   {% endif %}
 {% endblock %}

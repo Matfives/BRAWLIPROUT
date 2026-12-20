@@ -207,10 +207,12 @@ async def _profile_context(
         context["trophy_progress"] = present_trophy_progress(
             progress.delta, progress.started_at, progress.only_baseline, public=public,
         )
-    premium = not public and templates.env.globals["ux_v2"]
+    premium = templates.env.globals["ux_v2"]
     if premium:
-        context["board"] = Dashboard()
+        context["overview" if public else "board"] = Dashboard(compact=public)
         context["prestige_trophies"] = prestige_trophy_total(raw)
+        if public:
+            context.update(player_collection=summarize_player_collection(raw), equipment_totals=read_equipment_totals())
     if player_tag is None:
         return context
 
@@ -226,14 +228,14 @@ async def _profile_context(
         context["battles"] = present_battles(items, player_tag)
 
     try:
-        options = {"results_reader": context["board"].read} if premium else {}
+        options = {"results_reader": context["overview" if public else "board"].read} if premium else {}
         context["weekly_gains"] = await asyncio.to_thread(
             read_weekly_brawler_gains, collector.archive_path, player_tag, **options,
         )
     except (sqlite3.Error, OSError, ValueError):
         context["weekly_gains_error"] = True
         if premium:
-            context["board"] = Dashboard()
+            context["overview" if public else "board"] = Dashboard(compact=public)
     return context
 
 
