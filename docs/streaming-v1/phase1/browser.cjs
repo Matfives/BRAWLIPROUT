@@ -3,7 +3,7 @@ const {chromium} = require("playwright-core");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const out = path.join(__dirname,"captures");
+const out = process.env.STUDIO_OUT || path.join(__dirname,"captures");
 const frames = ".pytest_cache/studio-frames";
 fs.mkdirSync(frames,{recursive:true});
 fs.mkdirSync(out,{recursive:true});
@@ -23,6 +23,7 @@ async function connect(page) {
     }
     if (hostname!=="localhost") return route.abort();
     if (pathname.startsWith("/static/")) return route.fulfill({path:"app"+pathname});
+    if (pathname==="/admin/streaming/sessions") return route.fulfill({json:{rows:[],now:1800000000}});
     if (pathname==="/admin/streaming" && req.method()==="POST") {
       const form = new URLSearchParams(req.postData());
       config = JSON.parse(form.get("config"));
