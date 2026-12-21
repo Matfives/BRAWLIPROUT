@@ -28,7 +28,7 @@ _TABLE = """
 LAST_ADMIN_MESSAGE = "Attribue les droits administrateur à un autre compte avant de supprimer celui-ci."
 _PRIVATE_TABLES = (
     "brawliprout_sessions", "brawliprout_favorites", "brawliprout_admins", "account_prestige_goals",
-    "account_skin_declarations", "brawliprout_account_email_changes", "brawliprout_account_deletions",
+    "stream_overlays", "account_skin_declarations", "brawliprout_account_email_changes", "brawliprout_account_deletions",
 )
 
 

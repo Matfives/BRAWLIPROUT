@@ -24,6 +24,7 @@ from app.weekly_pages import weekly_router
 from app.dashboard import Dashboard
 from app.game_images import cached_club_tag, cached_icon, game_image, member_icon, player_icon, profile_club, rank_info
 from app.admin_pages import admin_page_context, admin_router
+from app.streaming import broadcast_router
 from app.settings_pages import settings_router
 from app.analytics import analytics_context
 from app.accounts import AccountScopeExpired, read_favorites, save_primary_profile, set_favorite
@@ -1241,3 +1242,4 @@ app.include_router(account_router(templates))
 app.include_router(settings_router(templates))
 
 app.include_router(admin_router(templates))
+app.include_router(broadcast_router(templates))

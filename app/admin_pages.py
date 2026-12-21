@@ -14,12 +14,13 @@ from app.admin_access import is_admin
 from app.admin_stats import database_sizes, read_accounts, read_data, read_overview
 from app.config import ConfigurationError, load_player_tag
 from app.presentation import PARIS, present_mode
+from app.streaming import studio_router
 
 PRIVATE_HEADERS = {'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer'}
 SECTIONS = (
     ('', 'Vue d’ensemble'), ('utilisateurs', 'Utilisateurs'), ('tracking', 'Tracking et collecteur'),
     ('api', 'API Supercell'), ('donnees', 'Parties et données'), ('infrastructure', 'Sauvegardes et infrastructure'),
-    ('umami', 'Audience Umami'),
+    ('umami', 'Audience Umami'), ('streaming', 'Streaming Studio'),
 )
 
 
@@ -94,6 +95,7 @@ def _tracked_state(collector, tags, now):
 
 def admin_router(templates) -> APIRouter:
     router = APIRouter(prefix='/admin', dependencies=[Depends(require_admin)])
+    router.include_router(studio_router(templates, PRIVATE_HEADERS))
     templates.env.filters.update(
         game_mode_name=present_mode,
         iso_timestamp=lambda stamp: _timestamp(stamp).isoformat(),

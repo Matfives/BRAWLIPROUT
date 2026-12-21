@@ -42,6 +42,8 @@ def set_admin(path: Path, username: str, *, enabled: bool) -> int:
         if enabled:
             db.execute('INSERT OR IGNORE INTO brawliprout_admins VALUES (?)', (row[0],))
         else:
+            if db.execute("SELECT 1 FROM sqlite_schema WHERE name='stream_overlays'").fetchone():
+                db.execute("UPDATE stream_overlays SET token_hash=NULL WHERE account_id=?", (row[0],))
             db.execute('DELETE FROM brawliprout_admins WHERE account_id = ?', (row[0],))
         return row[0]
 
