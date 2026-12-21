@@ -12,8 +12,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.account_pages import current_session, read_account_form, require_csrf
 from app.config import ConfigurationError, normalize_tag
-from app.game_images import cached_icon, rank_info
-from app.presentation import integer_or_none, prestige_level_total, text_or
+from app.game_images import cached_icon
+from app import stream_engine
+from app.stream_stats import display, measures
 from app.sqlite_backup import STREAM_SCHEMA, open_read_only
 
 HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
@@ -21,7 +22,7 @@ HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
 OUTCOMES = ["wins", "losses", "rate", "streak"]
 MODELS = {
     "trophies": ["player", "trophies", "gain", *OUTCOMES, "games", "prestige", "prestigeGain"],
-    "ranked": ["rank", "elo", "eloGain", *OUTCOMES],
+    "ranked": ["rank", "elo", "eloGain", *OUTCOMES, "games"],
     "goal": ["goal"],
 }
 MODELS["mixed"] = list(dict.fromkeys(field for fields in MODELS.values() for field in fields))
@@ -71,19 +72,10 @@ def checked_config(raw):
 def streamer_profile(request, tag):
     snapshot = request.app.state.collector.latest(tag) if tag else None
     raw = snapshot.profile if snapshot and snapshot.profile else {}
-    rank = text_or(raw.get("rankedRankName"), "")
-    level = integer_or_none(raw.get("rankedRank"))
-    if not rank and level is not None and level >= 0:
-        rank = f"Rang {level}"
-    label, emblem = rank_info(rank)
-    return {
-        "tag": tag, "name": text_or(raw.get("name"), ""),
-        "avatar": cached_icon(request, tag) if tag else "",
-        "trophies": integer_or_none(raw.get("trophies")),
-        "prestige": prestige_level_total(raw),
-        "rank": label, "emblem": emblem, "elo": integer_or_none(raw.get("rankedElo")),
-        "observed": snapshot.fetched_at if raw else None,
-    }
+    profile = measures(raw)
+    if tag:
+        profile["avatar"] = cached_icon(request, tag)
+    return dict(profile, tag=tag, observed=snapshot.fetched_at if raw else None)
 
 
 def player_tag(value):
@@ -105,17 +97,28 @@ def read_overlay(path, *, account=None, token=None):
     with closing(open_read_only(path)) as db:
         if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='stream_overlays'").fetchone():
             return None
-        query = """SELECT player_tag, config_json, token_hash IS NOT NULL
+        query = """SELECT player_tag, config_json, token_hash IS NOT NULL, account_id
                    FROM stream_overlays JOIN brawliprout_admins USING(account_id) WHERE """
         if token is not None:
-            return db.execute(query + "token_hash=?", (digest(token),)).fetchone()
+            db.execute("BEGIN")
+            row = db.execute(query + "token_hash=?", (digest(token),)).fetchone()
+            if not row:
+                return None
+            state = None
+            if stream_engine.installed(db):
+                recent = db.execute("""SELECT player_tag,state_json FROM stream_sessions
+                                       WHERE account_id=? ORDER BY id DESC LIMIT 1""", (row[3],)).fetchone()
+                if recent and recent[0] == row[0]:
+                    state = json.loads(recent[1])
+            return (*row[:3], state)
         return db.execute(query + "account_id=?", (account,)).fetchone()
 
 
-def update_overlay(path, session, action, tag, config):
-    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as db, db:
-        db.execute("PRAGMA foreign_keys=ON")
-        db.execute("BEGIN IMMEDIATE")
+COMMANDS = ("start", "stop", "extend", "reset", "refresh")
+
+
+def update_overlay(path, session, action, tag, config, generation="", clock=None):
+    with stream_engine.transaction(path) as db:
         account = session.account.id
         if not db.execute("SELECT 1 FROM brawliprout_admins WHERE account_id=?", (account,)).fetchone():
             raise HTTPException(403, headers=HEADERS)
@@ -123,6 +126,13 @@ def update_overlay(path, session, action, tag, config):
         if action == "revoke":
             db.execute("UPDATE stream_overlays SET token_hash=NULL WHERE account_id=?", (account,))
             return None
+        live = stream_engine.active(db)
+        if live and live["account_id"] == account and tag != live["player_tag"]:
+            raise HTTPException(409, "Termine le live avant de changer de joueur.")
+        if action in COMMANDS:
+            stream_engine.command(db, account, action, tag, config, generation, int(clock()))
+            if action not in ("start", "reset"):
+                return None
         db.execute("""INSERT INTO stream_overlays(account_id,player_tag,config_json) VALUES(?,?,?)
                       ON CONFLICT(account_id) DO UPDATE SET player_tag=excluded.player_tag,
                       config_json=excluded.config_json""", (account, tag, json.dumps(config)))
@@ -148,6 +158,9 @@ def studio_router(templates, headers):
         session = current_session(request)
         row = await storage(read_overlay, request.app.state.collector.archive_path, account=session.account.id)
         selected = player_tag(tag) if tag else row[0] if row else session.account.primary_tag
+        recent = await storage(stream_engine.history, request.app.state.collector.archive_path, session.account.id)
+        if recent and not recent[0]["reason"]:
+            selected = recent[0]["player_tag"]
         profile = streamer_profile(request, selected or "")
         return templates.TemplateResponse(
             request=request, name="streaming/studio.html", headers=headers,
@@ -156,19 +169,43 @@ def studio_router(templates, headers):
                      "csrf_token": session.csrf_token, "models": MODELS},
         )
 
+    @router.get("/sessions")
+    async def sessions(request: Request, history: bool = False):
+        session = current_session(request)
+        collector = request.app.state.collector
+        engine = collector.streaming
+        rows = await storage(stream_engine.history, collector.archive_path, session.account.id, -1 if history else 1)
+        running = bool(rows and not rows[0]["reason"])
+        now = engine.clock()
+        return JSONResponse(dict(rows=rows, now=int(now), pause=int(collector.cooldown + .99),
+                                 error=engine.error if running else None,
+                                 due=int(max(now + collector.cooldown, engine.due)) if running else None),
+                            headers=headers)
+
     @router.post("")
     async def configure(request: Request):
         session = current_session(request)
         fields = await read_account_form(request)
         require_csrf(fields, session.csrf_token)
         action = fields.get("action")
-        if action not in ("apply", "issue", "revoke"):
+        if action not in ("apply", "issue", "revoke", *COMMANDS):
             raise HTTPException(422, headers=headers)
         tag = config = None
         if action != "revoke":
             tag = player_tag(fields.get("tag", ""))
-            config = checked_config(fields.get("config", ""))
-        token = await storage(update_overlay, request.app.state.collector.archive_path, session, action, tag, config)
+            if action not in ("stop", "extend", "refresh"):
+                config = checked_config(fields.get("config", ""))
+        engine = request.app.state.collector.streaming
+        generation = fields.get("generation", "")
+        if action == "reset" and fields.get("confirm") != "yes":
+            raise HTTPException(422, headers=headers)
+        async with engine.lock:
+            token = await storage(update_overlay, engine.path, session, action, tag, config, generation, engine.clock)
+            if action in COMMANDS:
+                await engine.reload()
+                engine.wake.set()
+        if action == "refresh":
+            await engine.tick(generation)
         return JSONResponse({"token": token}, headers=headers)
 
     return router
@@ -201,12 +238,18 @@ def broadcast_router(templates):
             fields.update(("avatar", "name"))
         if "rank" in fields:
             fields.add("emblem")
-        profile = streamer_profile(request, row[0])
+        state = row[3]
+        profile = display(state, config["model"]) if state else streamer_profile(request, row[0])
+        events = [event for event in state.get("events", [])
+                  if event["mode"] == config["model"] and event["field"] in config["fields"]] if state else []
         public = {key: value for key, value in profile.items() if key in fields}
         config.pop("hours")
         if "goal" not in fields:
             for key in ("caption", "metric", "start", "target", "bar", "endColor"):
                 config.pop(key)
-        return JSONResponse({"config": config, "profile": public}, headers=HEADERS)
+        payload = dict(config=config, profile=public)
+        if state:
+            payload.update(generation=digest(state["generation"])[:24], seq=state["seq"], events=events)
+        return JSONResponse(payload, headers=HEADERS)
 
     return router

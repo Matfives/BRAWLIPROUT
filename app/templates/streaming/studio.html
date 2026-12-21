@@ -14,17 +14,18 @@
     {{ game_icon(streamer.avatar, streamer.name or '?', 68) }}
     <div><h2>{{ streamer.name or 'Profil en attente' }}</h2>
       <p>{{ streamer.tag or 'Choisis un profil' }}</p>
-      {% if streamer.observed %}<small>Relevé du {{ streamer.observed|paris_datetime }}</small>{% endif %}
+      <small id="live-observed">{% if streamer.observed %}Relevé du {{ streamer.observed|paris_datetime }}{% endif %}</small>
     </div>
-    {% for label, value in [('Trophées',streamer.trophies),('Prestige',streamer.prestige),('Classé',streamer.rank),('ELO',streamer.elo)] %}
-    <div><small>{{ label }}</small><strong>{{ value|format_number if value is integer else value or '—' }}</strong></div>
+    {% for label, key in [('Trophées','trophies'),('Prestige','prestige'),('Classé','rank'),('ELO','elo')] %}
+    {% set value = streamer[key] %}
+    <div><small>{{ label }}</small><strong data-live="{{ key }}">{{ value|format_number if value is integer else value or '—' }}</strong></div>
     {% endfor %}
     <form method="get">
       <label for="stream-tag">Tag du joueur</label>
       <div><input id="stream-tag" name="tag" maxlength="32" required value="{{ streamer.tag }}" placeholder="#TAG" pattern="#?[A-Za-z0-9]+">
       <button>Choisir</button></div>
     </form>
-    {% if not streamer.observed %}<p>Choisis un profil déjà collecté. La sélection lit uniquement les données en mémoire.</p>{% endif %}
+    {% if not streamer.observed %}<p id="cache-hint">Choisis un profil déjà collecté. La sélection lit uniquement les données en mémoire.</p>{% endif %}
   </section>
   <div class="studio-workspace">
     <section class="studio-preview" aria-label="Aperçu de la source">
@@ -42,13 +43,17 @@
         <p>Démonstration locale · Les exemples restent dans cet aperçu.</p>
         <div class="studio-actions" id="demo-events"></div><p id="demo-status" role="status"></p>
       </details>
-      <details open>
-        <summary>Session · Inactive</summary>
-        <p>Durée — · Les commandes et statistiques de session seront disponibles en phase 2.</p>
+      <section id="live-panel" aria-label="Session de streaming">
+        <header><h2>Session</h2><strong id="live-state">Synchronisation…</strong></header>
+        <div class="live-grid" id="live-timing"></div>
+        <p id="live-error" role="status"></p>
         <div class="studio-actions">
-          {% for label in ['Démarrer','Terminer','Réinitialiser','Actualiser les statistiques'] %}<button type="button" disabled>{{ label }}</button>{% endfor %}
+          {% for action, label in [('start','Démarrer'),('stop','Terminer'),('reset','Réinitialiser'),('extend','Prolonger +1 h'),('refresh','Actualiser les statistiques')] %}
+            <button type="button" data-command="{{ action }}" disabled>{{ label }}</button>
+          {% endfor %}
         </div>
-      </details>
+        <div id="live-stats"></div>
+      </section>
     </section>
     <form class="studio-controls" id="studio-config" data-models='{{ models|tojson }}' data-config='{{ settings|tojson }}' data-csrf="{{ csrf_token }}">
       <fieldset><legend>Modèle</legend>
@@ -65,6 +70,10 @@
       <fieldset id="stream-fields"><legend>Indicateurs</legend><div class="studio-choices"></div></fieldset>
       <fieldset id="stream-goal" hidden><legend>Objectif</legend>
         <label>Barre de progression<select name="bar"><option value="dynamic">Dynamique</option><option value="gold">Brawliprout Gold</option><option value="neon">Ranked Neon</option><option value="rainbow">Multicolore</option><option value="custom">Personnalisée</option></select></label>
+        <div class="studio-actions">
+          <button type="button" data-add="500">+500 trophées</button>
+          <button type="button" data-add="1000">+1000 trophées</button>
+        </div>
         <label>Titre<input name="caption" maxlength="42" placeholder="ROAD TO 54K"></label>
         <label>Mesure<select name="metric">
         {% for key,label in [('trophies','Trophées'),('elo','ELO'),('prestige','Prestige'),('wins','Victoires')] %}
@@ -83,9 +92,14 @@
         {% for key,label,min,max,value,unit in [('size','Taille générale',50,180,100,'%'),('font','Texte',14,32,20,'px'),('gap','Espacement',4,24,12,'px'),('radius','Arrondis',0,40,18,'px'),('border','Bordure',0,5,1,'px'),('opacity','Opacité du fond',0,100,92,'%')] %}
         <label>{{ label }} <output data-unit="{{ unit }}"></output><input type="range" name="{{ key }}" min="{{ min }}" max="{{ max }}" value="{{ value }}"></label>
         {% endfor %}
-        <label>Durée maximale prévue (heures)<select name="hours"><option>2</option><option selected>4</option><option>6</option><option>8</option></select></label>
+        <label>Durée au démarrage (heures)<select name="hours"><option>2</option><option selected>4</option><option>6</option><option>8</option></select></label>
       </fieldset>
     </form>
   </div>
+  <section class="live-history">
+    <h2>Historique des sessions</h2>
+    <p>Les bilans restent disponibles après la fin du live.</p>
+    <div id="live-list"></div>
+  </section>
 </div>
 {% endblock %}

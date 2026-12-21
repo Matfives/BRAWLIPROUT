@@ -49,3 +49,19 @@
   .studio-actions { gap:6px }
   .studio input,.studio select { font-size:16px }
 }
+
+#live-panel,.live-history { border-top:1px solid var(--edge); margin-top:18px; padding-top:18px }
+#live-state { color:#abb2c4 }
+.running #live-state { color:#61efb3 }
+#live-panel button[data-command=start]:enabled { color:#13151a; background:var(--gold); font-weight:750 }
+#live-panel button[data-command=stop]:enabled { color:#ff909c; border-color:#874153 }
+.live-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr)); gap:8px; margin-block:14px }
+.live-tile { padding:10px; background:#0f1117; border-radius:10px; overflow-wrap:anywhere }
+.live-tile strong { display:block; font-size:16px; font-variant-numeric:tabular-nums }
+.live-report strong,.studio .live-note,#live-error { color:var(--gold) }
+.live-history details { background:#181b22; padding:16px; border-radius:14px }
+.live-report h3 { font-size:15px; margin-top:14px }
+.studio-preview:has(.running) { position:static }
+@media(min-width:1000px) {
+  .live-report .live-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+}

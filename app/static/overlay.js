@@ -100,6 +100,7 @@ window.streamOverlay = (() => {
         const item = element("div","ov-stat "+key);
         const value = element("strong","");
         count(value,previous.get(key),profile[key]);
+        if (key === "rate" && Number.isFinite(profile[key])) item.classList.add("percent");
         previous.set(key,profile[key]);
         item.append(element("small","",labels[key]),value);
         group.append(item);
@@ -162,14 +163,40 @@ window.streamOverlay = (() => {
   }
   if (document.body.classList.contains("obs-source")) {
     const token = location.hash.slice(1);
-    let last = "";
+    let last = "", generation, cursor = 0, timer;
+    const queue = [];
+    function play() {
+      if (!queue.length) return;
+      const next = queue.shift();
+      event(generation+"-"+next.id,next.text,next.kind);
+      timer = setTimeout(()=>{timer=null; play();},2250);
+    }
+    function consume(state) {
+      // La première lecture positionne le curseur, y compris après un rechargement OBS.
+      for (let i=queue.length-1;i>=0;i--) {
+        if (queue[i].mode!==state.config.model || !state.config.fields.includes(queue[i].field)) queue.splice(i,1);
+      }
+      if (state.generation !== generation) {
+        clearTimeout(timer);
+        timer = null;
+        queue.length = 0;
+        generation = state.generation;
+      } else if (generation && state.seq > cursor) {
+        queue.push(...state.events.filter(e=>e.id>cursor));
+        queue.splice(0,Math.max(0,queue.length-4));
+        if (!timer) play();
+      }
+      cursor = state.seq || 0;
+    }
     async function sync() {
       const timeout = new AbortController();
-      const timer = setTimeout(()=>timeout.abort(),8000);
+      const abortTimer = setTimeout(()=>timeout.abort(),8000);
       try {
         const response = await fetch("/overlay/state",{credentials:"omit",cache:"no-store",redirect:"error",
           signal:timeout.signal,headers:{Authorization:"Bearer "+token}});
         if ([401,403,404].includes(response.status)) {
+          clearTimeout(timer);
+          queue.length = 0;
           root.replaceChildren();
           root.hidden = true;
           return;
@@ -179,12 +206,14 @@ window.streamOverlay = (() => {
           const key = JSON.stringify(state);
           if (key!==last && state.config && state.profile) {
             root.hidden = false;
+            if (generation!==state.generation) previous.clear();
             render(state.config,state.profile);
+            consume(state);
             last = key;
           }
         }
       } catch { /* Conserver le dernier rendu valide si la connexion est interrompue. */ }
-      finally { clearTimeout(timer); }
+      finally { clearTimeout(abortTimer); }
       setTimeout(sync,5000);
     }
     root.hidden = true;

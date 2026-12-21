@@ -63,3 +63,5 @@ body.obs-source { margin:0; background:transparent; overflow:hidden }
 @keyframes ov-down { from { opacity:0; transform:translateY(-14px) } }
 @keyframes ov-fade { from { opacity:0 } }
 @keyframes ov-fall { to { top:110%; transform:rotate(540deg) } }
+
+.ov-stat.percent strong::after { content:" %" }
