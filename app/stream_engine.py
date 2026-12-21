@@ -46,12 +46,17 @@ def history(path, account, limit=1):
         return read_history(db, account, limit)
 
 
-def read_history(db, account, limit):
+def read_history(db, account, limit, before=None):
     if not installed(db):
         return []
     db.row_factory = sqlite3.Row
-    rows = db.execute("""SELECT id,player_tag,started_at,expires_at,ended_at,reason,state_json
-                         FROM stream_sessions WHERE account_id=? ORDER BY id DESC LIMIT ?""", (account, limit))
+    sql = """SELECT id,player_tag,started_at,expires_at,ended_at,reason,state_json
+             FROM stream_sessions WHERE account_id=?"""
+    params = [account]
+    if before is not None:
+        sql += " AND id<?"
+        params.append(before)
+    rows = db.execute(sql + " ORDER BY id DESC LIMIT ?", (*params, limit))
     result = []
     for record in rows:
         item = dict(record)

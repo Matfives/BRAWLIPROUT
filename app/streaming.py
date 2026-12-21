@@ -1,4 +1,4 @@
-"""Une configuration persistante par administrateur, une source OBS en lecture seule."""
+"""Une configuration persistante par compte, une source OBS en lecture seule."""
 import asyncio
 import hashlib
 import json
@@ -8,6 +8,7 @@ import sqlite3
 import time
 from collections import Counter
 from contextlib import closing
+from time import monotonic
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -172,7 +173,10 @@ def permissions(path, account, tag=None):
         return policy.access(db, account, tag)
 
 
-def session_view(path, session, history, tag, now):
+HISTORY_PAGE = 25
+
+
+def session_view(path, session, history, tag, now, before):
     account = session.account.id
     with closing(open_read_only(path)) as db:
         db.row_factory = sqlite3.Row
@@ -184,11 +188,15 @@ def session_view(path, session, history, tag, now):
             raise HTTPException(409, "Termine le live avant de changer de joueur.")
         if rights["reason"]:
             raise HTTPException(403, rights["reason"], headers=HEADERS)
-        rows = stream_engine.read_history(db, account, -1 if history else 1)
-        if rows and not rows[0]["reason"]:
-            tag = rows[0]["player_tag"]
+        rows = stream_engine.read_history(db, account, HISTORY_PAGE + 1 if history else 1, before)
+        if live:
+            tag = live["player_tag"]
         usage = policy.quota(db, account, tag or rights["primary"], now)
-        return rows, usage, policy.settings(db)
+        limits = policy.settings(db)
+        busy = db.execute("SELECT COUNT(*) FROM stream_sessions WHERE active=1 AND expires_at>?",
+                          (now,)).fetchone()[0] if stream_engine.installed(db) else 0
+        limits["available"] = max(0, limits["capacity"] - busy)
+        return rows, usage, limits
 
 
 def studio_router(templates, headers):
@@ -223,18 +231,23 @@ def studio_router(templates, headers):
         )
 
     @router.get("/sessions")
-    async def sessions(request: Request, history: bool = False, tag: str = ""):
+    async def sessions(request: Request, history: bool = False, tag: str = "", before: int | None = None):
+        if before is not None and (not history or not 0 < before < 2**63):
+            raise HTTPException(422, headers=headers)
         session = current_session(request)
         collector = request.app.state.collector
         engine = collector.streaming
         if not session:
             raise HTTPException(403, headers=headers)
         rows, usage, limits = await storage(session_view, collector.archive_path, session, history,
-                                            player_tag(tag) if tag else None, int(engine.clock()))
+                                            player_tag(tag) if tag else None, int(engine.clock()), before)
+        next_page = rows[HISTORY_PAGE - 1]["id"] if len(rows) > HISTORY_PAGE else None
         running = bool(rows and not rows[0]["reason"])
         now = engine.clock()
         live_tag = rows[0]["player_tag"] if running else None
-        return JSONResponse(dict(rows=rows, now=int(now), pause=int(collector.cooldown + .99),
+        return JSONResponse(dict(rows=rows[:HISTORY_PAGE], before=next_page,
+                                 capacity=limits["capacity"], available=limits["available"],
+                                 now=int(now), pause=int(collector.cooldown + .99),
                                  quota=usage, interval=limits["interval_s"],
                                  error=engine.errors.get(live_tag),
                                  due=int(max(now + collector.cooldown, engine.due.get(live_tag, now))) if running else None),
@@ -277,6 +290,7 @@ def broadcast_router(templates):
     router = APIRouter(prefix="/overlay")
     # Bornes par processus et fenêtre fixe. Aucune valeur de jeton en mémoire dans ces compteurs.
     hits = Counter()
+    known, previous = set(), set()
     minute = -1
 
     @router.get("")
@@ -289,26 +303,40 @@ def broadcast_router(templates):
 
     @router.get("/state")
     async def overlay_state(request: Request):
-        nonlocal minute
-        window = int(time.monotonic() // 60)
+        nonlocal minute, hits, known, previous
+        window = int(monotonic() // 60)
         if minute != window:
-            hits.clear()
-            minute = window
+            previous = known if minute == window - 1 else set()
+            known, hits, minute = set(), Counter(), window
         ip = request.client.host if request.client else "local"
-        hits["all"] += 1
-        if hits["all"] > 12000:
-            return JSONResponse({}, status_code=429, headers=HEADERS)
-        hits["ip", ip] += 1
-        if hits["ip", ip] > 2400 or hits["bad", ip] >= 30:
-            return JSONResponse({}, status_code=429, headers=HEADERS)
         match = re.fullmatch(r"Bearer ([a-zA-Z0-9_-]{43})", request.headers.get("authorization", ""))
+        source = (ip, digest(match[1])) if match else None
+        # Un lien déjà lu sur le même réseau reste soumis à la vérification
+        # SQLite à chaque lecture, même si d'autres clients épuisent les essais.
+        counts, valid = hits, known
+        if (counts["all"] >= 12000 or counts["ip", ip] >= 2400
+                or counts["source", source] >= 120
+                or (source not in valid and source not in previous
+                    and counts["bad", ip] + counts["pending", ip] >= 30)):
+            return JSONResponse({}, status_code=429, headers=HEADERS)
+        counts["all"] += 1
+        counts["ip", ip] += 1
         if not match:
-            hits["bad", ip] += 1
+            counts["bad", ip] += 1
             return JSONResponse({}, status_code=404, headers=HEADERS)
-        row = await storage(read_overlay, request.app.state.collector.archive_path, token=match[1])
+        counts["source", source] += 1
+        checking = int(source not in valid and source not in previous)
+        counts["pending", ip] += checking
+        try:
+            row = await storage(read_overlay, request.app.state.collector.archive_path, token=match[1])
+        finally:
+            counts["pending", ip] -= checking
         if not row:
-            hits["bad", ip] += 1
+            valid.discard(source)
+            previous.discard(source)
+            counts["bad", ip] += 1
             return JSONResponse({}, status_code=404, headers=HEADERS)
+        valid.add(source)
         config = checked_config(row[1])
         fields = set(config["fields"])
         if "goal" in fields:

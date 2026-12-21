@@ -3,7 +3,7 @@ const {chromium} = require("playwright-core");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
-const out = path.join(__dirname,"captures");
+const out = process.env.STUDIO_PHASE3_OUT || path.join(__dirname,"captures");
 async function run(browser) {
   fs.mkdirSync(out,{recursive:true});
   const page = await browser.newPage({reducedMotion:"reduce"});
@@ -25,6 +25,7 @@ async function run(browser) {
     await page.goto("http://localhost"+url);
     if(view==="user"){
       await page.waitForSelector("#live-quota strong");
+      assert.match(await page.locator("#quota-note").textContent(),/Places disponibles · 5 \/ 10/);
       assert.equal(await page.locator("#stream-tag").count(),0);
       assert.equal(await page.locator(".ov-brand").textContent(),"BRAWLIPROUT.FR");
       assert.equal(await page.locator("a[href^='/admin']").count(),0);
@@ -37,6 +38,19 @@ async function run(browser) {
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),view+" "+width);
       if ([390,1440].includes(width))
         await page.screenshot({path:path.join(out,view+"-"+width+".jpg"),fullPage:true,quality:90});
+    }
+    if (view==="user") {
+      const current = JSON.parse(fs.readFileSync(".pytest_cache/multi.json","utf8"));
+      const previous = {...current.rows[0],id:1,reason:"stop",ended_at:current.now};
+      await page.route("**/streaming/sessions?*",route=>{
+        const cursor = new URL(route.request().url()).searchParams.get("before");
+        return route.fulfill({json:cursor ? {rows:[previous],before:null} :
+          {...current,rows:[{...previous,id:2}],before:2}});
+      });
+      await page.reload();
+      await page.click("#older-lives");
+      await page.waitForSelector("#live-list details:nth-child(2)");
+      assert.equal(await page.locator("#older-lives").isVisible(),false);
     }
     console.log(view,"OK");
   }

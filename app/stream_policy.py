@@ -85,7 +85,8 @@ def access(db, account, tag=None):
         elif not primary:
             reason = "Choisis un profil principal pour activer son suivi."
         elif mode == "admin" or (mode == "beta" and not beta):
-            reason = "Le Studio est en accès limité pour le moment."
+            reason = ("Studio en accès limité aux administrateurs." if mode == "admin"
+                      else "Studio en accès limité aux invités de la bêta.")
         elif tag and primary != tag:
             reason = "Seul ton profil principal est autorisé."
     elif tag and not tracked(db, tag):

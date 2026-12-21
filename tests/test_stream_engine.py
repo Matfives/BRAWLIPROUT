@@ -235,7 +235,8 @@ def test_failure(client_factory, archive_path, profile, failure):
     assert later["values"] == data["values"] and later["error"] and later["success"] == data["success"]
 
 
-def test_one_hour_and_two_sources(client_factory, archive_path):
+def test_one_hour_and_two_sources(client_factory, archive_path, monkeypatch):
+    monkeypatch.setattr("app.streaming.monotonic", lambda: now[0])
     admin, calls, form = setup_studio(client_factory, archive_path)
     collector = admin.app.state.collector
     engine = collector.streaming

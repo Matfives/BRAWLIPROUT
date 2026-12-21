@@ -225,9 +225,27 @@ const get = id=>document.getElementById(id);
     content.append(create("p",notes.join(" · ") || "Aucune lacune détectée","live-note"));
     return content;
   }
-  function archive(rows) {
+  const older = get("older-lives");
+  let cursor;
+  older.onclick = async()=>{
+    const before = cursor;
+    older.disabled = true;
+    try {
+      const params = new URLSearchParams({history:true,before,tag:profile.tag || ""});
+      const response = await fetch(base+"/sessions?"+params,{redirect:"error",cache:"no-store"});
+      if (!response.ok) throw Error();
+      const page = await response.json();
+      if (cursor===before) archive(page,true);
+    } catch {
+      get("history-status").textContent = "Historique indisponible. Réessaie dans un instant.";
+    } finally { older.disabled = false; }
+  };
+  function archive({rows,before}, append=false) {
     const list = get("live-list");
-    list.replaceChildren();
+    if (!append) list.replaceChildren();
+    cursor = before;
+    older.hidden = !cursor;
+    get("history-status").textContent = append ? rows.length+" sessions chargées." : "";
     for (const row of rows.filter(r=>r.reason)) {
       const item = create("details","");
       item.append(create("summary",date(row.started_at)+" · "+row.player_tag+" · "+
@@ -268,17 +286,18 @@ const get = id=>document.getElementById(id);
           const left = Math.min(q.remaining,28800 - (data.now-data.rows[0].started_at));
           get("live-quota").lastElementChild.replaceWith(tile("Encore possible",duration(left)));
         }
-        get("quota-note").textContent = "Relevé toutes les "+data.interval+" s · "+
-          (q.release ? "Quota à nouveau disponible progressivement dès le "+date(q.release) : "Quota intact")+
-          " · Le départ est limité au temps disponible.";
+        const places = data.capacity ? "Places disponibles · "+data.available+" / "+data.capacity+" · " : "";
+        get("quota-note").textContent = places+"Relevé toutes les "+data.interval+" s · "+
+          (q.release ? "Temps récupéré progressivement dès le "+date(q.release) : "Quota intact")+
+          " · Le plus petit solde entre compte et joueur limite la durée du live.";
       }
       skew = data.now-Date.now()/1000;
       const last = data.rows[0];
-      if (!history && latest && (last?.id!==latest.id || last.reason!==latest.reason)) return sync(true);
+      if (!history && (last?.id!==latest?.id || last?.reason!==latest?.reason)) return sync(true);
       latest = last;
       running = Boolean(latest && !latest.reason);
       generation = latest?.state.generation || "";
-      if (history) archive(data.rows);
+      if (history) archive(data);
       get("live-state").textContent = running ? "● En direct · "+latest.player_tag : "Inactive";
       get("live-panel").classList.toggle("running",running);
       get("live-error").textContent = running ? [data.pause ? "API suspendue · "+data.pause+" s" : "",

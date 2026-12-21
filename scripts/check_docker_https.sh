@@ -166,6 +166,13 @@ chmod a+r "$scratch/root.crt"
 probe_client "$project-client-a" 172.31.240.4 "$(container_ip "$app")"
 probe_client "$project-client-b" 172.31.240.5
 compose exec -T app python - attempts 172.31.240.4 172.31.240.5 < "$fixture"
+# Contrôler les deux marqueurs fictifs sans réimprimer les journaux.
+compose logs --no-color app caddy | python3 -c '
+import hashlib, sys
+data = sys.stdin.buffer.read()
+marker = hashlib.sha256(b"compose-https-overlay").hexdigest()[:43].encode()
+assert marker not in data and b"TemoinHTTPSStudio" not in data
+'
 printf 'Réseau neuf, HTTPS et alias, port privé, cookies, CSRF et quotas de deux adresses vérifiés.\n'
 
 for _ in 1 2; do
