@@ -4,13 +4,14 @@
 
 ## État local du 21 décembre 2026 · Streaming V1
 
-La branche `feature/streaming-overlays-v1` contient les trois premières phases. La phase 3 multi-streamers est à valider. La validation finale de mise en service devient la phase 4. Aucune intervention sur OVH dans cette phase. Le contexte historique ci-dessous provient de la version disponible sur main, absente de la branche de départ. Ses hypothèses sur la collecte et l'hébergement ne remplacent pas les constats locaux actuels.
+Les trois premières phases sont validées sur la branche locale `feature/streaming-overlays-v1`. La phase 4 prépare la publication depuis `9f7ac8d`. Les changements applicatifs sont dans `4336d74`. Aucun changement distant ni intervention OVH pendant cette phase. Le projet est signalé en production par son propriétaire. La révision, le serveur, les données restaurées et les réglages réellement en service ne sont pas vérifiés depuis ce poste.
 
 - Le Studio gratuit est accessible via `/streaming`. Son réglage initial limite les sessions aux administrateurs. Les modes bêta et vérifiés exigent une adresse vérifiée et un profil principal suivi. Le tag ne constitue pas une preuve de propriété Supercell.
 - L’administration conserve `/admin/streaming` et dispose de `/admin/streaming/pilotage`. Une désactivation révoque les liens et clôture les sessions. Les sources OBS ne font que lire un rendu filtré toutes les cinq secondes.
 - Un seul processus planificateur. Le suivi normal des profils principaux et du tag historique est configuré à **900 secondes par défaut**. Chaque live a sa propre échéance de 60, 90 ou 120 secondes. Par défaut, dix sessions simultanées et huit heures glissantes sur 24 par compte et par tag. Les limites s'appliquent également aux administrateurs.
 - La migration SQLite approuvée conserve les archives, introduit deux index uniques partiels et conserve temporairement des intervalles pseudonymisés pour les comptes supprimés. Les copies sans Streaming ou de phase 2 restent compatibles. Avant déploiement, installer le validateur autonome à jour sur le VPS et le poste de reprise. Après restauration, les sessions sont closes et les URL OBS doivent être recréées.
-- Consulter le [rapport de phase 3](docs/streaming-v1/phase3/README.md) et les [contrôles de reprise](docs/streaming-v1/phase3/sqlite.md). OBS réel, HTTPS, Linux et les tests prolongés relèvent de la phase 4. Ne pas publier, fusionner ou déployer sans validation.
+- La phase 4 pagine les bilans par 25, affiche les places disponibles et protège les sources déjà reconnues sur une IP partagée. Aucun nouveau schéma. Les réglages initiaux restent administrateurs uniquement, dix places, huit heures sur 24, 60 secondes.
+- [Rapport de livraison](docs/streaming-v1/phase4/README.md) et [procédure OVH](docs/streaming-v1/phase4/exploitation.md). Windows, 741 tests réussis, quatre ignorés. Essai OBS portable avec trois sources sur serveur fictif local. Aucune mesure de capacité OVH. Avant déploiement, vérifier les jobs Linux, Docker, HTTPS et reprise. Avant ouverture, terminer l’alpha OBS sur le site réel et la bêta sur invitation. Ne pas publier, fusionner ou déployer sans validation.
 
 ## 1. Vision du projet
 
@@ -38,22 +39,22 @@ Ne pas inventer les chemins des modules, endpoints, tables ou variables non docu
 |---|---|---|
 | MVP | Recherche par tag, profil, cinq dernières parties, bouton Actualiser, gestion des erreurs | Développé |
 | Profil | Liste des brawlers, images, trophées individuels, recherche et tri | Développé |
-| Collecte | Archivage SQLite des parties, collecte classée | Développé ; cadence réelle à vérifier |
+| Collecte | Archivage SQLite des parties, collecte classée | Développé, intervalle configuré par défaut à 900 s |
 | Classé | Page dédiée aux performances classées | Développé |
-| Modes/cartes | Navigation par mode, détail des cartes, regroupement Survivant Solo/Duo/Trio avec filtre | Développé ; nouvelle présentation à vérifier |
+| Modes/cartes | Navigation par mode, détail des cartes, regroupement Survivant Solo/Duo/Trio avec filtre | Développé, intégré à UX V2 |
 | Comptes | Connexion/déconnexion, favoris, profil complet pour utilisateur connecté | Développé ; règles exactes à vérifier |
 | Évolution | Courbe journalière des trophées, tris par trophées nets et entrées | Développé |
 | Prestige | Total prestige, niveau par brawler, tri prestige | Développé selon historique ; vérifier la formule et l'implémentation |
 | Bêta | Docker Compose, chemin DB configurable, documentation, persistance | Préparé au sprint 12.1 |
 
-Le projet a atteint 364 tests rapportés à un stade antérieur. Ce nombre n'est pas une garantie de l'état actuel : relancer la suite de tests.
+Les fonctionnalités présentes dans la branche comprennent également le suivi du profil principal, l’administration V2, Classé V2, les clubs, les récapitulatifs hebdomadaires, les avatars, la navigation profil-club et UX V2. Les documents de déploiement et de reprise sont dans `docs/`. Leur présence ne prouve pas l’installation effective sur un hôte.
 
 ## 4. Comportement produit attendu
 
 - Aucun profil joueur par défaut ne doit être affiché à un visiteur non connecté : privilégier la recherche par tag.
 - Ne pas confondre compte utilisateur du site et compte Brawl Stars suivi.
 - Un utilisateur doit pouvoir retrouver ses profils favoris et accéder aux statistiques autorisées.
-- Le suivi automatique souhaité est une actualisation toutes les 10 minutes pour les comptes suivis. Son existence effective et son mécanisme d'inscription doivent être audités avant toute modification.
+- L’ancien objectif de 10 minutes est historique. `app/config.py` et `compose.yaml` fixent maintenant 900 secondes par défaut entre la fin d’un cycle et le début du suivant. La valeur de `BRAWL_COLLECT_INTERVAL_SECONDS` sur le serveur doit être contrôlée séparément.
 - Éviter les collectes en double, respecter les limites de l'API, gérer les erreurs et les indisponibilités, préserver l'historique.
 - Les comptes, profils suivis et collecteurs doivent utiliser une persistance cohérente ; vérifier les éventuelles bases distinctes avant de les fusionner.
 - Les graphiques d'évolution doivent utiliser une granularité journalière lorsque cela correspond à la vue demandée.
@@ -62,16 +63,13 @@ Le projet a atteint 364 tests rapportés à un stade antérieur. Ce nombre n'est
 
 ## 5. Roadmap
 
-### Priorité immédiate — rétablir le service de manière sûre
+### Prochaines étapes
 
-Voir section incident OVH. Ne pas redémarrer l'ancien système compromis par simple souci de rapidité.
+- Après autorisation, publication, CI puis validation opérationnelle de Streaming V1. Garder le Studio fermé aux comptes classiques avant l’alpha et la bêta.
+- La commande combinée de dernière collecte et de clôture reste à étudier. L’arrêt immédiat fige le dernier bilan sans appel systématique.
 
-### Prochaines améliorations produit
+### Pistes historiques à réévaluer selon les fonctions déjà présentes
 
-- Auditer le suivi automatique toutes les 10 minutes : activation par utilisateur, persistance, planification, déduplication et comportement après redémarrage.
-- Revoir la page Modes : présentation visuelle avec une image identifiable par mode, navigation claire vers les cartes, filtre Solo/Duo/Trio pour Survivant. Un croquis a été fourni dans une conversation précédente ; le demander si nécessaire pour reproduire précisément le design.
-- Page Brawlers : grille d'icônes, disposition souhaitée 3 colonnes, recherche et tri.
-- Compléter les statistiques par brawler, carte et mode : winrate, volume de parties, filtres ; afficher les échantillons faibles avec prudence.
 - Enrichir le profil : nombre de brawlers débloqués par rareté, gadgets, pouvoirs star, hypercharges (exemple d'affichage : 66/108), selon les données disponibles.
 - Compléter le suivi de prestige : évolution globale et individuelle, progression vers les objectifs en pourcentage.
 - Classement solo : histogramme et statistiques de placement, à définir précisément.
@@ -80,17 +78,19 @@ Voir section incident OVH. Ne pas redémarrer l'ancien système compromis par si
 
 Ces points sont des objectifs ou améliorations ; certains peuvent avoir été partiellement livrés depuis. Vérifier avant de développer.
 
-## 6. Incident OVH — état au 14 décembre 2026
+## 6. Archive historique de l’incident OVH au 14 décembre 2026
+
+Les éléments suivants décrivent l’ancien VPS et les informations disponibles à cette date. Ce plan historique ne constitue pas le plan de déploiement actuel. Pour une nouvelle reprise, consulter le [plan de reprise d’activité](docs/plan-reprise-activite.md).
 
 OVH a détecté le 13 décembre 2026 vers 01:26:41 CET une activité réseau sortante anormale : trafic SYN vers de nombreuses IP sur le port 22, environ 42 Kpps et 15 Mbps selon le signalement. Le VPS a été suspendu puis placé en mode rescue. L'origine exacte n'est pas établie ; traiter le système comme potentiellement compromis.
 
-Dernier état rapporté :
+État rapporté le 14 décembre 2026
 - Ancien disque monté en lecture seule depuis le rescue.
 - Deux bases SQLite retrouvées : production (~2,3 Mo) et import (~652 Ko). Leurs chemins exacts et rôles doivent être confirmés.
 - Identifiants root du rescue affichés initialement dans la console, mais perdus ensuite ; aucun nouveau mail reçu à ce stade.
 - La récupération effective des fichiers et la remise en ligne ne sont pas confirmées.
 
-### Plan de reprise recommandé
+### Plan proposé à cette date
 
 1. Récupérer un accès rescue via les procédures officielles OVH et le support si nécessaire.
 2. Conserver l'ancien disque en lecture seule. Identifier les fichiers SQLite et éventuels fichiers WAL/SHM associés ; préserver un ensemble cohérent.
@@ -141,12 +141,9 @@ Ne pas exécuter de commande destructive, déployer en production ou supprimer u
 7. À la fin d'une tâche, résumer les fichiers modifiés, les tests réellement exécutés, les risques restants et les commandes Git utiles.
 8. Mettre à jour ce document après une décision importante ou un changement d'architecture, sans y copier de secrets ni de données personnelles.
 
-## 9. Points à confirmer dans le dépôt
+## 9. Points à confirmer sur l’environnement cible
 
-- URL du dépôt, branche principale et dernier commit déployé.
-- Arborescence exacte, endpoints, schéma SQLite et migrations.
-- Commandes officielles de lancement et de tests.
-- Mécanisme de collecte périodique, fréquence effective et critères de suivi.
-- État réel des dernières modifications de la page Modes.
-- Configuration de production, domaine, HTTPS, sauvegardes et surveillance.
-- État de récupération OVH et des deux bases.
+- SHA réellement déployé, volume monté, proxy effectif et nombre de processus.
+- Intervalle de collecte effectif, santé des cycles et consommation API sous charge.
+- Version du validateur sur les deux postes et date du dernier lot externe contrôlé.
+- Conditions de reprise de l’ancien incident, si une analyse historique est nécessaire.
