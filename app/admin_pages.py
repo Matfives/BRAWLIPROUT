@@ -1,4 +1,4 @@
-"""Administration en lecture seule, accessible aux administrateurs autorisés."""
+"""Administration réservée aux administrateurs autorisés."""
 
 import asyncio
 import shutil
@@ -6,7 +6,9 @@ import sqlite3
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
+
+from app import stream_admin
 
 from app.account_pages import current_session, read_account_form, require_csrf
 from app.club_stats import club_admin
@@ -20,7 +22,7 @@ PRIVATE_HEADERS = {'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofoll
 SECTIONS = (
     ('', 'Vue d’ensemble'), ('utilisateurs', 'Utilisateurs'), ('tracking', 'Tracking et collecteur'),
     ('api', 'API Supercell'), ('donnees', 'Parties et données'), ('infrastructure', 'Sauvegardes et infrastructure'),
-    ('umami', 'Audience Umami'), ('streaming', 'Streaming Studio'),
+    ('umami', 'Audience Umami'), ('streaming', 'Streaming Studio'), ('streaming/pilotage', 'Pilotage Streaming'),
 )
 
 
@@ -136,6 +138,33 @@ def admin_router(templates) -> APIRouter:
         path = request.app.state.collector.archive_path
         data = await _read_stats(read_accounts, path, query, verification, tracking, order, page, datetime.now(timezone.utc))
         return render(request, 'utilisateurs', **data, query=query, verification=verification, tracking=tracking, order=order)
+
+    @router.api_route("/streaming/pilotage", methods=["GET", "POST"])
+    async def streaming_admin(request: Request):
+        session = current_session(request)
+        collector = request.app.state.collector
+        engine = collector.streaming
+        if request.method == "POST":
+            fields = await read_account_form(request)
+            require_csrf(fields, session.csrf_token)
+            if "mode" in fields and "action" not in fields:
+                fields["action"] = "settings"
+            async with engine.lock:
+                await _read_stats(stream_admin.apply, engine.path, session, fields, int(engine.clock()))
+                await engine.reload()
+                engine.wake.set()
+            return RedirectResponse("/admin/streaming/pilotage", status_code=303, headers=PRIVATE_HEADERS)
+        data = await _read_stats(stream_admin.dashboard, engine.path, int(engine.clock()))
+        for live in data["lives"]:
+            tag = live["tag"]
+            live["due"] = int(max(engine.due.get(tag, 0), engine.clock()+collector.cooldown))
+            live["error"] = engine.errors.get(tag) or live["error"]
+        metrics = [r for r in collector.metrics.api_summary(24) if r["origin"] == "streaming"]
+        return templates.TemplateResponse(
+            request=request, name="streaming/admin.html", headers=PRIVATE_HEADERS,
+            context=dict(data, csrf=session.csrf_token, calls=sum(r["total"] for r in metrics),
+                         limited=sum(r["limited"] for r in metrics), pause=int(collector.cooldown+.99)),
+        )
 
     @router.get('/{section}', response_class=HTMLResponse)
     async def admin_section(request: Request, section: str, days: int = Query(7)):

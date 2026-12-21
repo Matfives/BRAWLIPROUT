@@ -8,8 +8,11 @@
 {% endblock %}
 {% block content %}
 <div class="studio">
-  <a class="brawler-link" href="/admin">← Administration</a>
-  <header><h1>Streaming <span>Studio</span></h1><small>Alpha privée</small></header>
+  {% if rights.admin %}<a class="brawler-link" href="/admin/streaming/pilotage">Pilotage Streaming →</a>{% endif %}
+  <header><h1>Streaming <span>Studio</span></h1><small>Gratuit</small></header>
+  {% include "streaming/guide.html" %}
+  <div class="live-grid" id="live-quota"></div>
+  <p id="quota-note" class="live-note"></p>
   <section class="studio-player" aria-label="Profil du streamer">
     {{ game_icon(streamer.avatar, streamer.name or '?', 68) }}
     <div><h2>{{ streamer.name or 'Profil en attente' }}</h2>
@@ -20,12 +23,12 @@
     {% set value = streamer[key] %}
     <div><small>{{ label }}</small><strong data-live="{{ key }}">{{ value|format_number if value is integer else value or '—' }}</strong></div>
     {% endfor %}
-    <form method="get">
+    {% if rights.admin %}<form method="get">
       <label for="stream-tag">Tag du joueur</label>
       <div><input id="stream-tag" name="tag" maxlength="32" required value="{{ streamer.tag }}" placeholder="#TAG" pattern="#?[A-Za-z0-9]+">
       <button>Choisir</button></div>
-    </form>
-    {% if not streamer.observed %}<p id="cache-hint">Choisis un profil déjà collecté. La sélection lit uniquement les données en mémoire.</p>{% endif %}
+    </form>{% endif %}
+    {% if not streamer.observed %}<p id="cache-hint">Profil en attente du prochain relevé.</p>{% endif %}
   </section>
   <div class="studio-workspace">
     <section class="studio-preview" aria-label="Aperçu de la source">

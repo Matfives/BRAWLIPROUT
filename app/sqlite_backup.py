@@ -35,6 +35,60 @@ SESSION_SCHEMA = """CREATE TABLE stream_sessions (
 SESSION_INDEX = "CREATE INDEX stream_history ON stream_sessions(account_id, id DESC)"
 
 
+STREAM_OBJECTS = {
+    "stream_sessions": """CREATE TABLE stream_sessions (
+ id INTEGER PRIMARY KEY,
+ account_id INTEGER NOT NULL REFERENCES brawliprout_accounts(id) ON DELETE CASCADE,
+ player_tag TEXT NOT NULL,
+ started_at INTEGER NOT NULL,
+ expires_at INTEGER NOT NULL CHECK(expires_at > started_at AND expires_at <= started_at + 28800),
+ ended_at INTEGER,
+ reason TEXT,
+ active INTEGER CHECK(active IS NULL OR active = 1),
+ state_json TEXT NOT NULL,
+ CHECK((active IS 1 AND ended_at IS NULL AND reason IS NULL) OR (active IS NULL AND ended_at IS NOT NULL AND ended_at BETWEEN started_at AND expires_at AND reason IS NOT NULL AND reason IN ('stop','expired','reset','interrupted','revoked','restored')))
+)""",
+    "stream_history": """CREATE INDEX stream_history ON stream_sessions(account_id, id DESC)""",
+    "stream_active_account": """CREATE UNIQUE INDEX stream_active_account ON stream_sessions(account_id) WHERE active=1""",
+    "stream_active_tag": """CREATE UNIQUE INDEX stream_active_tag ON stream_sessions(player_tag) WHERE active=1""",
+    "stream_tag_time": """CREATE INDEX stream_tag_time ON stream_sessions(player_tag, started_at)""",
+    "stream_settings": """CREATE TABLE stream_settings (
+ id INTEGER PRIMARY KEY CHECK(id=1),
+ mode TEXT NOT NULL DEFAULT 'admin' CHECK(mode IN ('off','admin','beta','verified')),
+ capacity INTEGER NOT NULL DEFAULT 10 CHECK(capacity BETWEEN 1 AND 50),
+ hours INTEGER NOT NULL DEFAULT 8 CHECK(hours IN (2,4,6,8)),
+ interval_s INTEGER NOT NULL DEFAULT 60 CHECK(interval_s IN (60,90,120)),
+ salt BLOB NOT NULL CHECK(length(salt)=32)
+)""",
+    "stream_access": """CREATE TABLE stream_access (
+ account_id INTEGER PRIMARY KEY REFERENCES brawliprout_accounts(id) ON DELETE CASCADE,
+ beta INTEGER NOT NULL DEFAULT 0 CHECK(beta IN (0,1)),
+ suspended INTEGER NOT NULL DEFAULT 0 CHECK(suspended IN (0,1))
+)""",
+    "stream_quota": """CREATE TABLE stream_quota (
+ identity_hash BLOB NOT NULL CHECK(length(identity_hash)=32),
+ started_at INTEGER NOT NULL,
+ ended_at INTEGER NOT NULL CHECK(ended_at BETWEEN started_at AND started_at+28800)
+)""",
+    "stream_quota_end": """CREATE INDEX stream_quota_end ON stream_quota(ended_at)""",
+}
+LEGACY_STREAM = {"stream_sessions": SESSION_SCHEMA, "stream_history": SESSION_INDEX}
+
+
+def stream_version(db):
+    markers = ",".join("?" for _ in STREAM_OBJECTS)
+    actual = {name: (sql or "").split() for name, sql in db.execute(
+        f"SELECT name,sql FROM sqlite_schema WHERE name COLLATE NOCASE IN ({markers})", tuple(STREAM_OBJECTS))}
+    if not actual:
+        return 0
+    for version, expected in ((2, LEGACY_STREAM), (3, STREAM_OBJECTS)):
+        if actual == {k: v.split() for k, v in expected.items()}:
+            if version == 3 and db.execute("SELECT COUNT(*) FROM stream_settings WHERE id=1").fetchone()[0] != 1:
+                raise InvalidBackup("Paramètres Streaming absents.")
+            return version
+    raise InvalidBackup("Schéma des sessions de streaming incompatible.")
+
+
 def interrupt_stream(db, reason, account=None):
     if db.execute("SELECT 1 FROM sqlite_schema WHERE name='stream_sessions'").fetchone():
         db.execute("""UPDATE stream_sessions SET active=NULL, reason=?,
@@ -65,12 +119,7 @@ CLUB_SCHEMA = {
 
 
 def verify_optional_tables(db: sqlite3.Connection) -> None:
-    objects = dict(db.execute("""SELECT name, sql FROM sqlite_schema
-                                 WHERE name COLLATE NOCASE IN ('stream_sessions','stream_history')"""))
-    if objects and {k: (v or "").split() for k, v in objects.items()} != {
-        "stream_sessions": SESSION_SCHEMA.split(), "stream_history": SESSION_INDEX.split()
-    }:
-        raise InvalidBackup("Schéma des sessions de streaming incompatible.")
+    stream_version(db)
     overlay = db.execute("SELECT sql FROM sqlite_schema WHERE name='stream_overlays' COLLATE NOCASE").fetchone()
     if overlay and (not overlay[0] or overlay[0].split() != STREAM_SCHEMA.split()):
         raise InvalidBackup("Schéma des overlays incompatible.")
@@ -81,7 +130,7 @@ def verify_optional_tables(db: sqlite3.Connection) -> None:
 
 
 APPLICATION_TABLES = CLUB_SCHEMA.keys() | REQUIRED_COLUMNS.keys() | {
-    "stream_sessions", "stream_overlays", "ranked_profile_points", "account_trophy_points", "brawler_trophy_points", "account_prestige_trophy_points",
+    "stream_sessions", "stream_access", "stream_settings", "stream_quota", "stream_overlays", "ranked_profile_points", "account_trophy_points", "brawler_trophy_points", "account_prestige_trophy_points",
     "account_prestige_trophy_points_v2", "prestige_goals", "account_prestige_goals",
     "player_skins", "account_skin_declarations", "brawliprout_admins", "brawliprout_attempt_limits",
     "brawliprout_account_email_changes", "brawliprout_account_deletions", "brawliprout_email_verifications",
@@ -202,6 +251,8 @@ def prepare_restored_database(path: Path, *, quarantine: bool = False) -> None:
             db.execute("BEGIN IMMEDIATE")
             tables = {name for (name,) in db.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
             interrupt_stream(db, "restored")
+            if "stream_quota" in tables:
+                db.execute("DELETE FROM stream_quota WHERE ended_at<=CAST(strftime('%s','now') AS INTEGER)-86400")
             # Une ancienne sauvegarde pourrait réactiver une URL révoquée depuis.
             if "stream_overlays" in tables:
                 db.execute("UPDATE stream_overlays SET token_hash=NULL")

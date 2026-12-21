@@ -1,4 +1,5 @@
 (() => {
+  const base = location.pathname;
   const form = document.querySelector("#studio-config");
   const controls = form.elements;
   const models = JSON.parse(form.dataset.models);
@@ -102,7 +103,7 @@
     buttons();
     apply.disabled = issue.disabled = revoke.disabled = true;
     try {
-      const response = await fetch("/admin/streaming",{method:"POST",body,redirect:"error"});
+      const response = await fetch(base,{method:"POST",body,redirect:"error"});
       if (!response.ok) {
         const problem = await response.json();
         feedback.textContent = typeof problem.detail==="string" ? problem.detail : "Action refusée.";
@@ -180,8 +181,10 @@ const get = id=>document.getElementById(id);
       button.disabled = saving || (action==="start" ? running : !running) ||
         (action==="extend" && latest.expires_at-latest.started_at>=28800);
     }
-    get("stream-tag").disabled = running;
-    get("stream-tag").form.querySelector("button").disabled = running;
+    if (get("stream-tag")) {
+      get("stream-tag").disabled = running;
+      get("stream-tag").form.querySelector("button").disabled = running;
+    }
   }
   function create(tag,text,cls="") {
     const node = document.createElement(tag);
@@ -244,11 +247,31 @@ const get = id=>document.getElementById(id);
   async function sync(history=false) {
     const id = ++requestId;
     try {
-      const response = await fetch("/admin/streaming/sessions"+(history?"?history=true":""),{redirect:"error",cache:"no-store"});
+      const params = new URLSearchParams({history,tag:profile.tag || ""});
+      const response = await fetch(base+"/sessions?"+params,{redirect:"error",cache:"no-store"});
+      if (response.status===403 || response.status===409) {
+        location.replace("/streaming");
+        return;
+      }
       if (!response.ok) throw Error();
       const data = await response.json();
       if (id!==requestId) return;
       info = data;
+      if (data.quota) {
+        const q = data.quota;
+        get("live-quota").replaceChildren(
+          tile("Compte · 24 h",duration(q.used.account)),
+          tile("Joueur · 24 h",duration(q.used.tag)),
+          tile("Disponible / "+q.limit/3600+" h",duration(q.remaining)),
+          tile("Durée maximale",duration(Math.min(q.remaining,28800))));
+        if (data.rows[0] && !data.rows[0].reason) {
+          const left = Math.min(q.remaining,28800 - (data.now-data.rows[0].started_at));
+          get("live-quota").lastElementChild.replaceWith(tile("Encore possible",duration(left)));
+        }
+        get("quota-note").textContent = "Relevé toutes les "+data.interval+" s · "+
+          (q.release ? "Quota à nouveau disponible progressivement dès le "+date(q.release) : "Quota intact")+
+          " · Le départ est limité au temps disponible.";
+      }
       skew = data.now-Date.now()/1000;
       const last = data.rows[0];
       if (!history && latest && (last?.id!==latest.id || last.reason!==latest.reason)) return sync(true);
@@ -267,7 +290,7 @@ const get = id=>document.getElementById(id);
       if (version!==next) {
         version = next;
         if (running && latest.player_tag!==profile.tag) {
-          location.replace("/admin/streaming");
+          location.replace(base);
           return;
         }
         if (latest?.player_tag===profile.tag && latest.state.values) {

@@ -139,7 +139,7 @@ def test_arbitration(client_factory, archive_path):
     now = [1800000000]
     collector.timer = engine.clock = lambda: now[0]
     act(admin, form, "start")
-    generation = engine.live[1]
+    generation = engine.live[TAG][0]
     settings = Settings("test", TAG)
 
     async def scenario():
@@ -151,7 +151,7 @@ def test_arbitration(client_factory, archive_path):
         assert len(calls) == 4
         now[0] += 35
         await engine.tick(generation)
-        assert len(calls) == 6 and engine.due == now[0] + 60
+        assert len(calls) == 6 and engine.due[TAG] == now[0] + 60
         now[0] += 25
         await engine.tick()
         assert len(calls) == 6

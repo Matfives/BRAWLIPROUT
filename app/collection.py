@@ -107,6 +107,9 @@ class Collector:
         self.retry_base = 30
         self._stream_tags = {}
         self.timer = monotonic
+        self._slots = asyncio.Semaphore(4)
+        self._pace = asyncio.Lock()
+        self._next_request = 0.0
         self.clubs = ClubService(archive_path, client_factory, self.metrics)
 
     def is_collecting(self, player_tag: str) -> bool:
@@ -130,7 +133,11 @@ class Collector:
     def cooldown(self):
         return max(0, self.resume_at - self.timer())
 
-    def reserve(self, settings, origin, *, update_legacy):
+    def can_stream(self):
+        # Deux places restent disponibles pour le cycle normal et les consultations.
+        return sum(tag in self.streaming.live for tag in self._in_flight) < 2 and len(self._in_flight) < 4
+
+    def reserve(self, settings, origin, *, update_legacy, admin=False):
         tag = settings.player_tag
         task = self._in_flight.get(tag)
         if task is None:
@@ -142,15 +149,17 @@ class Collector:
             if generation and recent and recent.cached_at is not None and (not last or last[1] != generation):
                 # Départ juste après une collecte normale. Ne pas prendre de
                 # référence antérieure au départ ni rappeler immédiatement l’API.
-                remaining = 5 - (self.timer() - recent.cached_at)
+                remaining = (5 if admin else 60) - (self.timer() - recent.cached_at)
                 if remaining > 0:
-                    self.streaming.due = self.streaming.clock() + remaining
+                    self.streaming.due[tag] = self.streaming.clock() + remaining
                     return None
             if last and (generation is None or generation == last[1]):
                 age = self.timer() - last[0]
-                if age < (5 if origin == "manuelle" else 60):
+                if age < (5 if admin and origin == "manuelle" else 60):
                     return None
                 self._stream_tags.pop(tag, None)
+            if generation and origin in ("recherche", "manuelle") and not self.can_stream():
+                return None
             task = asyncio.create_task(self._run(settings, origin, generation))
             self._in_flight[tag] = task
         if origin != "recherche" and update_legacy:
@@ -164,7 +173,7 @@ class Collector:
             if pause:
                 return CollectionResult(profile_error="Trop de requêtes. API temporairement suspendue.",
                                         retry_after=pause)
-            return self.latest(settings.player_tag)
+            return self.latest(settings.player_tag) or CollectionResult(profile_error="Collecteur occupé.")
         return await asyncio.shield(task)
 
     async def collect_recent(self, settings: Settings) -> CollectionResult:
@@ -193,11 +202,20 @@ class Collector:
     async def _run(self, settings: Settings, origin: Origin, generation=None) -> CollectionResult:
         try:
             previous = self.latest(settings.player_tag)
-            async with self._client_factory() as client:
-                api = BrawlClient(client, settings, partial(self.metrics.record_api, origin))
-                (profile, profile_error), (items, battles_error) = await asyncio.gather(
-                    _fetch_section(api.profile()), _fetch_section(api.battlelog())
-                )
+            async with self._slots:
+                if self.streaming.live:
+                    async with self._pace:
+                        await asyncio.sleep(max(0, self._next_request - monotonic()))
+                        self._next_request = monotonic() + .2
+                if self.cooldown:
+                    return CollectionResult(profile_error="API suspendue.", retry_after=self.cooldown)
+                if generation and self.streaming.generation(settings.player_tag) != generation:
+                    return CollectionResult(profile_error="Session terminée.")
+                async with self._client_factory() as client:
+                    api = BrawlClient(client, settings, partial(self.metrics.record_api, origin))
+                    (profile, profile_error), (items, battles_error) = await asyncio.gather(
+                        _fetch_section(api.profile()), _fetch_section(api.battlelog())
+                    )
             result = CollectionResult(
                 profile=profile, profile_error=str(profile_error) if profile_error else None,
                 items=items, battles_error=str(battles_error) if battles_error else None,
@@ -230,7 +248,7 @@ class Collector:
             generation = generation or self.streaming.generation(settings.player_tag)
             if generation:
                 self._stream_tags[settings.player_tag] = (self.timer(), generation)
-                await self.streaming.receive(generation, result)
+                await self.streaming.receive(settings.player_tag, generation, result)
             return result
         finally:
             self._in_flight.pop(settings.player_tag, None)

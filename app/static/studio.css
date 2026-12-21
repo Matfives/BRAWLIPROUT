@@ -65,3 +65,15 @@
 @media(min-width:1000px) {
   .live-report .live-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
 }
+
+.studio .stream-guide { padding:16px 20px; background:linear-gradient(115deg,#2c2518,#171923 70%); border:1px solid #57472c; border-radius:16px }
+.stream-guide summary,.stream-admin a,.stream-admin .live-tile strong { color:var(--gold) }
+.stream-guide li { margin-block:6px; font-size:14px }
+.stream-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr)); gap:18px; margin-block:20px }
+.stream-admin button { margin-top:10px }
+.stream-admin .emergency { border-color:#85434a }
+.stream-admin .emergency button { color:#ff8795 }
+.stream-admin form { min-width:0 }
+.stream-admin .live-tile { overflow-wrap:anywhere; min-width:0 }
+.stream-admin .studio-player { margin-bottom:12px }
+.studio #quota-note { margin-bottom:18px }

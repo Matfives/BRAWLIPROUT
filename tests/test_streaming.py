@@ -85,7 +85,8 @@ def test_config_and_rotation(client_factory, archive_path):
         restored = admin.get(STUDIO)
         assert restored.context["settings"] == new and new["caption"] not in restored.text
         assert token not in restored.text
-    admin.post(STUDIO, data=dict(update, tag="MISSING"))
+    assert admin.post(STUDIO, data=dict(update, tag="MISSING")).status_code == 403
+    admin.app.state.collector._latest.clear()
     assert state(guest, token).json()["profile"]["trophies"] is None
     other = admin.post(STUDIO, data=form).json()["token"]
     assert state(guest, token).status_code == 404

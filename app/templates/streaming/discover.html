@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Streaming Studio · Brawliprout{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="/static/studio.css">{% endblock %}
+{% block content %}
+<div class="studio">
+  <header><h1>Streaming <span>Studio</span></h1><small>Gratuit</small></header>
+  <section class="studio-player">
+    <strong>{{ rights.reason }}</strong>
+    {% if not signed_in_account %}<a href="/connexion">Connexion</a> <a href="/inscription">Créer un compte</a>
+    {% elif rights.admin %}<a href="/admin/streaming/pilotage">Pilotage Streaming</a>
+    {% else %}<a href="/parametres">Paramètres</a> <a href="/">Choisir un joueur</a>{% endif %}
+  </section>
+  {% include "streaming/guide.html" %}
+</div>
+{% endblock %}
