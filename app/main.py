@@ -24,6 +24,8 @@ from app.weekly_pages import weekly_router
 from app.dashboard import Dashboard
 from app.game_images import cached_club_tag, cached_icon, game_image, member_icon, player_icon, profile_club, rank_info
 from app.admin_pages import admin_page_context, admin_router
+from app.stream_engine import recover
+from app.streaming import broadcast_router, studio_router, HEADERS as STUDIO_HEADERS
 from app.settings_pages import settings_router
 from app.analytics import analytics_context
 from app.accounts import AccountScopeExpired, read_favorites, save_primary_profile, set_favorite
@@ -109,6 +111,8 @@ async def lifespan(app: FastAPI):
     validate_configured_proxy_network()
     collector = app.state.collector
     collector.archive_path.parent.mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(recover, collector.archive_path)
+    streaming = asyncio.create_task(collector.streaming.run(), name="streaming-schedule")
     clubs = asyncio.create_task(collector.clubs.run(), name="club-schedule")
     schedule = asyncio.create_task(
         collect_periodically(collector, load_collect_interval()), name="brawl-collect-schedule"
@@ -118,7 +122,8 @@ async def lifespan(app: FastAPI):
     finally:
         schedule.cancel()
         clubs.cancel()
-        await asyncio.gather(schedule, clubs, return_exceptions=True)
+        streaming.cancel()
+        await asyncio.gather(schedule, clubs, streaming, return_exceptions=True)
         await collector.aclose()
 
 
@@ -1241,3 +1246,5 @@ app.include_router(account_router(templates))
 app.include_router(settings_router(templates))
 
 app.include_router(admin_router(templates))
+app.include_router(studio_router(templates, STUDIO_HEADERS))
+app.include_router(broadcast_router(templates))

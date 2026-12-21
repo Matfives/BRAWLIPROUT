@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Pilotage Streaming · Administration{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="/static/studio.css">{% endblock %}
+{% macro confirm(label, action='') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  {% if action %}<input type="hidden" name="action" value="{{ action }}">{% endif %}
+  <label><input type="checkbox" name="confirm" required value="yes"> Je confirme</label>
+  <button type="submit">{{ label }}</button>
+{% endmacro %}
+{% macro tile(label, value) %}<div class="live-tile"><small>{{ label }}</small><strong>{{ value }}</strong></div>{% endmacro %}
+{% macro duration(seconds) %}{{ '%02d:%02d:%02d'|format(seconds//3600, seconds//60%60, seconds%60) }}{% endmacro %}
+{% block content %}
+<div class="studio stream-admin">
+  <a class="brawler-link" href="/admin">← Administration</a>
+  <header><h1>Pilotage <span>Streaming</span></h1><a href="/admin/streaming">Mon Studio →</a></header>
+  <div class="live-grid">
+    {{ tile('Sessions actives', lives|length ~ ' / ' ~ prefs.capacity) }}
+    {{ tile('Streamers distincts', lives|map(attribute='name')|unique|list|length) }}
+    {{ tile('Appels mesurés · 24 h', calls) }}
+    {{ tile('HTTP 429 · 24 h', limited) }}
+    {{ tile('Estimation à capacité', estimate ~ ' appels/h') }}
+  </div>
+  <p>Mesures du processus depuis son démarrage, sur les 24 dernières tranches horaires, origine Streaming seule. Estimation pour deux appels par relevé, hors actualisations manuelles.</p>
+  {% if pause %}<p class="live-note">API suspendue pour {{ pause }} secondes.</p>{% endif %}
+  <header><h2>Lives en cours</h2><a href="/admin/streaming/pilotage">Actualiser</a></header>
+  {% for live in lives %}
+    <section class="studio-player">
+      <div><strong>{{ live.name }} · {{ live.tag }}</strong><small>Début {{ live.start|local_timestamp }}</small></div>
+      {{ tile('Écoulé', duration(live.elapsed)) }} {{ tile('Restant', duration(live.left)) }}
+      {{ tile('Dernier succès', live.success|local_timestamp if live.success else '—') }}
+      {{ tile('Prochain relevé estimé', live.due|local_timestamp) }}
+      {% if live.error %}<p class="live-note">{{ live.error }}</p>{% endif %}
+      <form method="post"><input type="hidden" name="id" value="{{ live.id }}">
+        <input type="hidden" name="generation" value="{{ live.generation }}">{{ confirm('Forcer l’arrêt','stop') }}</form>
+    </section>
+  {% else %}<p>Aucun live en cours.</p>{% endfor %}
+  <div class="stream-columns">
+    <section class="studio-controls">
+      <h2>Accès et consommation</h2>
+      <form method="post">
+        <label>Ouverture<select name="mode">{% for key,label in modes.items() %}<option value="{{ key }}" {% if prefs.mode==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label>Capacité simultanée<input type="number" min="1" max="50" name="capacity" required value="{{ prefs.capacity }}"></label>
+        {% for key,title,values in [('hours','Quota en heures sur 24 h',[2,4,6,8]),('interval_s','Intervalle en secondes',[60,90,120])] %}
+        <label>{{ title }}<select name="{{ key }}">{% for n in values %}<option {% if prefs[key]==n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+        {% endfor %}
+        <p>Une baisse de capacité bloque les nouveaux départs. Le quota réduit peut écourter les lives. La fréquence s’applique aux échéances à venir.</p>
+        {{ confirm('Appliquer les paramètres') }}
+      </form>
+    </section>
+    <section class="studio-controls">
+      <h2>Autorisations individuelles</h2>
+      <form method="post">
+        <a href="/admin/utilisateurs">Consulter les identifiants</a>
+        <label>Identifiant numérique du compte<input name="account" type="number" min="1" required></label>
+        <label>Décision<select name="action"><option value="allow">Autoriser la bêta</option><option value="remove">Retirer de la bêta</option><option value="suspend">Suspendre</option><option value="restore">Rétablir</option></select></label>
+        <p>La perte d’accès clôture le live et révoque le lien privé.</p>{{ confirm('Valider la décision') }}
+      </form>
+      <h3>Liste des exceptions</h3>
+      {% for member in members %}<p>N° {{ member.id }} · {{ member.username }} · {{ 'Bêta' if member.beta }} {{ 'Suspendu' if member.suspended }}</p>{% else %}<p>Aucune exception.</p>{% endfor %}
+    </section>
+  </div>
+  <form method="post" class="studio-player emergency"><strong>Arrêt d’urgence</strong>
+    <p>Clôture tous les lives, révoque les liens et désactive le Studio. Le suivi normal continue.</p>
+    {{ confirm('Tout désactiver','off') }}
+  </form>
+</div>
+{% endblock %}
