@@ -3,7 +3,7 @@ const {chromium} = require("playwright-core");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const out = path.join(__dirname,"captures");
+const out = process.env.STUDIO_PHASE2_OUT || path.join(__dirname,"captures");
 const fixture = file=>fs.readFileSync(".pytest_cache/"+file,"utf8");
 const live = JSON.parse(fixture("live.json"));
 const studio = fixture("studio.html").replace(/data-config='[^']*'/,"data-config='"+JSON.stringify({...live.config,hours:"4"})+"'");
