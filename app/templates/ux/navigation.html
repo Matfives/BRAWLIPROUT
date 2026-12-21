@@ -50,6 +50,7 @@
     {% else %}
       <a href="/connexion">{{ glyph('user') }}Connexion</a>
     {% endif %}
+    <a href="/streaming"{% if path == '/streaming' %} aria-current="page"{% endif %}>{{ glyph('live') }}Streaming Studio</a>
     <h2>Explorer</h2>
     {% for entry in explore %}
       {% if selected or loop.index <= 2 %}{{ item(entry) }}

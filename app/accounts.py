@@ -420,6 +420,11 @@ def save_primary_profile(
             """,
             (normalize_tag(tag), name, expected_tag, _digest(token), int(time())),
         )
+        if updated.rowcount and expected_tag != normalize_tag(tag):
+            from app.stream_policy import disconnect
+            owner = connection.execute("SELECT account_id FROM brawliprout_sessions WHERE token_hash=?",
+                                       (_digest(token),)).fetchone()
+            disconnect(connection, owner[0])
         return updated.rowcount == 1
 
 

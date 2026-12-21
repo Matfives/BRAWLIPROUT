@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Streaming Studio · Brawliprout{% endblock %}
+{% block page_scripts %}
+<link rel="stylesheet" href="/static/studio.css">
+<link rel="stylesheet" href="/static/overlay.css">
+<script defer src="/static/overlay.js"></script>
+<script defer src="/static/studio.js"></script>
+{% endblock %}
+{% block content %}
+<div class="studio">
+  {% if rights.admin %}<a class="brawler-link" href="/admin/streaming/pilotage">Pilotage Streaming →</a>{% endif %}
+  <header><h1>Streaming <span>Studio</span></h1><small>Gratuit</small></header>
+  {% include "streaming/guide.html" %}
+  <div class="live-grid" id="live-quota"></div>
+  <p id="quota-note" class="live-note"></p>
+  <section class="studio-player" aria-label="Profil du streamer">
+    {{ game_icon(streamer.avatar, streamer.name or '?', 68) }}
+    <div><h2>{{ streamer.name or 'Profil en attente' }}</h2>
+      <p>{{ streamer.tag or 'Choisis un profil' }}</p>
+      <small id="live-observed">{% if streamer.observed %}Relevé du {{ streamer.observed|paris_datetime }}{% endif %}</small>
+    </div>
+    {% for label, key in [('Trophées','trophies'),('Prestige','prestige'),('Classé','rank'),('ELO','elo')] %}
+    {% set value = streamer[key] %}
+    <div><small>{{ label }}</small><strong data-live="{{ key }}">{{ value|format_number if value is integer else value or '—' }}</strong></div>
+    {% endfor %}
+    {% if rights.admin %}<form method="get">
+      <label for="stream-tag">Tag du joueur</label>
+      <div><input id="stream-tag" name="tag" maxlength="32" required value="{{ streamer.tag }}" placeholder="#TAG" pattern="#?[A-Za-z0-9]+">
+      <button>Choisir</button></div>
+    </form>{% endif %}
+    {% if not streamer.observed %}<p id="cache-hint">Profil en attente du prochain relevé.</p>{% endif %}
+  </section>
+  <div class="studio-workspace">
+    <section class="studio-preview" aria-label="Aperçu de la source">
+      <header><h2>Aperçu</h2><output id="dimensions"></output></header>
+      <div class="studio-stage"><div id="stream-frame">{% include "streaming/canvas.html" %}</div></div>
+      <div class="studio-actions">
+        <button id="apply-overlay" type="button">Appliquer les modifications</button>
+        <button id="issue-link" type="button">{{ 'Régénérer' if active else 'Créer' }} l’URL OBS</button>
+        <button id="revoke-link" type="button" {% if not active %}disabled{% endif %}>Révoquer</button>
+      </div>
+      <div id="secret-link" hidden><label>URL privée · à conserver maintenant<input readonly autocomplete="off"></label>
+        <button type="button" id="copy-link">Copier</button></div>
+      <p id="studio-feedback" role="status">{{ 'URL active' if active else 'URL inactive' }} · Source Navigateur OBS · Synchronisation toutes les 5 s</p>
+      <details open><summary>Tester une animation</summary>
+        <p>Démonstration locale · Les exemples restent dans cet aperçu.</p>
+        <div class="studio-actions" id="demo-events"></div><p id="demo-status" role="status"></p>
+      </details>
+      <section id="live-panel" aria-label="Session de streaming">
+        <header><h2>Session</h2><strong id="live-state">Synchronisation…</strong></header>
+        <div class="live-grid" id="live-timing"></div>
+        <p id="live-error" role="status"></p>
+        <div class="studio-actions">
+          {% for action, label in [('start','Démarrer'),('stop','Terminer'),('reset','Réinitialiser'),('extend','Prolonger +1 h'),('refresh','Actualiser les statistiques')] %}
+            <button type="button" data-command="{{ action }}" disabled>{{ label }}</button>
+          {% endfor %}
+        </div>
+        <div id="live-stats"></div>
+      </section>
+    </section>
+    <form class="studio-controls" id="studio-config" data-models='{{ models|tojson }}' data-config='{{ settings|tojson }}' data-csrf="{{ csrf_token }}">
+      <fieldset><legend>Modèle</legend>
+        <div class="studio-choices">
+        {% for key,label in [('trophies','Trophées'),('ranked','Classé'),('goal','Objectif'),('mixed','Mixte')] %}
+          <label><input type="radio" name="model" value="{{ key }}" {% if loop.first %}checked{% endif %}>{{ label }}</label>
+        {% endfor %}
+        </div>
+        <label>Disposition<select name="layout">
+          <option value="banner">Bandeau horizontal</option><option value="card">Carte compacte</option>
+          <option value="panel">Panneau vertical</option><option value="minimal">Minimaliste</option>
+        </select></label>
+      </fieldset>
+      <fieldset id="stream-fields"><legend>Indicateurs</legend><div class="studio-choices"></div></fieldset>
+      <fieldset id="stream-goal" hidden><legend>Objectif</legend>
+        <label>Barre de progression<select name="bar"><option value="dynamic">Dynamique</option><option value="gold">Brawliprout Gold</option><option value="neon">Ranked Neon</option><option value="rainbow">Multicolore</option><option value="custom">Personnalisée</option></select></label>
+        <div class="studio-actions">
+          <button type="button" data-add="500">+500 trophées</button>
+          <button type="button" data-add="1000">+1000 trophées</button>
+        </div>
+        <label>Titre<input name="caption" maxlength="42" placeholder="ROAD TO 54K"></label>
+        <label>Mesure<select name="metric">
+        {% for key,label in [('trophies','Trophées'),('elo','ELO'),('prestige','Prestige'),('wins','Victoires')] %}
+          <option value="{{ key }}">{{ label }}</option>
+        {% endfor %}</select></label>
+        <div class="studio-choices">
+          <label>Départ<input name="start" type="number" min="0" max="999999999" value="0" required></label>
+          <label>Cible<input name="target" type="number" min="1" max="999999999" placeholder="À définir" required></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>Apparence</legend>
+        <div class="studio-choices"><label>Accent<input type="color" name="color" value="#ffca48"></label>
+          <label>Fin de barre<input type="color" name="endColor" value="#ff7237"></label></div>
+        <label>Animations<select name="motion"><option value="off">Désactivées</option><option value="light" selected>Légères</option><option value="dynamic">Dynamiques</option></select></label>
+        <label>Alignement<select name="align"><option value="start">Gauche</option><option value="center">Centré</option><option value="end">Droite</option></select></label>
+        {% for key,label,min,max,value,unit in [('size','Taille générale',50,180,100,'%'),('font','Texte',14,32,20,'px'),('gap','Espacement',4,24,12,'px'),('radius','Arrondis',0,40,18,'px'),('border','Bordure',0,5,1,'px'),('opacity','Opacité du fond',0,100,92,'%')] %}
+        <label>{{ label }} <output data-unit="{{ unit }}"></output><input type="range" name="{{ key }}" min="{{ min }}" max="{{ max }}" value="{{ value }}"></label>
+        {% endfor %}
+        <label>Durée au démarrage (heures)<select name="hours"><option>2</option><option selected>4</option><option>6</option><option>8</option></select></label>
+      </fieldset>
+    </form>
+  </div>
+  <section class="live-history">
+    <h2>Historique des sessions</h2>
+    <p>Les bilans restent disponibles après la fin du live.</p>
+    <div id="live-list"></div>
+    <button id="older-lives" type="button" hidden>Voir les sessions précédentes</button>
+    <p id="history-status" role="status"></p>
+  </section>
+</div>
+{% endblock %}

@@ -1,5 +1,6 @@
 """Vérifie les données fictives et les requêtes du scénario Compose HTTPS."""
 
+import json
 import ssl
 import sys
 from contextlib import closing
@@ -8,6 +9,8 @@ from http.client import HTTPConnection, HTTPSConnection
 from urllib.parse import urlencode
 
 CA_FILE = "/test-ca.crt"
+# Valeur déterministe réservée au réseau Compose jetable.
+FIXTURE_BEARER = sha256(b"compose-https-overlay").hexdigest()[:43]
 PROBE_USER = "ProxyFictif"
 TAG = "#8HTTPS"
 BATTLE = {
@@ -18,10 +21,27 @@ BATTLE = {
 
 
 def seed_archive():
+    import secrets
+    from app import accounts, stream_engine, stream_policy
+    from app.admin_access import set_admin
+    from app.sqlite_backup import STREAM_SCHEMA
     from app.battle_archive import save_battles
     from app.config import load_database_path
 
-    assert save_battles(load_database_path(), TAG, [BATTLE]) == 1, "La partie fictive n’a pas été archivée."
+    path = load_database_path()
+    login = accounts.create_account(path, "StudioTest", secrets.token_urlsafe(24))
+    assert accounts.save_primary_profile(path, login, TAG, "Fictif")
+    account = set_admin(path, "StudioTest", enabled=True)
+    config = dict(model="goal", layout="banner", align="center", motion="off", bar="gold",
+                  metric="trophies", caption="TemoinHTTPSStudio", start=0, target=100, size=100,
+                  font=20, gap=12, border=1, radius=18, opacity=92, color="#ffca48", endColor="#ff7237",
+                  fields=["goal"], hours="4")
+    with stream_engine.transaction(path) as db:
+        stream_policy.migrate(db)
+        db.execute(STREAM_SCHEMA)
+        db.execute("INSERT INTO stream_overlays VALUES(?,?,?,?)",
+                   (account, TAG, json.dumps(config), sha256(FIXTURE_BEARER.encode()).hexdigest()))
+    assert save_battles(path, TAG, [BATTLE]) == 1, "La partie fictive n’a pas été archivée."
 
 
 def check_archive():
@@ -72,6 +92,11 @@ def login_probe(connection):
 def probe_client(hostname, caddy_ip, backend_ip=None):
     with closing(FixtureTLSConnection(hostname, caddy_ip, CA_FILE)) as connection:
         login_probe(connection)
+        connection.request("GET", "/overlay/state", headers={"Authorization": "Bearer " + FIXTURE_BEARER})
+        with connection.getresponse() as response:
+            assert response.status == 200 and response.getheader("Cache-Control") == "no-store"
+            assert response.getheader("Referrer-Policy") == "no-referrer"
+            assert json.loads(response.read())["config"]["caption"] == "TemoinHTTPSStudio"
     if backend_ip:
         with closing(HTTPConnection(backend_ip, 8000, timeout=5)) as connection:
             login_probe(connection)

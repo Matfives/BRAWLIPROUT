@@ -28,7 +28,7 @@ _TABLE = """
 LAST_ADMIN_MESSAGE = "Attribue les droits administrateur à un autre compte avant de supprimer celui-ci."
 _PRIVATE_TABLES = (
     "brawliprout_sessions", "brawliprout_favorites", "brawliprout_admins", "account_prestige_goals",
-    "account_skin_declarations", "brawliprout_account_email_changes", "brawliprout_account_deletions",
+    "stream_access", "stream_sessions", "stream_overlays", "account_skin_declarations", "brawliprout_account_email_changes", "brawliprout_account_deletions",
 )
 
 
@@ -94,7 +94,7 @@ def _require_confirmation(text: str) -> None:
         raise SecurityError("Saisis exactement SUPPRIMER pour confirmer.")
 
 
-def _erase_account(connection: sqlite3.Connection, current: _Credentials) -> DeletedAccount:
+def _erase_account(connection: sqlite3.Connection, current: _Credentials, now: int) -> DeletedAccount:
     account_id = current.account_id
     _allow_deletion(connection, account_id)
     if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
@@ -111,6 +111,8 @@ def _erase_account(connection: sqlite3.Connection, current: _Credentials) -> Del
         """,
         (account_id, account_id, account_id, email_key, codes.REGISTRATION, codes.PASSWORD_RESET),
     )
+    from app.stream_policy import retain_usage
+    retain_usage(connection, account_id, email_key, now)
     connection.execute("DELETE FROM brawliprout_accounts WHERE id = ?", (account_id,))
 
     # Vérifie les tables privées connues même si une ancienne installation avait
@@ -249,7 +251,7 @@ class AccountDeletion:
                 ip, account_id=current.account_id,
             )
             if proof is not None:
-                return _erase_account(connection, current)
+                return _erase_account(connection, current, now)
         if delay:
             raise SecurityError("Trop de tentatives de vérification. Réessaie plus tard.", 429, retry_after=delay)
         raise SecurityError("Le code est incorrect ou n’est plus actif.", 422)
@@ -261,4 +263,4 @@ class AccountDeletion:
             current = _session_credentials(connection, token, now)
             if current != checked or current.verified_email is not None:
                 raise SecurityError("Ton compte nécessite une confirmation par email.", 409)
-            return _erase_account(connection, current)
+            return _erase_account(connection, current, now)
