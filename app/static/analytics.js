@@ -20,7 +20,7 @@
       website: config.dataset.website,
       hostname: location.hostname,
       url: config.dataset.path,
-      title: 'Brawliprout',
+      title: config.dataset.brand,
       referrer,
       language: navigator.language,
       screen: `${screen.width}x${screen.height}`,

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% from 'trophy_map_components.html' import map_image, map_metrics, map_preview_figure with context %}
 
-{% block title %}{{ page_title }} — BRAWLIPROUT{% endblock %}
+{% block title %}{{ page_title }} — {{ site_brand.name }}{% endblock %}
 
 {% block content %}
   {% set legacy_maps = false %}

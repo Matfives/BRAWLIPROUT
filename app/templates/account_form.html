@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% set heading = 'Se connecter' %}
 
-{% block title %}{{ heading }} — BRAWLIPROUT{% endblock %}
+{% block title %}{{ heading }} — {{ site_brand.name }}{% endblock %}
 {% block navigation %}<a href="{{ url_for('home').path }}">Rechercher un joueur</a>{% endblock %}
 
 {% block content %}
@@ -26,7 +26,7 @@
       {% if return_dashboard %}<input type="hidden" name="retour" value="profil">{% endif %}
       {% if return_settings %}<input type="hidden" name="retour" value="parametres">{% endif %}
       <div class="roster-filter">
-        <label for="account-username">Pseudo Brawliprout</label>
+        <label for="account-username">Pseudo {{ site_brand.name }}</label>
         <div class="roster-search-box">
           <input id="account-username" name="username" value="{{ username }}" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required>
         </div>

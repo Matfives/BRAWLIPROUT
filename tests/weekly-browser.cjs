@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
   const browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || "msedge"});
   const out = process.env.WEEKLY_OUTPUT || ".pytest_cache";
   try {
-    for (const width of [1280,390,320]) {
+    for (const width of [1280,390,320,768,1024,1920]) {
       const page = await browser.newPage({viewport:{width,height:840},isMobile:width<500,hasTouch:width<500});
       page.setDefaultTimeout(5000);
       await page.route("**/*", route => {
@@ -23,6 +23,8 @@ const assert = require("node:assert/strict");
         const waiting = page.waitForEvent("download");
         await page.click("#wk-download");
         const download = await waiting;
+        assert.equal(download.suggestedFilename(), await page.locator(".weekly canvas").evaluate(
+          ({dataset:d}) => "bstracker-"+d.kind+"-"+d.tag.slice(1)+"-"+d.date+".png"));
         const png = fs.readFileSync(await download.path());
         assert.equal(png.toString("ascii",1,4),"PNG");
         assert.equal(png.readUInt32BE(16),1080);
@@ -46,6 +48,13 @@ const assert = require("node:assert/strict");
           configurable:true, value:{writeText: async value=>window.copied=value}
         }));
         await page.click("#wk-copy");
+        await page.evaluate(()=>Object.defineProperty(navigator,"share",{
+          configurable:true, value:async data=>window.shared=data
+        }));
+        await page.click("#wk-share");
+        const shared = await page.evaluate(()=>window.shared);
+        assert.ok(shared.title.startsWith("BSTracker · ") && shared.text.includes("BSTracker"));
+        assert.equal(shared.url,await page.evaluate(()=>window.copied));
         await page.evaluate(()=>{
           Object.defineProperty(navigator,"share",{value:undefined,configurable:true});
           Object.defineProperty(navigator,"clipboard",{value:undefined});

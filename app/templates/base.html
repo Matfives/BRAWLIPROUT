@@ -4,7 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1{% if ux_v2 %}, viewport-fit=cover{% endif %}">
   <meta name="color-scheme" content="dark">
-  <title>{% block title %}BRAWLIPROUT — Mon tracker Brawl Stars{% endblock %}</title>
+  <title>{% block title %}{{ site_brand.name }} — Mon tracker Brawl Stars{% endblock %}</title>
+  <link rel="apple-touch-icon" href="{{ site_brand.icon }}">
+  {% set description = public_description(request) %}
+  {% if description %}
+  <meta name="description" content="{{ description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ site_brand.name }}">
+  <meta property="og:title" content="{{ self.title() }}">
+  <meta property="og:description" content="{{ description }}">
+  {% if site_brand.hostname %}
+  {% set canonical = site_brand.url ~ request.scope.path %}
+  <link rel="canonical" href="{{ canonical }}">
+  <meta property="og:url" content="{{ canonical }}">
+  <meta property="og:image" content="{{ site_brand.url ~ site_brand.preview }}">
+  <meta property="og:image:alt" content="{{ site_brand.name }} — {{ site_brand.slogan }}">
+  <meta name="twitter:card" content="summary_large_image">
+  {% endif %}
+  {% endif %}
   <link rel="icon" href="{{ url_for('static', path='favicon.svg').path }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', path='style.css').path }}">
   <script src="/static/game-images.js" defer></script>
@@ -12,7 +29,7 @@
   {% if signed_in_account %}<script src="{{ url_for('static', path='account-menu.js').path }}" defer></script>{% endif %}
   {% if umami %}
   <script id="brawl-analytics" src="{{ url_for('static', path='analytics.js').path }}" defer
-          data-website="{{ umami.website }}" data-path="{{ umami.path }}" data-domains="{{ umami.domains }}"></script>
+          data-brand="{{ site_brand.name }}" data-website="{{ umami.website }}" data-path="{{ umami.path }}" data-domains="{{ umami.domains }}"></script>
   {% endif %}
   {% set workspace = ux_v2 and not needs_player and board is undefined and (request.url.path != '/' or signed_in_account) %}
   {% if ux_v2 and (board is defined or overview is defined or chart) %}<script defer src="/static/insights.js"></script>{% endif %}
@@ -56,9 +73,8 @@
     {% include 'ux/navigation.html' %}
   {% else %}
   <header class="site-header shell">
-    <a class="brand" href="{{ url_for('home').path }}" aria-label="BRAWLIPROUT, accueil">
-      <span class="brand-mark" aria-hidden="true">B<span>!</span></span>
-      <span>BRAWLI<span class="brand-accent">PROUT</span><small>MON TRACKER BRAWL STARS</small></span>
+    <a class="brand" href="{{ url_for('home').path }}" aria-label="{{ site_brand.name }}, accueil">
+      {% include "wordmark.html" %}
     </a>
     <div class="header-actions">
       <nav class="site-nav" aria-label="Navigation principale">
@@ -90,8 +106,9 @@
   </main>
 
   <footer class="site-footer shell">
-    <span>BRAWLIPROUT <span class="footer-dot">·</span> Ton carnet de jeu personnel</span>
-    <span>Contenu de fans indépendant de Supercell. <a href="https://supercell.com/en/fan-content-policy/fr/">Règlement des contenus de fans</a></span>
+    <span>{{ site_brand.name }} <span class="footer-dot">·</span> {{ site_brand.slogan }}</span>
+    <span>Service communautaire gratuit et indépendant, non officiel, non affilié à Supercell et non approuvé par Supercell.
+      {% if site_brand.contact %}<a href="mailto:{{ site_brand.contact }}">Contact</a> · {% endif %} <a href="https://supercell.com/en/fan-content-policy/fr/">Règlement des contenus de fans</a></span>
   </footer>
 </body>
 </html>

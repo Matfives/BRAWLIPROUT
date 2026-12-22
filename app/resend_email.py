@@ -10,19 +10,20 @@ import httpx
 from email_validator import validate_email
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from app.brand import site_brand
 from app.config import ROOT_DIR, ConfigurationError
 from app.email_verification import EmailCodeDeliveryError, EmailVerificationError, RESEND_SECONDS, normalize_email
 
 RESEND_URL = "https://api.resend.com/emails"
 RESEND_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
-SUBJECT = "Ton code de vérification Brawliprout"
-PASSWORD_RESET_SUBJECT = "Réinitialise ton mot de passe Brawliprout"
-PASSWORD_CHANGED_SUBJECT = "Ton mot de passe Brawliprout a été modifié"
-VERIFY_ADDRESS_SUBJECT = "Vérifie ta nouvelle adresse email Brawliprout"
-CONFIRM_ADDRESS_CHANGE_SUBJECT = "Confirme le changement de ton adresse email Brawliprout"
-ADDRESS_CHANGED_SUBJECT = "Ton adresse email Brawliprout a été modifiée"
-DELETION_CODE_SUBJECT = "Confirme la suppression de ton compte Brawliprout"
-ACCOUNT_DELETED_SUBJECT = "Ton compte Brawliprout a été supprimé"
+SUBJECT = f"Ton code de vérification {site_brand.name}"
+PASSWORD_RESET_SUBJECT = f"Réinitialise ton mot de passe {site_brand.name}"
+PASSWORD_CHANGED_SUBJECT = f"Ton mot de passe {site_brand.name} a été modifié"
+VERIFY_ADDRESS_SUBJECT = f"Vérifie ta nouvelle adresse email {site_brand.name}"
+CONFIRM_ADDRESS_CHANGE_SUBJECT = f"Confirme le changement de ton adresse email {site_brand.name}"
+ADDRESS_CHANGED_SUBJECT = f"Ton adresse email {site_brand.name} a été modifiée"
+DELETION_CODE_SUBJECT = f"Confirme la suppression de ton compte {site_brand.name}"
+ACCOUNT_DELETED_SUBJECT = f"Ton compte {site_brand.name} a été supprimé"
 TEST_CODE = "000123"
 TEMPLATES = Environment(
     loader=FileSystemLoader(ROOT_DIR / "app" / "templates" / "email"),
@@ -49,7 +50,10 @@ def _sender_address() -> str:
             sender = validate_email(
                 value.strip(), allow_display_name=True, allow_smtputf8=False, check_deliverability=False,
             )
-            return str(Address(display_name=sender.display_name or "", addr_spec=sender.ascii_email))
+            name = sender.display_name
+            if not name or name.casefold() == "brawliprout":
+                name = site_brand.name
+            return str(Address(display_name=name, addr_spec=sender.ascii_email))
         except ValueError:
             pass
     raise ConfigurationError("Renseigne une adresse d’expédition valide dans BRAWL_EMAIL_FROM.")
@@ -146,8 +150,8 @@ class ResendEmailSender:
             "from": self._sender,
             "to": [recipient],
             "subject": subject,
-            "html": TEMPLATES.get_template("verification.html").render(**context),
-            "text": TEMPLATES.get_template("verification.txt").render(**context),
+            "html": TEMPLATES.get_template("verification.html").render(site_brand=site_brand, **context),
+            "text": TEMPLATES.get_template("verification.txt").render(site_brand=site_brand, **context),
         }
         headers = {
             "Authorization": f"Bearer {self._api_key}",
@@ -174,7 +178,7 @@ class ResendEmailSender:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = _TestCommandParser(description="Envoie un email de test Brawliprout avec un code fictif.")
+    parser = _TestCommandParser(description=f"Envoie un email de test {site_brand.name} avec un code fictif.")
     parser.add_argument("--to", required=True, metavar="ADRESSE", help="Destinataire unique du test.")
     parser.add_argument("--send", required=True, action="store_true", help="Confirme l’envoi réel du message de test.")
     args = parser.parse_args(argv)

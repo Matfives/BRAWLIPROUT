@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from app.brand import public_description, site_brand
 from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
 from app.account_prestige_trophies import (
     AccountPrestigeTrophyHistory, prestige_trophy_total, read_account_prestige_trophy_history,
@@ -127,7 +128,7 @@ async def lifespan(app: FastAPI):
         await collector.aclose()
 
 
-app = FastAPI(title="BRAWLIPROUT", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app = FastAPI(title=site_brand.name, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.state.collector = Collector(load_database_path())
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="static")
 
@@ -135,6 +136,9 @@ app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="s
 @app.middleware("http")
 async def protect_account_responses(request: Request, call_next):
     response = await call_next(request)
+    if response.status_code != 200 or not public_description(request):
+        if not request.scope["path"].startswith("/static/") or request.scope["query_string"]:
+            response.headers["X-Robots-Tag"] = "noindex, nofollow"
     if getattr(request.state, "account_session", None) is not None:
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -151,6 +155,7 @@ async def invalid_request(_request: Request, _error: RequestValidationError) -> 
 
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context])
 templates.env.globals.update(
+    site_brand=site_brand, public_description=public_description,
     ux_v2=os.getenv("BRAWL_UX_V2", "1") != "0",
     cached_club_tag=cached_club_tag, cached_icon=cached_icon, game_image=game_image, rank_info=rank_info,
     brawler_display_name=brawler_display_name, brawler_portrait_path=brawler_portrait_path, player_url=player_url,

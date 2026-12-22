@@ -8,7 +8,7 @@ from contextlib import closing
 import httpx
 import pytest
 
-from app import accounts, resend_email
+from app import accounts, brand, resend_email
 from app.config import ConfigurationError
 from app.email_verification import (
     EmailCodeDeliveryError,
@@ -27,6 +27,8 @@ ACK = {"id": "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794"}
 
 @pytest.fixture
 def configured(monkeypatch):
+    monkeypatch.delenv("BRAWL_HOSTNAME", raising=False)
+    monkeypatch.setattr(resend_email, "site_brand", brand.load_brand())
     monkeypatch.setenv("BRAWL_EMAIL_PROVIDER", "resend")
     monkeypatch.setenv("RESEND_API_KEY", API_KEY)
     monkeypatch.setenv("BRAWL_EMAIL_FROM", SENDER)
@@ -53,14 +55,34 @@ def test_sends_one_recipient_and_both_message_formats_with_leading_zeros(configu
     assert request.extensions["timeout"] == {"connect": 3.0, "read": 8.0, "write": 8.0, "pool": 8.0}
     payload = json.loads(request.content)
     assert set(payload) == {"from", "to", "subject", "html", "text"}
-    assert payload["from"] == SENDER and payload["to"] == [RECIPIENT]
-    assert payload["subject"] == "Ton code de vérification Brawliprout"
+    assert payload["from"] == "BSTracker <noreply@mail.brawliprout.fr>" and payload["to"] == [RECIPIENT]
+    assert payload["subject"] == "Ton code de vérification BSTracker"
     assert f">{CODE}</strong>" in payload["html"] and f"\n{CODE}\n" in payload["text"]
     assert "5 minutes" in payload["html"] and "indépendant de Supercell" in payload["text"]
     assert "<script" not in payload["html"] and "Message de test" not in payload["html"] + payload["text"]
     assert re.findall(r'href="([^"]+)"', payload["html"]) == ["https://brawliprout.fr"]
     for value in (API_KEY, CODE, RECIPIENT):
         assert value not in caplog.text
+
+
+def test_new_site_keeps_verified_sender_and_codes(configured, monkeypatch):
+    monkeypatch.setenv("BRAWL_HOSTNAME", "bstracker.fr")
+    monkeypatch.setattr(resend_email, "site_brand", brand.load_brand())
+    messages = []
+
+    def handle(request):
+        messages.append(json.loads(request.content))
+        return httpx.Response(200, json=ACK)
+
+    sender = _sender(handle)
+    sender.send_code(RECIPIENT, CODE)
+    sender.send_password_reset_code(RECIPIENT, CODE)
+    assert len(messages) == 2
+    for message in messages:
+        assert message["from"] == "BSTracker <noreply@mail.brawliprout.fr>"
+        assert re.findall(r'href="([^"]+)"', message["html"]) == ["https://bstracker.fr"]
+        assert "https://bstracker.fr" in message["text"]
+        assert all(CODE in message[key] and "Brawliprout" not in message[key] for key in ("html", "text"))
 
 
 def test_sends_the_recovery_code_and_password_change_notification(configured, caplog):
@@ -76,14 +98,14 @@ def test_sends_the_recovery_code_and_password_change_notification(configured, ca
         sender.send_password_changed(RECIPIENT)
     code_mail, notification = payloads
     assert code_mail["to"] == notification["to"] == [RECIPIENT]
-    assert code_mail["subject"] == "Réinitialise ton mot de passe Brawliprout"
+    assert code_mail["subject"] == "Réinitialise ton mot de passe BSTracker"
     assert f">{CODE}</strong>" in code_mail["html"] and f"\n{CODE}\n" in code_mail["text"]
     for template in ("html", "text"):
         assert "5 minutes" in code_mail[template] and "Ton mot de passe reste inchangé" in code_mail[template]
         assert "ne communique jamais ce code" in code_mail[template]
         assert CODE not in notification[template]
         assert "modifié" in notification[template] and "sessions" in notification[template]
-    assert notification["subject"] == "Ton mot de passe Brawliprout a été modifié"
+    assert notification["subject"] == "Ton mot de passe BSTracker a été modifié"
     assert all(value not in caplog.text for value in (API_KEY, CODE, RECIPIENT))
 
 

@@ -5,7 +5,7 @@
   <a class="ranked-reset" href="{{ url_for('public_ranked_history', tag=tag[1:]).path }}">Son classé</a>
 {%- endmacro %}
 
-{% block title %}{{ lookup_error_title or profile.name }} — BRAWLIPROUT{% endblock %}
+{% block title %}{{ lookup_error_title or profile.name }} — {{ site_brand.name }}{% endblock %}
 {% block navigation %}<a href="{{ url_for('home').path }}">Rechercher un joueur</a>{% endblock %}
 
 {% block content %}

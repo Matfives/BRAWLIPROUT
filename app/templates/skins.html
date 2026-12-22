@@ -2,7 +2,7 @@
 {% from 'battle_filters.html' import filter_select %}
 {% from 'brawler_portrait.html' import portrait with context %}
 
-{% block title %}Catalogue des skins — BRAWLIPROUT{% endblock %}
+{% block title %}Catalogue des skins — {{ site_brand.name }}{% endblock %}
 {% block navigation %}
 {% if show_collection %}<a href="{{ player_url('dashboard') }}">Retour au tableau de bord</a>
 {% else %}<a href="{{ url_for('home').path }}">Rechercher un joueur</a>{% endif %}

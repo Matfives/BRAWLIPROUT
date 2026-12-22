@@ -1,10 +1,10 @@
 {% from "ux/components.html" import glyph %}
 {% from "brawler_portrait.html" import portrait with context %}
 <div class="welcome">
-  {% if account_deleted %}<p class="registration-status settings-success" role="status">Ton compte Brawliprout a été supprimé.</p>{% endif %}
+  {% if account_deleted %}<p class="registration-status settings-success" role="status">Ton compte {{ site_brand.name }} a été supprimé.</p>{% endif %}
   <section class="welcome-hero" aria-labelledby="page-title">
     <div>
-      <p class="eyebrow">{{ glyph('cup') }} Brawl Stars · Suivi gratuit</p>
+      <p class="eyebrow">{{ glyph('cup') }} {{ site_brand.slogan }}</p>
       <h1 id="page-title">Rechercher <span>un joueur</span></h1>
       <p id="player-search-help">Retrouve tes trophées, ton rang et tes meilleurs brawlers avec ton tag, avec ou sans #.</p>
       {% include 'player_search.html' %}

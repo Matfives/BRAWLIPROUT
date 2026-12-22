@@ -9,7 +9,7 @@
   {% if pending %}<input type="hidden" name="change_csrf" value="{{ change_csrf }}">{% endif %}
 {% endmacro %}
 
-{% block title %}Paramètres du compte — BRAWLIPROUT{% endblock %}
+{% block title %}Paramètres du compte — {{ site_brand.name }}{% endblock %}
 {% block page_scripts %}
   {% if edit or changing_email %}<script src="{{ url_for('static', path='registration.js').path }}" defer></script>{% endif %}
 {% endblock %}
@@ -31,7 +31,7 @@
         <div class="settings-owner">
           <span class="settings-avatar" aria-hidden="true">{{ account.username[0] | upper }}</span>
           <div>
-            <p class="settings-label">Pseudo Brawliprout</p>
+            <p class="settings-label">Pseudo {{ site_brand.name }}</p>
             <p class="settings-value">{{ account.username }}</p>
           </div>
         </div>

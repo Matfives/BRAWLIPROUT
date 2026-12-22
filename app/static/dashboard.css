@@ -178,7 +178,7 @@ a.db-club:hover { color:var(--ux-gold) }
   .db { --pad:16px; --ux-gap:12px }
   .ux2:has(.db) .ux-bar { flex-wrap:wrap; gap:8px; padding:9px 14px }
   .ux2:has(.db) .ux-brand span { display:none }
-  .ux2:has(.db) .ux-brand b { width:32px; height:32px; font-size:21px }
+  .ux2:has(.db) .ux-brand img { width:36px; height:36px }
   .db-identity { display:contents }
   .db-identity > .game-icon { margin-left:auto; width:34px; height:34px }
   .db-identity > div { flex:1 }

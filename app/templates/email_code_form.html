@@ -15,7 +15,7 @@
   <input type="hidden" name="action" value="{{ action }}">
 {% endmacro %}
 
-{% block title %}{{ heading }} — BRAWLIPROUT{% endblock %}
+{% block title %}{{ heading }} — {{ site_brand.name }}{% endblock %}
 {% block page_scripts %}<script src="{{ url_for('static', path='registration.js').path }}" defer></script>{% endblock %}
 {% block navigation %}<a href="{{ url_for('home').path }}">Rechercher un joueur</a>{% endblock %}
 
@@ -73,7 +73,7 @@
       {{ otp_field('Code de récupération' if is_reset else 'Code de vérification') }}
       {% if not is_reset %}
       <div class="roster-filter">
-        <label for="registration-username">Pseudo Brawliprout</label>
+        <label for="registration-username">Pseudo {{ site_brand.name }}</label>
         <div class="roster-search-box">
           <input id="registration-username" name="username" type="text" value="{{ username }}" autocomplete="username"
                  autocapitalize="none" spellcheck="false" minlength="3" maxlength="32" required aria-describedby="registration-username-help">

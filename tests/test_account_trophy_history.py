@@ -104,7 +104,7 @@ def test_account_page_renders_real_points_and_periods_without_the_api_token(arch
     recent = client.get("/local/trophees")
     assert recent.status_code == 200
     assert recent.headers["cache-control"] == "no-store"
-    assert "Évolution du compte — BRAWLIPROUT" in recent.text
+    assert "Évolution du compte — BSTracker" in recent.text
     assert 'href="?period=7" aria-current="page">7 jours</a>' in recent.text
     assert '<strong class="negative">−30 trophées</strong>' in recent.text
     assert recent.text.count('<circle class="chart-point"') == 2

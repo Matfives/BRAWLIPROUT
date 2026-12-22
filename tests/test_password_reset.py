@@ -106,7 +106,7 @@ def test_reset_password_ends_all_sessions_and_preserves_account_data(
     form = client.get(PATH)
     assert GENERIC in form.text and "j••••@example.com" in form.text and "Code envoyé" not in form.text
     assert "Réinitialiser mon mot de passe" in form.text and 'autocomplete="one-time-code"' in form.text
-    assert "Pseudo Brawliprout" not in form.text and 'id="brawl-analytics"' not in form.text
+    assert "Pseudo BSTracker" not in form.text and 'id="brawl-analytics"' not in form.text
     assert form.headers["cache-control"] == "no-store" and form.headers["referrer-policy"] == "no-referrer"
     assert all(value not in form.text for value in (EMAIL, "000042", NEW_PASSWORD, client.cookies[RESET_REQUEST_COOKIE]))
     assert b"000042" not in archive_path.read_bytes()

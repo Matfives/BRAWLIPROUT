@@ -100,7 +100,7 @@ def test_verified_deletion_erases_private_data_and_allows_clean_reregistration(
                  account_pages.CHALLENGE_COOKIE, account_pages.RESET_CONTEXT_COOKIE, account_pages.RESET_REQUEST_COOKIE):
         assert any(header.startswith(f'{name}=""') and "Max-Age=0" in header for header in expired_cookies)
     assert client.cookies.get(account_pages.SESSION_COOKIE) is None
-    assert "Ton compte Brawliprout a été supprimé" in client.get(HOME).text
+    assert "Ton compte BSTracker a été supprimé" in client.get(HOME).text
     assert client.get(PATH, follow_redirects=False).headers["location"] == LOGIN
     assert other.get(PATH, follow_redirects=False).headers["location"] == LOGIN
     assert _confirm(other, page, code).headers["location"] == LOGIN

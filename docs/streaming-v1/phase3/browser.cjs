@@ -27,7 +27,7 @@ async function run(browser) {
       await page.waitForSelector("#live-quota strong");
       assert.match(await page.locator("#quota-note").textContent(),/Places disponibles · 5 \/ 10/);
       assert.equal(await page.locator("#stream-tag").count(),0);
-      assert.equal(await page.locator(".ov-brand").textContent(),"BRAWLIPROUT.FR");
+      assert.equal(await page.locator(".ov-brand").textContent(),"BSTRACKER.FR");
       assert.equal(await page.locator("a[href^='/admin']").count(),0);
     }else{
       assert.equal(await page.locator("input[value=stop]").count(),5);

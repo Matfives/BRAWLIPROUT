@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% from 'table_sort.html' import sort_heading, sort_key %}
-{% block title %}{{ club.name if club else 'Clubs' }} — BRAWLIPROUT{% endblock %}
+{% block title %}{{ club.name if club else 'Clubs' }} — {{ site_brand.name }}{% endblock %}
 {% block navigation %}<a href="/">Joueurs</a>{% endblock %}
 {% macro rate(value) %}{{ value | format_percent if value is not none else '—' }}{% endmacro %}
 {% macro delta(value) %}<strong class="{{ 'positive' if value and value > 0 else 'negative' if value else 'muted' }}">{{ '%+d' | format(value) if value is not none else '—' }}</strong>{% endmacro %}

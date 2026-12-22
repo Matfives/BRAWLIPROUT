@@ -3,19 +3,19 @@ Message de test. Le code est fictif et aucune inscription n’est créée par ce
 
 {% endif -%}
 {% if email_action == 'deleted' -%}
-Ton compte Brawliprout a été supprimé.
+Ton compte {{ site_brand.name }} a été supprimé.
 
 Tes données personnelles de compte ont été supprimées et tes sessions ont été fermées. Ton compte Brawl Stars reste indépendant de cette opération.
 {% elif email_action == 'changed' -%}
-Ton adresse email Brawliprout a été modifiée.
+Ton adresse email {{ site_brand.name }} a été modifiée.
 
 L’adresse email de ton compte a été mise à jour. Tes autres sessions ont été fermées.
 
 Si tu n’es pas à l’origine du changement, vérifie la sécurité de ton compte.
 {% elif code is none -%}
-Ton mot de passe Brawliprout a été modifié.
+Ton mot de passe {{ site_brand.name }} a été modifié.
 
-{% if keep_current_session %}Tes autres sessions Brawliprout ont été fermées. Ta session actuelle a été renouvelée.{% else %}Les sessions de ton compte ont été fermées. Tu peux te reconnecter avec ton nouveau mot de passe.{% endif %}
+{% if keep_current_session %}Tes autres sessions {{ site_brand.name }} ont été fermées. Ta session actuelle a été renouvelée.{% else %}Les sessions de ton compte ont été fermées. Tu peux te reconnecter avec ton nouveau mot de passe.{% endif %}
 
 Si tu n’es pas à l’origine du changement, utilise « Mot de passe oublié ? » depuis la page de connexion pour récupérer ton compte.
 {% else -%}
@@ -23,16 +23,16 @@ Si tu n’es pas à l’origine du changement, utilise « Mot de passe oublié ?
 Tu as demandé à réinitialiser ton mot de passe.
 
 Voici ton code de récupération.{% elif email_action == 'old' -%}
-Confirme le changement d’adresse sur Brawliprout.
+Confirme le changement d’adresse sur {{ site_brand.name }}.
 
 Saisis ce code pour confirmer l’accès à ton adresse actuelle.{% elif email_action == 'new' -%}
-Vérifie ta nouvelle adresse email Brawliprout.
+Vérifie ta nouvelle adresse email {{ site_brand.name }}.
 
 Saisis ce code pour vérifier cette adresse email sur ton compte.{% elif email_action == 'delete' -%}
-Confirme la suppression de ton compte Brawliprout.
+Confirme la suppression de ton compte {{ site_brand.name }}.
 
-Saisis ce code dans les paramètres si tu veux confirmer la suppression définitive de ton compte Brawliprout.{% else -%}
-Bienvenue sur Brawliprout !
+Saisis ce code dans les paramètres si tu veux confirmer la suppression définitive de ton compte {{ site_brand.name }}.{% else -%}
+Bienvenue sur {{ site_brand.name }} !
 
 Pour terminer la création de ton compte, saisis le code suivant.{% endif %}
 
@@ -48,7 +48,7 @@ Ton mot de passe reste inchangé.
 {% endif -%}
 {% endif %}
 
-L’équipe Brawliprout
-https://brawliprout.fr
+L’équipe {{ site_brand.name }}
+{{ site_brand.url }}
 
-Brawliprout est un projet indépendant de Supercell.
+{{ site_brand.name }} est un projet indépendant de Supercell.

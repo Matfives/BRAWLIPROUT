@@ -1,11 +1,11 @@
 .ux2 {
   --ux-side: clamp(224px, 17.8vw, 276px);
-  --ux-bg: #0c0e12;
+  --ux-bg: var(--background);
   --ux-rail: #111318;
-  --ux-panel: #181b22;
+  --ux-panel: #1f232b;
   --ux-edge: #2a2e38;
   --ux-soft: #a7afc1;
-  --ux-gold: #ffcd53;
+  --ux-gold: #f6c344;
   --ux-gap: clamp(14px, 1.4vw, 24px);
   padding-left: var(--ux-side);
   background: var(--ux-bg);
@@ -17,8 +17,6 @@
 :where(.ux2) :where(.ux-find,[data-ux-menu],[data-close]) { color: inherit; background: none; border: 0; cursor: pointer }
 .ux-rail { position: fixed; inset: 0 auto 0 0; z-index: 4; width: var(--ux-side); background: var(--ux-rail); border-right: 1px solid var(--ux-edge); padding: 0 16px 24px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #414654 var(--ux-rail) }
 .ux-brand { display: flex; gap: 10px; align-items: center; font-size: 19px; font-weight: 900; letter-spacing: -.8px; min-height: 80px; padding-left: 8px }
-.ux-brand b { display: grid; place-items: center; background: var(--ux-gold); color: #141316; width: 37px; height: 37px; border-radius: 11px; font-size: 24px; font-weight: 950; letter-spacing: -2px; padding-right: 2px; transform: rotate(-6deg) }
-.ux-brand em { color: var(--ux-gold); font-style: normal }
 .ux2 :is(.ux-rail,.ux-dialog) nav h2 { font-size: 11px; color: #939bad; letter-spacing: .14em; text-transform: uppercase; margin: 30px 14px 12px; overflow-wrap: anywhere }
 .ux2 :is(.ux-rail,.ux-dialog) nav a { display: flex; gap: 13px; align-items: center; padding: 0 14px; min-height: 46px; border-radius: 10px; margin-block: 4px; font-size: 14px; font-weight: 550; color: #bdc3cf }
 .ux2 :is(.ux-rail,.ux-dialog) nav a:hover { background: #232731; color: white }

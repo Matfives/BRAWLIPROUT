@@ -1,11 +1,25 @@
+@font-face {
+  font-family: Montserrat;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("brand/montserrat.woff2") format("woff2");
+}
+.wordmark {
+  display: inline-block;
+  transform: skewX(-10deg);
+  font: 700 1.1em/1 Montserrat, "Segoe UI", sans-serif;
+  letter-spacing: -.045em;
+  color: #fff;
+}
+.wordmark em { color: #ffd700; font-style: normal; }
 :root {
   color-scheme: dark;
   --background: #111318;
-  --surface: #1b1e25;
+  --surface: #1f232b;
   --border: #2b2f38;
   --text: #f3f4f7;
   --muted: #a4a9b5;
-  --gold: #f5cb5c;
+  --gold: #f6c344;
   --green: #83dcb1;
   --red: #f599a6;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -22,10 +36,6 @@ p, h1, h2, h3 { margin: 0; }
 .shell { max-width: 1160px; margin-inline: auto; padding-inline: 32px; }
 .site-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 112px; border-bottom: 1px solid var(--border); }
 .brand { display: inline-flex; gap: 12px; align-items: center; font-size: 21px; font-weight: 850; letter-spacing: -.7px; }
-.brand-mark { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--gold); color: #191b21; font-size: 31px; font-weight: 950; transform: rotate(-5deg); letter-spacing: -3px; }
-.brand-mark span { font-size: 25px; padding-top: 3px; }
-.brand-accent { color: var(--gold); }
-.brand small { display: block; color: var(--muted); font-size: 9px; font-weight: 600; letter-spacing: 1.7px; margin-top: 0; }
 .header-actions { display: flex; align-items: center; gap: 16px; }
 .site-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .site-nav a { display: inline-block; padding: 8px 13px; border: 1px solid var(--border); border-radius: 8px; color: var(--gold); font-size: 13px; font-weight: 650; }
@@ -793,7 +803,7 @@ h1 > span { color: var(--gold); }
 .empty-icon { display: inline-flex; padding: 14px; border-radius: 16px; background: #242831; color: var(--muted); margin-bottom: 15px; }
 .empty-state h3 { font-size: 17px; font-weight: 600; }
 .empty-state p { font-size: 12px; color: var(--muted); margin: 8px auto 0; max-width: 430px; }
-.site-footer { display: flex; justify-content: space-between; gap: 12px; padding-block: 28px; margin-top: 25px; border-top: 1px solid #242831; color: var(--muted); font-size: 9px; }
+.site-footer { display: flex; justify-content: space-between; gap: 12px; padding-block: 28px; margin-top: 25px; border-top: 1px solid #242831; color: var(--muted); font-size: 12px; }
 .site-footer a { text-decoration: underline; text-underline-offset: .2em; }
 .footer-dot { color: #7f714a; margin-inline: 6px; }
 .skip-link { position: fixed; top: -70px; left: 20px; background: var(--gold); color: #17191e; padding: 10px 20px; z-index: 10; border-radius: 5px; }
@@ -821,9 +831,8 @@ h1 > span { color: var(--gold); }
   .header-actions { display: contents; }
   .site-nav { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; margin-top: 10px; }
   .account-sign-in, .account-menu { grid-column: 2; grid-row: 1; justify-self: end; }
+  .brand img { width: 38px; height: 38px; }
   .brand { font-size: 18px; gap: 9px; }
-  .brand small { font-size: 7px; }
-  .brand-mark { height: 38px; width: 38px; font-size: 27px; border-radius: 10px; }
   .site-nav a { padding: 7px 9px; font-size: 11px; text-align: center; }
   .intro { padding-block: 32px 26px; flex-direction: column; align-items: flex-start; gap: 20px; }
   h1 { letter-spacing: -1px; font-size: 32px; }
@@ -921,7 +930,6 @@ h1 > span { color: var(--gold); }
 }
 @media (max-width: 350px) {
   .site-header:has(.account-sign-in) .brand { gap: 6px; font-size: 15px; }
-  .site-header:has(.account-sign-in) .brand small { letter-spacing: 1px; }
   .account-sign-in { padding-inline: 8px; font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }

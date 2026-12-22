@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Récapitulatifs hebdomadaires · BRAWLIPROUT{% endblock %}
+{% block title %}Récapitulatifs hebdomadaires · {{ site_brand.name }}{% endblock %}
 {% block page_scripts %}
 <link rel="stylesheet" href="/static/weekly.css">
 <script src="/static/weekly.js" defer></script>
@@ -105,6 +105,7 @@
       <h2>Carte à partager</h2>
       {% if ux_v2 %}<p>PNG · 1 080 × 1 080 px</p>{% endif %}
       <canvas width="1080" height="1080" aria-label="Carte {{ kinds[kind] }} de {{ name }}"
+        data-brand="{{ site_brand.name }}" data-signature="{{ site_brand.signature }}" data-logo="{{ site_brand.logo }}"
         data-kind="{{ kind }}" data-name="{{ name }}" data-tag="{{ tag }}" data-period="{{ period }}"
         data-current="{{ '1' if day == current else '' }}" data-date="{{ day }}" data-link="{{ link }}"
         data-avatar="{{ avatar }}" data-emblem="{{ rank_info(ranks[-1])[1] if ranked and ranks else '' }}"
