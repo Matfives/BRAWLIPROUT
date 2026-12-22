@@ -2,7 +2,7 @@
 {% block title %}Récapitulatifs hebdomadaires · {{ site_brand.name }}{% endblock %}
 {% block page_scripts %}
 <link rel="stylesheet" href="/static/weekly.css">
-<script src="/static/weekly.js" defer></script>
+{% if available %}<script src="/static/weekly.js" defer></script>{% endif %}
 {% endblock %}
 {% macro number(v) %}{{ "{:,}".format(v).replace(",", " ") if v is number else "—" }}{% endmacro %}
 {% macro delta(v) %}{{ "%+d"|format(v) if v is number else "—" }}{% endmacro %}
@@ -120,4 +120,13 @@
   </div>
   {% endif %}
 </section>
+{% if landing %}
+<section class="reading">
+  <h2>Quel bilan Brawl Stars choisir ?</h2>
+  <p>Pour mesurer ta progression, choisis Trophées et compare les relevés de début et de fin de période. Le bilan Classé suit ton ELO. Pour un bilan collectif, sélectionne Club et remplace le tag du joueur par celui de son <a href="/clubs">club</a>.</p>
+  <h2>Comment lire et partager la semaine ?</h2>
+  <p>La semaine en cours est provisoire. Une variation exige au moins deux relevés exploitables. Vérifie la période couverte avant de partager tes résultats, surtout après une <a href="/guides/classe">nouvelle saison classée</a>.</p>
+  <p>Le téléchargement crée une image carrée de 1 080 pixels de côté. Le lien public contient le tag et la semaine. Vérifie ces informations avant de les diffuser.</p>
+</section>
+{% endif %}
 {% endblock %}

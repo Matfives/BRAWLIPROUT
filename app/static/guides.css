@@ -1,0 +1,31 @@
+/* Guides éditoriaux et formulaires publics sans tableaux métier. */
+.crumbs, .reading-links { display:flex; flex-wrap:wrap; gap:.3rem .8rem; align-items:center; font-size:.9rem; margin-block:1rem; color:var(--muted) }
+.crumbs a,.reading-links a { display:inline-flex; align-items:center; min-height:44px }
+.crumbs a,.reading-links a,.reading a:not(.refresh-button) { color:var(--gold); text-decoration:underline; text-underline-offset:.2em }
+.reading { max-width:76ch; margin-block:2rem; color:#cbd0dc; font-size:1rem; line-height:1.65; overflow-wrap:anywhere }
+.reading h1,.reading h2,.reading h3 { color:#fff; line-height:1.17; letter-spacing:-.03em; margin:1.45em 0 .45em }
+.reading h1 { margin-top:.4em; font-size:clamp(1.75rem,4vw,3rem); text-wrap:balance }
+.reading h2 { font-size:clamp(1.25rem,2.1vw,1.55rem) }
+.reading h3 { font-size:1.08rem; color:var(--gold) }
+.reading p { margin-block:.75em }
+.reading .eyebrow { color:var(--gold); margin-top:0 }
+.reading .refresh-button { margin-top:1rem; min-height:44px; height:auto; white-space:normal }
+.guide, [data-view] .search-home { margin:0; border:1px solid var(--border); border-radius:18px; padding:clamp(16px,3vw,42px); background:linear-gradient(130deg,#28252a,var(--surface) 36%) }
+.reading-links { border-top:1px solid var(--border); padding-top:1rem }
+[data-view] .search-home { width:min(100%,76ch) }
+[data-view] .search-home h1 { font-size:clamp(26px,2.4vw,38px) }
+[data-view] .weekly { padding-block:0 }
+[data-view] .weekly label { font-size:14px; color:#cbd0dc }
+[data-view] .weekly :is(input,select) { font-size:16px }
+@media (max-width:570px) {
+  [data-view] .search-home .player-search-form { grid-template-columns:1fr }
+  .reading .refresh-button { width:100%; justify-content:center }
+}
+
+.reading-links::before { content:"À découvrir"; flex-basis:100%; color:var(--text); font-weight:700 }
+@media (min-width:960px) {
+  .guide-layout { display:grid; grid-template-columns:minmax(0, 76ch) minmax(12rem, 1fr); gap:clamp(24px,4vw,70px) }
+  .guide-layout .reading-links { display:block; margin-top:1rem }
+  .guide-layout .reading-links a { display:flex; border-bottom:1px solid var(--border); text-decoration:none }
+  .guide-layout .reading-links a:hover { text-decoration:underline }
+}

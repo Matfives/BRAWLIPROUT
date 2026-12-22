@@ -16,6 +16,7 @@
     {% if account_deleted %}<p class="registration-status settings-success" role="status">Ton compte {{ site_brand.name }} a été supprimé.</p>{% endif %}
     <p class="intro-text" id="player-search-help">Colle le tag du joueur, avec ou sans #, pour consulter son profil et ses brawlers.</p>
     {% include 'player_search.html' %}
+    {% if not signed_in_account %}<p>Retrouve tes statistiques Brawl Stars et suis ta progression gratuitement.</p>{% endif %}
     {% if signed_in_account and signed_in_account.primary_tag %}
     <a class="tracking-shortcut" href="{{ url_for('dashboard').path }}">
       {{ icon('check') }} <span>Suivi automatique activé pour <strong>{{ signed_in_account.primary_tag }}</strong></span>
@@ -51,4 +52,5 @@
     {% endif %}
   </section>
   {% endif %}
+  {% if not ux_v2 and not signed_in_account %}{% include 'guides/related.html' %}{% endif %}
 {% endblock %}

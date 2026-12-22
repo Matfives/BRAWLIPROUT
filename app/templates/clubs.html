@@ -23,6 +23,15 @@
   <p class="intro-text">La recherche consulte le club. Les favoris créent un raccourci. Active le suivi pour enregistrer les trophées et la composition toutes les {{ interval }} minutes, dans la limite de {{ limit }} clubs par compte.</p>
   {% if not signed_in_account %}<a class="brawler-link" href="/connexion">Se connecter pour gérer ses clubs</a>{% endif %}
 </section>
+{% if landing %}
+<section class="reading">
+  <h2>Que mesure le suivi d’un club Brawl Stars ?</h2>
+  <p>Un nouveau membre peut faire monter le total du club sans qu’une seule partie soit jouée. Compare les relevés de trophées avec les arrivées et les départs avant de juger la progression de l’équipe.</p>
+  <h2>Pourquoi certains membres semblent-ils inactifs ?</h2>
+  <p>Le suivi du club observe sa composition. Les statistiques de jeu viennent des historiques individuels disponibles. Deux membres présents dans la même partie peuvent représenter deux participations. Une absence de données ne prouve pas une absence de jeu.</p>
+  <a href="/recaps">Préparer le bilan hebdomadaire du club →</a>
+</section>
+{% endif %}
 {% if signed_in_account and saved is defined %}
 {% for field,title in [('favorite','Mes favoris'),('tracking','Mes suivis')] %}
 <section class="history"><h2>{{ title }}</h2>

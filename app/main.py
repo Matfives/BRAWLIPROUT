@@ -15,7 +15,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.brand import public_description, site_brand
+from app.brand import site_brand
+from app.seo import PUBLIC_PAGES, public_page, seo_router, structured_data
 from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
 from app.account_prestige_trophies import (
     AccountPrestigeTrophyHistory, prestige_trophy_total, read_account_prestige_trophy_history,
@@ -136,9 +137,14 @@ app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="s
 @app.middleware("http")
 async def protect_account_responses(request: Request, call_next):
     response = await call_next(request)
-    if response.status_code != 200 or not public_description(request):
-        if not request.scope["path"].startswith("/static/") or request.scope["query_string"]:
-            response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    path = request.scope["path"]
+    if path.startswith("/static/") and not request.scope["query_string"]:
+        if response.status_code == 200 and path.startswith("/static/brand/"):
+            response.headers["Cache-Control"] = "public, max-age=86400"
+    elif response.status_code == 200 and path in ("/robots.txt", "/sitemap.xml"):
+        response.headers["X-Robots-Tag"] = "noindex"
+    elif response.status_code != 200 or not public_page(request):
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
     if getattr(request.state, "account_session", None) is not None:
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -155,7 +161,7 @@ async def invalid_request(_request: Request, _error: RequestValidationError) -> 
 
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context])
 templates.env.globals.update(
-    site_brand=site_brand, public_description=public_description,
+    site_brand=site_brand, public_page=public_page, public_pages=PUBLIC_PAGES, structured_data=structured_data,
     ux_v2=os.getenv("BRAWL_UX_V2", "1") != "0",
     cached_club_tag=cached_club_tag, cached_icon=cached_icon, game_image=game_image, rank_info=rank_info,
     brawler_display_name=brawler_display_name, brawler_portrait_path=brawler_portrait_path, player_url=player_url,
@@ -1245,6 +1251,7 @@ async def _brawler_detail_response(
 app.include_router(local_pages)
 app.include_router(player_pages)
 app.include_router(public_stats)
+app.include_router(seo_router(templates))
 app.include_router(club_router(templates))
 app.include_router(weekly_router(templates))
 app.include_router(account_router(templates))

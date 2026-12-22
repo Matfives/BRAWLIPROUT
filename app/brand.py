@@ -8,11 +8,6 @@ from email_validator import EmailNotValidError, validate_email
 NAME = "BSTracker"
 DOMAIN = "bstracker.fr"
 LEGACY_DOMAIN = "brawliprout.fr"
-PUBLIC_PAGES = {
-    "/": "Tracker gratuit et indépendant de statistiques Brawl Stars. Suis tes trophées, ton rang et tes brawlers.",
-    "/clubs": "Recherche un club Brawl Stars et découvre ses membres et sa progression sur BSTracker.",
-    "/recaps": "Retrouve tes bilans hebdomadaires Brawl Stars et partage tes progrès en trophées, en Classé ou en club.",
-}
 
 
 @dataclass(frozen=True)
@@ -46,13 +41,6 @@ def load_brand() -> Brand:
         except EmailNotValidError:
             contact = None
     return Brand(host if host in (DOMAIN, LEGACY_DOMAIN) else None, contact or None)
-
-
-def public_description(request) -> str | None:
-    if (request.method == "GET" and not request.scope["query_string"]
-            and not getattr(request.state, "account_session", None)):
-        return PUBLIC_PAGES.get(request.scope["path"])
-    return None
 
 
 site_brand = load_brand()

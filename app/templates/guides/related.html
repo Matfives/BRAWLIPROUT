@@ -1,0 +1,5 @@
+<nav class="reading-links" aria-label="Autres guides et outils">
+  {% for path, entry in public_pages.items() if path not in ('/', request.scope.path) %}
+  <a href="{{ path }}">{{ entry.label }}</a>
+  {% endfor %}
+</nav>

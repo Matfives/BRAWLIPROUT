@@ -1,0 +1,22 @@
+<meta name="description" content="{{ landing.description }}">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:site_name" content="{{ site_brand.name }}">
+<meta property="og:title" content="{{ landing.title }}">
+<meta property="og:description" content="{{ landing.description }}">
+<meta name="twitter:title" content="{{ landing.title }}">
+<meta name="twitter:description" content="{{ landing.description }}">
+{% if site_brand.hostname %}
+{% set canonical = site_brand.url ~ request.scope.path %}
+{% set image = site_brand.url ~ site_brand.preview %}
+<link rel="canonical" href="{{ canonical }}">
+<meta property="og:url" content="{{ canonical }}">
+<meta property="og:image" content="{{ image }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ site_brand.name }} — {{ site_brand.slogan }}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{{ image }}">
+<meta name="twitter:image:alt" content="{{ site_brand.name }} — {{ site_brand.slogan }}">
+<script type="application/ld+json">{{ structured_data(site_brand, request.scope.path)|tojson }}</script>
+{% endif %}
