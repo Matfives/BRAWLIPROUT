@@ -1,6 +1,15 @@
-# BRAWLIPROUT — Project context
+# BSTracker — Project context
 
-> Document de transmission pour les développeurs et assistants IA (Codex, ChatGPT). Mise à jour locale du 21 décembre 2026. Ce document synthétise l'historique du projet ; le code, les tests et la configuration réellement présents dans le dépôt restent la source de vérité. Les éléments non vérifiés ne doivent pas être considérés comme implémentés.
+> Document de transmission pour les développeurs et assistants IA (Codex, ChatGPT). Mise à jour locale du 22 décembre 2026. Ce document synthétise l'historique du projet ; le code, les tests et la configuration réellement présents dans le dépôt restent la source de vérité. Les éléments non vérifiés ne doivent pas être considérés comme implémentés.
+
+## Rebranding et SEO · Phase 1 locale
+
+BSTracker, « Joue. Analyse. Progresse. », est la nouvelle identité publique du tracker gratuit et indépendant. Base `origin/dev` à `992f9f1`, avec Streaming V1 intégré. Branche `feature/rebranding-seo`. [Rapport, captures et configuration](docs/rebranding/phase1/README.md), [inventaire](docs/rebranding/phase1/inventaire.md) et [tests](docs/rebranding/phase1/validation.md).
+
+- `app/brand.py` centralise les noms, ressources, domaines de confiance et contact public facultatif `BRAWL_CONTACT_EMAIL`. Compose transmet `BRAWL_HOSTNAME` à l’application. Garder brawliprout.fr tant que le nouveau domaine et la coexistence OBS ne sont pas prêts. Sans domaine configuré, les visuels préfigurent bstracker.fr, les emails renvoient à l’ancien site et aucune canonique n’est émise.
+- Identifiants historiques, dépôt, base, services, volumes, cookies, protections, jetons OBS, accès Streaming, sauvegardes et collectes inchangés. Ne pas rediriger globalement les anciennes sources. Servir sur l’ancien hôte la page, ses ressources et le Bearer de même origine. Prévoir une reconnexion sur le nouveau domaine. Conserver l’adresse d’envoi validée.
+- Indexation limitée aux entrées anonymes sans paramètres de l’accueil, des clubs et des récapitulatifs. Aucun sitemap. Confirmer les droits relatifs au crâne du trophée, à la marque et au domaine et compléter les informations légales. Une variante graphique indépendante reste proposée hors application.
+- Windows, 749 tests Python réussis et 4 ignorés. Edge sur six largeurs, trois formats de bilan et OBS portable avec trois sources sur serveur fictif local. Aucune intervention sur la production ni publication. Attendre la validation de la phase 1 avant les travaux SEO suivants.
 
 ## État local du 21 décembre 2026 · Streaming V1
 
