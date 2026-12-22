@@ -2,6 +2,15 @@
 
 > Document de transmission pour les développeurs et assistants IA (Codex, ChatGPT). Mise à jour locale du 22 décembre 2026. Ce document synthétise l'historique du projet ; le code, les tests et la configuration réellement présents dans le dépôt restent la source de vérité. Les éléments non vérifiés ne doivent pas être considérés comme implémentés.
 
+## Rebranding et SEO · Phase 2 locale
+
+Sur `feature/rebranding-seo` à partir de `4825ac5`. La phase 1 est validée graphiquement et fonctionnellement. Le commit applicatif `16a3d3c` conserve le logo. [Dossier SEO](docs/rebranding/phase2/README.md), [matrice](docs/rebranding/phase2/routes.md), [tests](docs/rebranding/phase2/validation.md), [plan de migration et Search Console](docs/rebranding/phase2/migration.md).
+
+- `app/seo.py` autorise uniquement les GET anonymes sans paramètres sur l’accueil, Clubs, Récaps et cinq guides éditoriaux. Les profils individuels et les fiches de club restent hors index. Aucune découverte automatique de tags ni collecte pour le SEO. Les données structurées et les URL absolues dépendent de la configuration de marque.
+- Le sitemap reste désactivé par défaut. Une activation future nécessite `BRAWL_SITEMAP_ENABLED=1`, le domaine canonique et la requête sur bstracker.fr. Ne pas l’activer avant validation réelle. Le Caddyfile actuel redirige globalement les alias en 308. Préparer un traitement distinct de l’ancien hôte pour les sources OBS, le Bearer, les fichiers de rendu et les démarches d’authentification.
+- Le domaine bstracker.fr est livré selon le propriétaire. La production est encore sur brawliprout.fr. Aucune intervention sur OVH, les DNS, le proxy ou Search Console. Projets juridiques hors application et [questionnaire](docs/rebranding/phase2/confidentialite.md#questionnaire-de-validation) à compléter. Le crâne du trophée reste à vérifier.
+- 762 tests Python réussis, quatre ignorés sur Windows, trois tests Node et 48 rendus publics vérifiés. Aucune modification du schéma, des quotas, des sauvegardes ni des règles de calcul. Attendre la validation de cette phase avant migration, publication ou phase 3.
+
 ## Rebranding et SEO · Phase 1 locale
 
 BSTracker, « Joue. Analyse. Progresse. », est la nouvelle identité publique du tracker gratuit et indépendant. Base `origin/dev` à `992f9f1`, avec Streaming V1 intégré. Branche `feature/rebranding-seo`. [Rapport, captures et configuration](docs/rebranding/phase1/README.md), [inventaire](docs/rebranding/phase1/inventaire.md) et [tests](docs/rebranding/phase1/validation.md).
