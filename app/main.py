@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.brand import site_brand
+from app.domain_migration import public_redirect
 from app.seo import PUBLIC_PAGES, public_page, seo_router, structured_data
 from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
 from app.account_prestige_trophies import (
@@ -136,6 +137,9 @@ app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="s
 
 @app.middleware("http")
 async def protect_account_responses(request: Request, call_next):
+    redirect = public_redirect(request, templates.env.globals["site_brand"])
+    if redirect is not None:
+        return redirect
     response = await call_next(request)
     path = request.scope["path"]
     if path.startswith("/static/") and not request.scope["query_string"]:
@@ -177,7 +181,7 @@ player_pages = APIRouter(dependencies=[Depends(require_primary_scope)])
 public_stats = APIRouter(prefix="/joueurs/{tag}", dependencies=[Depends(require_public_stats_scope)])
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 def home(request: Request):
     session = current_session(request)
     favorites, favorites_error = [], False

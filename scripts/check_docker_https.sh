@@ -15,7 +15,8 @@ export BRAWL_EMAIL_PROVIDER= BRAWL_EMAIL_CODE_SECRET= RESEND_API_KEY= BRAWL_EMAI
 export BRAWL_UMAMI_WEBSITE_ID= BRAWL_UMAMI_DOMAINS=
 export BRAWL_LOCAL_DASHBOARD_ENABLED=1 BRAWL_SECURE_COOKIES=0
 export BRAWL_CADDY_IP= BRAWL_PROXY_SUBNET= BRAWL_PROXY_IP_RANGE=
-aliases=(www.brawliprout.localhost ancien-brawliprout.localhost)
+aliases=(www.brawliprout.localhost bstracker.localhost www.bstracker.localhost)
+export BRAWL_PUBLIC_REDIRECTS=0 BRAWL_SITEMAP_ENABLED=0
 export BRAWL_CADDY_ALIASES="${aliases[*]}"
 url="https://$BRAWL_HOSTNAME"
 
@@ -27,7 +28,7 @@ compose() {
 cleanup() {
     local status=$?
     if (( status != 0 )); then
-        compose logs --no-color --tail 80 >&2 || true
+        compose ps >&2 || true  # Ne jamais imprimer les journaux bruts de requêtes OBS.
     fi
     docker rm -f "$project-client-a" "$project-client-b" >/dev/null 2>&1 || true
     compose down --volumes --rmi local || status=1
@@ -111,8 +112,11 @@ check_https() {
         "http://$BRAWL_HOSTNAME/")" = "308 $url/"
     test "$(https -o /dev/null -w '%{http_code}' "$url/local/tableau-de-bord")" = 404
     for alias in "${aliases[@]}"; do
-        test "$(https -o /dev/null -w '%{http_code} %{redirect_url}' "https://$alias/connexion?retour=profil")" \
-            = "308 $url/connexion?retour=profil"
+        test "$(https -o /dev/null -w '%{http_code}' "https://$alias/connexion?retour=profil")" \
+            = 200
+        test "$(https -o /dev/null -w '%{http_code}' "https://$alias/overlay")" = 200
+        test "$(https -o /dev/null -w '%{http_code}' "https://$alias/overlay/state")" = 404
+        test "$(https -o /dev/null -w '%{http_code}' "https://$alias/static/overlay.js")" = 200
     done
     https --fail -D "$scratch/headers" -o /dev/null "$url/connexion"
     cookie="$(grep -Ei '^set-cookie: __Host-brawliprout_csrf=' "$scratch/headers")"
@@ -161,6 +165,9 @@ original_network="$(docker network inspect --format '{{.Id}}' "$network")"
 original_mounts="$(mounts)"
 original_certificates="$(fingerprints)"
 compose exec -T app python - seed < "$fixture"
+# Une seule application doit retrouver le même jeton sur les quatre origines.
+test "$(compose ps -q app | wc -l)" = 1
+python3 "$fixture" origins "$scratch/root.crt" "$https_port" "$BRAWL_HOSTNAME" "${aliases[@]}"
 # Les clients de test tournent sous le même UID non privilégié que l’application.
 chmod a+r "$scratch/root.crt"
 probe_client "$project-client-a" 172.31.240.4 "$(container_ip "$app")"

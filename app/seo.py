@@ -39,7 +39,7 @@ PUBLIC_PAGES = {
 
 
 def public_page(request: Request) -> Page | None:
-    if (request.method == "GET" and not request.scope["query_string"]
+    if (request.method in ("GET", "HEAD") and not request.scope["query_string"]
             and not getattr(request.state, "account_session", None)):
         return PUBLIC_PAGES.get(request.scope["path"])
     return None
@@ -70,7 +70,7 @@ def seo_router(templates):
 
     for path, page in PUBLIC_PAGES.items():
         if page.guide:
-            router.add_api_route(path, guide_page, methods=["GET"], name="guide_" + page.guide)
+            router.add_api_route(path, guide_page, methods=["GET", "HEAD"], name="guide_" + page.guide)
 
     def sitemap_enabled(request: Request) -> bool:
         # Host ne construit jamais une URL. Il sert uniquement à exclure les autres origines.
