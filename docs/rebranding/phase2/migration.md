@@ -1,6 +1,6 @@
 # Phase 3 · Plan de migration à valider
 
-Document de préparation uniquement. Aucun changement de DNS, de proxy ou de propriété Google pendant la phase 2.
+Document historique. La [procédure de phase 3](../phase3/README.md) remplace les hypothèses relatives au proxy et aux redirections. Document de préparation uniquement. Aucun changement de DNS, de proxy ou de propriété Google pendant la phase 2.
 
 ## Avant de changer le domaine public
 

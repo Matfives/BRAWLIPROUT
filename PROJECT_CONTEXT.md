@@ -1,13 +1,21 @@
 # BSTracker — Project context
 
-> Document de transmission pour les développeurs et assistants IA (Codex, ChatGPT). Mise à jour locale du 22 décembre 2026. Ce document synthétise l'historique du projet ; le code, les tests et la configuration réellement présents dans le dépôt restent la source de vérité. Les éléments non vérifiés ne doivent pas être considérés comme implémentés.
+> Document de transmission pour les développeurs et assistants IA (Codex, ChatGPT). Mise à jour locale du 23 décembre 2026. Ce document synthétise l'historique du projet ; le code, les tests et la configuration réellement présents dans le dépôt restent la source de vérité. Les éléments non vérifiés ne doivent pas être considérés comme implémentés.
+
+## Rebranding et SEO · Phase 3 locale
+
+Branche `feature/rebranding-seo`, départ `22dc578`, code `731cfa6`. [Dossier de migration](docs/rebranding/phase3/README.md), [plan A à I et retour arrière](docs/rebranding/phase3/deploiement.md), [DNS, Resend, Zimbra et Google](docs/rebranding/phase3/domaines.md), [recette](docs/rebranding/phase3/tests.md), [questions de validation](docs/rebranding/phase3/validation.md). Aucune intervention sur les domaines, la production ou GitHub. Attendre la validation du propriétaire.
+
+- Caddy accepte les quatre noms HTTPS sur la même application. Un seul collecteur et le volume actuel. Les alias ne redirigent plus globalement. `BRAWL_PUBLIC_REDIRECTS=0` et `BRAWL_SITEMAP_ENABLED=0` par défaut. Conserver brawliprout.fr principal jusqu’à la recette. Ne pas modifier sa zone DNS.
+- Sous bstracker.fr principal, la migration optionnelle ne redirige que des GET et HEAD anonymes sur liste fermée. Les huit pages éditoriales acceptent HEAD. Comptes, Studio, Bearer, sources OBS, statiques et POST restent sur leur origine. Reconnexion nécessaire sur le nouveau domaine. Aucun transfert de cookie. Aucun changement de base, sauvegarde, secret, quota ni cadence. Ne pas redémarrer app pendant un live.
+- 768 tests réussis, quatre ignorés sous Windows. HTTPS local contrôlé via Caddy et Uvicorn, sans client OBS réel. Docker et validations Linux en attente. Ne pas activer le sitemap avant la bascule effective. Coordonnées et statut proposés à confirmer en privé. Pas de publication des textes juridiques provisoires.
 
 ## Rebranding et SEO · Phase 2 locale
 
 Sur `feature/rebranding-seo` à partir de `4825ac5`. La phase 1 est validée graphiquement et fonctionnellement. Le commit applicatif `16a3d3c` conserve le logo. [Dossier SEO](docs/rebranding/phase2/README.md), [matrice](docs/rebranding/phase2/routes.md), [tests](docs/rebranding/phase2/validation.md), [plan de migration et Search Console](docs/rebranding/phase2/migration.md).
 
 - `app/seo.py` autorise uniquement les GET anonymes sans paramètres sur l’accueil, Clubs, Récaps et cinq guides éditoriaux. Les profils individuels et les fiches de club restent hors index. Aucune découverte automatique de tags ni collecte pour le SEO. Les données structurées et les URL absolues dépendent de la configuration de marque.
-- Le sitemap reste désactivé par défaut. Une activation future nécessite `BRAWL_SITEMAP_ENABLED=1`, le domaine canonique et la requête sur bstracker.fr. Ne pas l’activer avant validation réelle. Le Caddyfile actuel redirige globalement les alias en 308. Préparer un traitement distinct de l’ancien hôte pour les sources OBS, le Bearer, les fichiers de rendu et les démarches d’authentification.
+- Le sitemap reste désactivé par défaut. Une activation future nécessite `BRAWL_SITEMAP_ENABLED=1`, le domaine canonique et la requête sur bstracker.fr. Ne pas l’activer avant validation réelle. Le Caddyfile de phase 2 redirigeait globalement les alias en 308. La phase 3 prépare un traitement distinct de l’ancien hôte pour les sources OBS, le Bearer, les fichiers de rendu et les démarches d’authentification.
 - Le domaine bstracker.fr est livré selon le propriétaire. La production est encore sur brawliprout.fr. Aucune intervention sur OVH, les DNS, le proxy ou Search Console. Projets juridiques hors application et [questionnaire](docs/rebranding/phase2/confidentialite.md#questionnaire-de-validation) à compléter. Le crâne du trophée reste à vérifier.
 - 762 tests Python réussis, quatre ignorés sur Windows, trois tests Node et 48 rendus publics vérifiés. Aucune modification du schéma, des quotas, des sauvegardes ni des règles de calcul. Attendre la validation de cette phase avant migration, publication ou phase 3.
 
