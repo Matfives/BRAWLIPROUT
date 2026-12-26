@@ -1,5 +1,12 @@
+x-logging: &rotation
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   app:
+    logging: *rotation
     ports: !reset []
     environment:
       BRAWL_LOCAL_DASHBOARD_ENABLED: "0"
@@ -11,6 +18,7 @@ services:
       - proxy
 
   caddy:
+    logging: *rotation
     image: caddy:2.11-alpine
     restart: unless-stopped
     depends_on:
