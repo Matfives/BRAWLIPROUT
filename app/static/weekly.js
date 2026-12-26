@@ -4,7 +4,7 @@
   const ctx = canvas.getContext("2d");
   const d = canvas.dataset;
   const url = new URL(d.link, location.origin).href;
-  const fileName = "brawliprout-" + d.kind + "-" + d.tag.slice(1) + "-" + d.date + ".png";
+  const fileName = d.brand.toLowerCase() + "-" + d.kind + "-" + d.tag.slice(1) + "-" + d.date + ".png";
   const download = document.getElementById("wk-download");
   const feedback = document.getElementById("wk-feedback");
   const field = document.getElementById("wk-link");
@@ -41,7 +41,7 @@
     ctx.fillText(value, x, y, width);
   }
 
-  function render(avatar, emblem) {
+  function render(avatar, emblem, logo) {
     const bg = ctx.createLinearGradient(0, 980, 910, 0);
     bg.addColorStop(0, "#101320");
     bg.addColorStop(.52, "#1a1e30");
@@ -53,9 +53,9 @@
     ctx.rotate(.26);
     for (let x = -230; x < 340; x += 94) box(x,-600,49,1000,20,"#ffffff08");
     ctx.restore();
-    box(60,55,76,76,18,"#f5cb5c");
-    label("B!",72,113,54,55,"#151721",950);
-    label("BRAWLIPROUT",158,110,48,400);
+    if (logo) ctx.drawImage(logo,52,43,96,96);
+    else label("BS",61,111,54,78,"#f6c344",900);
+    label(d.brand,164,111,60,440);
     box(665,55,355,76,38,accent);
     ctx.textAlign = "center";
     label(title,842,108,42,315,"#131626");
@@ -104,7 +104,8 @@
     });
     ctx.textAlign = "left";
     label(d.kind === "club" ? "Classé · participations archivées" : "Archives partielles",62,998,33,545,"#bdc4d9",600);
-    label("brawliprout.fr",660,1001,51,360);
+    ctx.textAlign = "right";
+    label(d.signature,1020,1001,51,395,"#f6c344");
   }
 
   function manual() {
@@ -123,12 +124,12 @@
   document.getElementById("wk-share").onclick = async () => {
     if (!navigator.share) return copy();
     try {
-      await navigator.share({title: "Brawliprout · " + title, url});
+      await navigator.share({title: d.brand + " · " + title, text: "Mon bilan " + title + " sur " + d.brand, url});
     } catch (error) {
       if (error.name !== "AbortError") manual();
     }
   };
-  Promise.all([picture(d.avatar), picture(d.emblem)]).then(images => {
+  Promise.all([picture(d.avatar), picture(d.emblem), picture(d.logo)]).then(images => {
     if (images[0]) document.getElementById("wk-avatar").replaceChildren(images[0]);
     render(...images);
     canvas.toBlob(blob => {

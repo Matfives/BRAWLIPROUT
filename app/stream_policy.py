@@ -5,7 +5,7 @@ import secrets
 import sqlite3
 import time
 
-from app.config import ConfigurationError, load_player_tag
+from app.config import ConfigurationError, load_player_tag, withdrawn
 from app.sqlite_backup import STREAM_OBJECTS, interrupt_stream, stream_version
 
 DAY = 86400
@@ -75,7 +75,9 @@ def access(db, account, tag=None):
     beta, suspended = flags or (0, 0)
     mode = settings(db)["mode"]
     reason = ""
-    if suspended:
+    if withdrawn(tag):
+        reason = "Profil indisponible."
+    elif suspended:
         reason = "Ton accès au Streaming Studio est suspendu."
     elif mode == "off":
         reason = "Le Streaming Studio est temporairement désactivé."

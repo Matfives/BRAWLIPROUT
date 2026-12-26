@@ -4,15 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1{% if ux_v2 %}, viewport-fit=cover{% endif %}">
   <meta name="color-scheme" content="dark">
-  <title>{% block title %}BRAWLIPROUT — Mon tracker Brawl Stars{% endblock %}</title>
+  {% set landing = public_page(request) %}
+  <title>{% if landing %}{{ landing.title }}{% else %}{% block title %}{{ site_brand.name }} — Mon tracker Brawl Stars{% endblock %}{% endif %}</title>
+  <link rel="apple-touch-icon" href="{{ site_brand.icon }}">
+  {% if landing %}
+  {% include "guides/metadata.html" %}
+  {% else %}
+  <meta name="robots" content="noindex, nofollow">
+  {% endif %}
   <link rel="icon" href="{{ url_for('static', path='favicon.svg').path }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', path='style.css').path }}">
-  <script src="/static/game-images.js" defer></script>
+  {% if not landing or request.scope.path == '/' %}<script src="/static/game-images.js" defer></script>{% endif %}
+  {% if not landing %}
   <script src="{{ url_for('static', path='table-sort.js').path }}" defer></script>
+  {% endif %}
   {% if signed_in_account %}<script src="{{ url_for('static', path='account-menu.js').path }}" defer></script>{% endif %}
   {% if umami %}
   <script id="brawl-analytics" src="{{ url_for('static', path='analytics.js').path }}" defer
-          data-website="{{ umami.website }}" data-path="{{ umami.path }}" data-domains="{{ umami.domains }}"></script>
+          data-enabled="1" data-brand="{{ site_brand.name }}" data-website="{{ umami.website }}" data-path="{{ umami.path }}" data-domains="{{ umami.domains }}"></script>
   {% endif %}
   {% set workspace = ux_v2 and not needs_player and board is undefined and (request.url.path != '/' or signed_in_account) %}
   {% if ux_v2 and (board is defined or overview is defined or chart) %}<script defer src="/static/insights.js"></script>{% endif %}
@@ -20,8 +29,9 @@
   {% if ux_v2 %}
   <link rel="stylesheet" href="/static/ux-v2.css">
   <script defer src="/static/ux-v2.js"></script>
-  {% if workspace %}<link rel="stylesheet" href="/static/pages.css">{% endif %}
+  {% if workspace and not landing %}<link rel="stylesheet" href="/static/pages.css">{% endif %}
   {% endif %}
+  {% if (landing and (not ux_v2 or request.scope.path != '/')) or guide is defined %}<link rel="stylesheet" href="/static/guides.css">{% endif %}
 </head>
 <body{% if ux_v2 %} class="ux2"{% endif %}>
   {% from "game_icon.html" import game_icon %}
@@ -56,9 +66,8 @@
     {% include 'ux/navigation.html' %}
   {% else %}
   <header class="site-header shell">
-    <a class="brand" href="{{ url_for('home').path }}" aria-label="BRAWLIPROUT, accueil">
-      <span class="brand-mark" aria-hidden="true">B<span>!</span></span>
-      <span>BRAWLI<span class="brand-accent">PROUT</span><small>MON TRACKER BRAWL STARS</small></span>
+    <a class="brand" href="{{ url_for('home').path }}" aria-label="{{ site_brand.name }}, accueil">
+      {% include "wordmark.html" %}
     </a>
     <div class="header-actions">
       <nav class="site-nav" aria-label="Navigation principale">
@@ -86,12 +95,22 @@
   {% endif %}
 
   <main id="contenu" class="shell"{% if workspace %} data-view="{{ request.scope.route.name }}"{% endif %}>
+    {% if landing and request.scope.path != '/' %}
+    <nav class="crumbs" aria-label="Fil d’Ariane"><a href="/">Accueil</a> <span aria-hidden="true">/</span> <span aria-current="page">{{ landing.label }}</span></nav>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 
   <footer class="site-footer shell">
-    <span>BRAWLIPROUT <span class="footer-dot">·</span> Ton carnet de jeu personnel</span>
-    <span>Contenu de fans indépendant de Supercell. <a href="https://supercell.com/en/fan-content-policy/fr/">Règlement des contenus de fans</a></span>
+    <span>{{ site_brand.name }} <span class="footer-dot">·</span> {{ site_brand.slogan }}</span>
+    {% if legal %}
+    <nav class="legal-links" aria-label="Informations légales">
+      <a href="/mentions-legales">Mentions légales</a>
+      <a href="/confidentialite">Politique de confidentialité</a>
+    </nav>
+    {% endif %}
+    <span>Service communautaire gratuit et indépendant, non officiel, non affilié à Supercell et non approuvé par Supercell.
+      {% if site_brand.contact %}<a href="mailto:{{ site_brand.contact }}">Contact</a> · {% endif %} <a href="https://supercell.com/en/fan-content-policy/fr/">Règlement des contenus de fans</a></span>
   </footer>
 </body>
 </html>

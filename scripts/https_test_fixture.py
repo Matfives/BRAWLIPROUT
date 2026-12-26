@@ -61,6 +61,18 @@ class FixtureTLSConnection(HTTPSConnection):
         self.sock = self._context.wrap_socket(raw_socket, server_hostname=self.host)
 
 
+def check_origins(ca_file, port, *hostnames):
+    for hostname in hostnames:
+        with closing(FixtureTLSConnection(hostname, "127.0.0.1", ca_file, int(port))) as connection:
+            connection.request("GET", "/overlay/state", headers={"Authorization": "Bearer " + FIXTURE_BEARER})
+            with connection.getresponse() as response:
+                assert response.status == 200 and not response.getheader("Location")
+                assert response.getheader("Cache-Control") == "no-store"
+                assert response.getheader("Referrer-Policy") == "no-referrer"
+                assert response.getheader("X-Robots-Tag") == "noindex, nofollow"
+                assert json.loads(response.read())["config"]["caption"] == "TemoinHTTPSStudio"
+
+
 def print_fingerprints(ca_file, port, *hostnames):
     for hostname in hostnames:
         with closing(FixtureTLSConnection(hostname, "127.0.0.1", ca_file, int(port))) as connection:
@@ -122,6 +134,6 @@ if __name__ == "__main__":
     operation, *args = sys.argv[1:]
     actions = {
         "seed": seed_archive, "archive": check_archive, "fingerprints": print_fingerprints,
-        "probe": probe_client, "attempts": check_attempts,
+        "origins": check_origins, "probe": probe_client, "attempts": check_attempts,
     }
     actions[operation](*args)

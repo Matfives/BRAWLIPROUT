@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% set message = 'Aucun profil disponible' if profile_unavailable else 'Brawler introuvable' %}
 
-{% block title %}{{ message }} — BRAWLIPROUT{% endblock %}
+{% block title %}{{ message }} — {{ site_brand.name }}{% endblock %}
 {% block navigation %}
 <a href="{{ roster_url }}">Retour aux brawlers</a>
 <a href="{{ url_for('home').path }}">Rechercher un joueur</a>

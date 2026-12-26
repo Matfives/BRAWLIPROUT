@@ -4,7 +4,7 @@
 {% from 'brawler_stats.html' import stat, progress_cell %}
 
 {% block page_scripts %}{% if ux_v2 and brawlers %}<script src="/static/roster.js" defer></script>{% endif %}{% endblock %}
-{% block title %}{{ 'Brawlers de ' ~ profile.name if searched_tag else 'Mes brawlers' }} — BRAWLIPROUT{% endblock %}
+{% block title %}{{ 'Brawlers de ' ~ profile.name if searched_tag else 'Mes brawlers' }} — {{ site_brand.name }}{% endblock %}
 
 {% block navigation %}
 {% if searched_tag %}

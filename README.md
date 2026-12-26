@@ -1,4 +1,6 @@
-# BRAWLIPROUT
+# BSTracker
+
+**Joue. Analyse. Progresse.** Tracker gratuit et indépendant. [Identité, configuration et transition de domaine](docs/rebranding/phase1/README.md).
 
 Tracker personnel Brawl Stars en **Python / FastAPI**, avec une page HTML/CSS en français.
 À l’adresse **http://127.0.0.1:8000/**, recherche un joueur par tag pour consulter son profil et ses brawlers. Pour suivre ta progression, connecte-toi puis clique sur **Activer le suivi automatique** sur ta fiche. Retrouve tes trophées, ton historique et tes cinq dernières parties dans **Mon profil**.
@@ -69,9 +71,9 @@ Le formulaire s’affiche sans configuration, même si l’API est indisponible.
 
 Depuis la fiche, **Ses modes** ouvre les cartes à trophées et leurs bilans, et **Son classé** ouvre le bilan, les coéquipiers et le journal paginé. Les liens conservent le tag et les filtres choisis. Tu peux les ouvrir dans une fenêtre privée, y compris pendant une panne de Supercell. Ces pages lisent SQLite et affichent un état vide si aucune entrée correspondante n’est archivée.
 
-Le total du profil ouvre **Évolution des trophées** (`/joueurs/TAG/trophees`). Les séries du compte et de prestige utilisent les relevés SQLite du joueur consulté. Le changement de période ou de série conserve le tag et fonctionne sans compte Brawliprout ni nouvel appel à Supercell.
+Le total du profil ouvre **Évolution des trophées** (`/joueurs/TAG/trophees`). Les séries du compte et de prestige utilisent les relevés SQLite du joueur consulté. Le changement de période ou de série conserve le tag et fonctionne sans compte BSTracker ni nouvel appel à Supercell.
 
-## Comptes Brawliprout et profil principal
+## Comptes BSTracker et profil principal
 
 1. Recherche ton tag Brawl Stars sur l’accueil.
 2. Sous la carte du joueur, sélectionne **Se connecter pour activer le suivi** ou **Créer un compte gratuit**. Pour t’inscrire, demande un code par email, puis renseigne le code, ton pseudo et un mot de passe d’au moins 12 caractères. Le site conserve le tag pendant la connexion et la vérification email, y compris si tu redemandes le code.
@@ -108,7 +110,7 @@ Depuis le dépôt, dans un terminal dédié avec les dépendances installées, l
 
 ```powershell
 $env:BRAWL_EMAIL_PROVIDER = 'resend'
-$env:BRAWL_EMAIL_FROM = 'Brawliprout <noreply@mail.brawliprout.fr>'
+$env:BRAWL_EMAIL_FROM = 'BSTracker <noreply@mail.brawliprout.fr>'
 $env:BRAWL_EMAIL_CODE_SECRET = .\.venv\Scripts\python.exe -c 'import secrets; print(secrets.token_hex(32))'
 $env:BRAWL_DB_PATH = Join-Path $env:TEMP "brawliprout-inscription-$([guid]::NewGuid()).sqlite3"
 $env:BRAWL_API_TOKEN = ' '
@@ -136,7 +138,7 @@ Dans un terminal PowerShell dédié, depuis le dépôt, saisis la clé de façon
 
 ```powershell
 $env:BRAWL_EMAIL_PROVIDER = 'resend'
-$env:BRAWL_EMAIL_FROM = 'Brawliprout <noreply@mail.brawliprout.fr>'
+$env:BRAWL_EMAIL_FROM = 'BSTracker <noreply@mail.brawliprout.fr>'
 $resendCredential = [pscredential]::new('resend', (Read-Host 'Clé API Resend' -AsSecureString))
 try {
     $env:RESEND_API_KEY = $resendCredential.GetNetworkCredential().Password
@@ -185,7 +187,7 @@ $env:BRAWL_API_TOKEN = ' '
 $env:BRAWL_PLAYER_TAG = ' '
 $env:BRAWL_SECURE_COOKIES = '0'
 $env:BRAWL_EMAIL_PROVIDER = 'resend'
-$env:BRAWL_EMAIL_FROM = 'Brawliprout <noreply@mail.brawliprout.fr>'
+$env:BRAWL_EMAIL_FROM = 'BSTracker <noreply@mail.brawliprout.fr>'
 $env:BRAWL_EMAIL_CODE_SECRET = .\.venv\Scripts\python.exe -c 'import secrets; print(secrets.token_hex(32))'
 
 $legacyScript = @'
@@ -427,7 +429,7 @@ Avant un déploiement public, règle `BRAWL_LOCAL_DASHBOARD_ENABLED=0` dans `.en
 ## Collecte automatique
 
 Le premier cycle démarre en arrière-plan avec le serveur. À chaque cycle, celui-ci relit dans SQLite
-les tags principaux des comptes Brawliprout et ajoute `BRAWL_PLAYER_TAG` s’il est renseigné.
+les tags principaux des comptes BSTracker et ajoute `BRAWL_PLAYER_TAG` s’il est renseigné.
 Un tag partagé entre plusieurs comptes ou aussi présent dans `.env` est collecté une seule fois.
 Avec un jeton `BRAWL_API_TOKEN` valide, le suivi des comptes fonctionne aussi sans tag historique.
 La recherche et les favoris servent à consulter des profils. Seuls les profils principaux et le tag
@@ -621,7 +623,7 @@ Les noms français proviennent du catalogue français Brawlify et des notes offi
 
 Les portraits sont servis depuis le site local. La recherche accepte les noms français et ceux de l’API. Si un portrait manque, le nom reste visible à côté d’un emplacement neutre.
 
-Les portraits appartiennent à leurs ayants droit. BRAWLIPROUT est un projet de fans indépendant de Supercell.
+Les portraits appartiennent à leurs ayants droit. BSTracker est un projet de fans indépendant de Supercell.
 
 ## Équipements de la collection
 
@@ -722,7 +724,9 @@ tests/                # Tests isolés et réponses API simulées
 
 ## Audience et administration
 
-Le suivi Umami Cloud est facultatif (`BRAWL_UMAMI_WEBSITE_ID` et `BRAWL_UMAMI_DOMAINS`).
+Avant lancement, consulter le [dossier de revue BSTracker](docs/rebranding/finalisation/README.md) pour les prérequis juridiques, la simulation de conservation et la mise à niveau des validateurs SQLite.
+
+Umami Cloud est coupé par défaut (`BRAWL_UMAMI_ENABLED=0`), même avec les anciens identifiants. Voir la [procédure](docs/rebranding/finalisation/umami.md) avant toute réactivation.
 Il est réservé à la navigation publique anonyme. Les pages sont regroupées par type sans transmettre les tags, les pseudos ou les paramètres de recherche.
 L’espace `/admin` présente la croissance des comptes, les profils suivis, les cycles du collecteur,
 les appels Supercell et les archives SQLite. La section **Utilisateurs** est paginée et permet

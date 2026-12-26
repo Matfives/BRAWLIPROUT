@@ -24,9 +24,12 @@ def club_tag(value):
 def club_router(templates):
     router = APIRouter()
 
-    @router.get("/clubs")
+    @router.api_route("/clubs", methods=["GET", "HEAD"])
     @router.get("/clubs/{code}")
     async def show(request: Request, code: str = "", tag: str | None = None, days: int = 7):
+        if request.method == "HEAD" and (code or tag is not None):
+            # Le HEAD éditorial ne doit jamais provoquer de recherche de club.
+            raise HTTPException(405, headers={"Allow": "GET"})
         service = request.app.state.collector.clubs
         session = await asyncio.to_thread(current_session, request)
         days = days if days in (1, 7, 30) else 7

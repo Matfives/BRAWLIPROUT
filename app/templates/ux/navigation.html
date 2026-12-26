@@ -42,7 +42,7 @@
 <aside class="ux-rail">
   {{ brand() }}
   <nav aria-label="Navigation principale" id="ux-links">
-    <h2>{{ 'Joueur · ' ~ public if public else 'Mon espace' }}</h2>
+    <p class="ux-group">{{ 'Joueur · ' ~ public if public else 'Mon espace' }}</p>
     {% if selected %}
       {% for entry in space if entry[0] != 'grid' or signed_in_account or local %}{{ item(entry) }}{% endfor %}
     {% elif signed_in_account %}
@@ -51,7 +51,7 @@
       <a href="/connexion">{{ glyph('user') }}Connexion</a>
     {% endif %}
     <a href="/streaming"{% if path == '/streaming' %} aria-current="page"{% endif %}>{{ glyph('live') }}Streaming Studio</a>
-    <h2>Explorer</h2>
+    <p class="ux-group">Explorer</p>
     {% for entry in explore %}
       {% if selected or loop.index <= 2 %}{{ item(entry) }}
       {% elif loop.index == 3 %}<a href="/#player-search-tag" data-find-brawler>{{ glyph('brawl') }}Brawlers</a>
@@ -97,7 +97,7 @@
 </dialog>
 <dialog class="ux-dialog" id="ux-search" aria-labelledby="ux-heading">
   <button type="button" aria-label="Fermer" data-close>{{ glyph('close') }}</button>
-  <h2 id="ux-heading">Recherche</h2>
+  <p id="ux-heading">Recherche</p>
   <form action="/joueurs" method="get" data-roster="{{ roster }}">
     <label>Rechercher un<select id="ux-type"><option value="/joueurs">Joueur</option><option value="/clubs">Club</option><option value="brawler">Brawler</option></select></label>
     <label><span id="ux-label">Tag du joueur</span><input name="tag" type="search" required maxlength="32" placeholder="#TAG" autofocus></label>

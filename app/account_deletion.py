@@ -27,6 +27,7 @@ _TABLE = """
 """
 LAST_ADMIN_MESSAGE = "Attribue les droits administrateur à un autre compte avant de supprimer celui-ci."
 _PRIVATE_TABLES = (
+    "retention_accounts",
     "brawliprout_sessions", "brawliprout_favorites", "brawliprout_admins", "account_prestige_goals",
     "stream_access", "stream_sessions", "stream_overlays", "account_skin_declarations", "brawliprout_account_email_changes", "brawliprout_account_deletions",
 )
@@ -113,7 +114,11 @@ def _erase_account(connection: sqlite3.Connection, current: _Credentials, now: i
     )
     from app.stream_policy import retain_usage
     retain_usage(connection, account_id, email_key, now)
+    tag = connection.execute("SELECT primary_tag FROM brawliprout_accounts WHERE id=?", (account_id,)).fetchone()[0]
     connection.execute("DELETE FROM brawliprout_accounts WHERE id = ?", (account_id,))
+    if tag:
+        from app.retention_state import tracking
+        tracking(connection, tag, now)
 
     # Vérifie les tables privées connues même si une ancienne installation avait
     # une définition de clé étrangère différente. Toute erreur annule la suppression.

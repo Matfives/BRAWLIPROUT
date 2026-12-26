@@ -11,7 +11,7 @@
 <section class="settings-card settings-danger" id="zone-de-danger" aria-labelledby="danger-title">
   <h2 id="danger-title">{{ icon('alert', 20) }} Zone de danger</h2>
   {% if deletion_success %}<p class="registration-status settings-success" role="status">{{ deletion_success }}</p>{% endif %}
-  <p class="settings-copy">Cette action supprime définitivement ton compte Brawliprout et tes informations personnelles.</p>
+  <p class="settings-copy">Cette action supprime définitivement ton compte {{ site_brand.name }} et tes informations personnelles.</p>
   {% if edit == 'suppression' %}
     <ul class="deletion-consequences">
       <li>Tes favoris, tes objectifs de prestige et tes déclarations personnelles de skins sont supprimés.</li>

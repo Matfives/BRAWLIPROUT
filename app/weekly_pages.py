@@ -32,7 +32,7 @@ def weekly_router(templates):
     lock = Lock()
     recent = deque()
 
-    @router.get("/recaps")
+    @router.api_route("/recaps", methods=["GET", "HEAD"])
     def weekly(request: Request, tag: str = "", type_bilan: str = "trophees", semaine: str | None = None):
         now = datetime.now(timezone.utc)
         current = monday(now)

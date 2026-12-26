@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% from 'admin_components.html' import metric, history_chart, period, stamp, sizes_table %}
-{% block title %}Administration — BRAWLIPROUT{% endblock %}
+{% block title %}Administration — {{ site_brand.name }}{% endblock %}
 {% block navigation %}<a href="/">Accueil</a>{% endblock %}
 {% block content %}
 <section class="admin-dashboard" aria-labelledby="admin-title">
@@ -105,11 +105,34 @@
     {{ sizes_table(sizes) }}
     <h3>Sauvegardes</h3>
     <p class="admin-unavailable">Données indisponibles depuis l’application pour les sauvegardes locales, le chiffrement, les transferts S3, l’intégrité et les essais de restauration.</p>
+  {% elif section == 'retention' %}
+    <h2>Simulation de conservation</h2>
+    <p>Aucune suppression ni notification depuis ce rapport. Les compteurs peuvent se recouper.</p>
+    <dl class="admin-metrics">
+      {{ metric('Comptes', retention.accounts) }}
+      {{ metric('Administrateurs protégés', retention.admins) }}
+      {{ metric('Comptes avec session valide', retention.connected) }}
+      {{ metric('Activité durable inconnue', retention.undated) }}
+      {{ metric('Avertissements à envoyer', retention.warn) }}
+      {{ metric('Délai de préavis en cours', retention.waiting) }}
+      {{ metric('Envois à vérifier', retention.review) }}
+      {{ metric('Sans adresse vérifiée', retention.unreachable) }}
+      {{ metric('Comptes éligibles après préavis', retention.eligible) }}
+      {{ metric('Profils principaux partagés', retention.shared) }}
+      {{ metric('Suivis arrêtés depuis 24 mois ou plus', retention.stopped) }}
+      {{ metric('Lives terminés éligibles dans le prochain lot', retention.streams) }}
+    </dl>
+    <p>Une exécution manuelle traite au plus un compte, {{ batch }} relevés ou {{ batch }} lives terminés depuis au moins 12 mois. Un compte sans date fiable
+      et les archives sans fin de suivi établie restent exclus. Une collecte ne prouve aucune activité personnelle.</p>
   {% elif section == 'umami' %}
     <h2>Audience Umami</h2>
+    {% if audience_enabled %}
     <p>Les visites publiques anonymes sont mesurées lorsque le suivi Umami est configuré. Consulte les périodes et ventilations dans le tableau de bord privé du service.</p>
     <a class="ranked-reset" href="https://cloud.umami.is/" target="_blank" rel="noopener noreferrer">Ouvrir Umami ↗</a>
     <p class="admin-unavailable">Statistiques intégrées indisponibles. L’accès aux rapports reste soumis à la connexion Umami.</p>
+    {% else %}
+    <p>Mesure d’audience désactivée. Les compteurs internes de fonctionnement restent disponibles.</p>
+    {% endif %}
   {% endif %}
 </section>
 {% endblock %}

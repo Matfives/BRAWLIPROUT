@@ -213,6 +213,8 @@ def _reserve_attempts(connection: sqlite3.Connection, limits: dict[str, int], no
 def _add_session(connection: sqlite3.Connection, account_id: int, device: SessionDevice | None = None) -> str:
     token = new_token()
     now = int(time())
+    from app.retention_state import activity
+    activity(connection, account_id, now)
     device = device or SessionDevice()
     connection.execute("DELETE FROM brawliprout_sessions WHERE expires_at <= ?", (now,))
     connection.execute(
@@ -425,6 +427,12 @@ def save_primary_profile(
             owner = connection.execute("SELECT account_id FROM brawliprout_sessions WHERE token_hash=?",
                                        (_digest(token),)).fetchone()
             disconnect(connection, owner[0])
+            from app.retention_state import activity, tracking
+            now = int(time())
+            activity(connection, owner[0], now)
+            tracking(connection, normalize_tag(tag), now)
+            if expected_tag:
+                tracking(connection, expected_tag, now)
         return updated.rowcount == 1
 
 

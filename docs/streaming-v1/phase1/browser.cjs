@@ -64,7 +64,7 @@ async function test(browser) {
       for (const layout of ["banner","card","panel","minimal"]) {
         await select("layout",layout);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
-          document.querySelector(".ov-brand").textContent==="BRAWLIPROUT.FR"),width+" "+type+" "+layout);
+          document.querySelector(".ov-brand").textContent==="BSTRACKER.FR"),width+" "+type+" "+layout);
       }
     }
     await model("trophies");

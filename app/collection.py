@@ -18,7 +18,7 @@ from app.account_prestige_trophies import save_account_prestige_trophies
 from app.accounts import read_primary_tags
 from app.battle_archive import ArchiveWrite, save_battles
 from app.brawl_api import BrawlAPIError, BrawlClient
-from app.config import ConfigurationError, Settings, load_automatic_config
+from app.config import ConfigurationError, Settings, load_automatic_config, withdrawn
 from app.clubs import ClubService
 from app.collection_metrics import CollectionMetrics, Cycle
 from app.prestige_goals import mark_reached_goals
@@ -116,7 +116,7 @@ class Collector:
         return player_tag in self._in_flight
 
     def latest(self, player_tag: str) -> CollectionResult | None:
-        return self._latest.get(player_tag)
+        return None if withdrawn(player_tag) else self._latest.get(player_tag)
 
     async def profile_result(self, player_tag: str) -> CollectionResult | None:
         """Lit le profil disponible ou attend une collecte déjà lancée."""
@@ -139,6 +139,8 @@ class Collector:
 
     def reserve(self, settings, origin, *, update_legacy, admin=False):
         tag = settings.player_tag
+        if withdrawn(tag):
+            return None
         task = self._in_flight.get(tag)
         if task is None:
             if self.cooldown:
@@ -324,6 +326,7 @@ async def _collect_cycle(collector: Collector, interval_seconds: float) -> float
         tags = set()
     if legacy_tag is not None:
         tags.add(legacy_tag)
+    tags = {tag for tag in tags if not withdrawn(tag)}
     if cycle is not None:
         cycle.planned = len(tags) if not cycle.error else None
 

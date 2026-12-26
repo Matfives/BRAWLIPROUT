@@ -29,7 +29,7 @@ def signup(client_factory, monkeypatch):
 
 def _action(client, page, action, **fields):
     return client.post(
-        PATH, data={"action": action, "csrf_token": _csrf(page), **fields}, follow_redirects=False,
+        PATH, data={"action": action, "age_15": "yes", "csrf_token": _csrf(page), **fields}, follow_redirects=False,
     )
 
 
@@ -66,6 +66,7 @@ def test_signup_uses_leading_zeros_then_creates_one_verified_account(
 ):
     client, clock = signup
     monkeypatch.setattr(email_verification.secrets, "randbelow", lambda _: 42)
+    monkeypatch.setenv("BRAWL_UMAMI_ENABLED", "1")
     monkeypatch.setenv("BRAWL_UMAMI_WEBSITE_ID", "4341fb32-ff83-4afa-9955-2901b45ffe2e")
     monkeypatch.setenv("BRAWL_UMAMI_DOMAINS", "testserver")
     before = client.get(PATH)
@@ -278,7 +279,7 @@ def test_all_actions_require_csrf_and_the_challenge_must_match_the_browser(signu
     assert _send(client).status_code == 303
     page = client.get(PATH)
     for action in ("send", "resend", "change", "complete"):
-        denied = client.post(PATH, data={"action": action, "csrf_token": "incorrect"}, follow_redirects=False)
+        denied = client.post(PATH, data={"action": action, "age_15": "yes", "csrf_token": "incorrect"}, follow_redirects=False)
         assert denied.status_code == 403
     code = registration_mailer.messages[-1][1]
     guest = TestClient(main.app, client=("192.0.2.2", 50000))
@@ -347,7 +348,7 @@ def test_send_quota_uses_the_asgi_client_ip(signup, registration_mailer, monkeyp
     same_ip = TestClient(main.app, client=("192.0.2.1", 50000))
     page = same_ip.get(PATH)
     rejected = same_ip.post(
-        PATH, data={"action": "send", "email": "camille@example.net", "csrf_token": _csrf(page)},
+        PATH, data={"action": "send", "age_15": "yes", "email": "camille@example.net", "csrf_token": _csrf(page)},
         headers={"X-Forwarded-For": "198.51.100.5"}, follow_redirects=False,
     )
     assert rejected.status_code == 429

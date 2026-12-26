@@ -1,12 +1,12 @@
 {% from "ux/components.html" import glyph %}
 {% from "brawler_portrait.html" import portrait with context %}
 <div class="welcome">
-  {% if account_deleted %}<p class="registration-status settings-success" role="status">Ton compte Brawliprout a été supprimé.</p>{% endif %}
+  {% if account_deleted %}<p class="registration-status settings-success" role="status">Ton compte {{ site_brand.name }} a été supprimé.</p>{% endif %}
   <section class="welcome-hero" aria-labelledby="page-title">
     <div>
-      <p class="eyebrow">{{ glyph('cup') }} Brawl Stars · Suivi gratuit</p>
+      <p class="eyebrow">{{ glyph('cup') }} {{ site_brand.slogan }}</p>
       <h1 id="page-title">Rechercher <span>un joueur</span></h1>
-      <p id="player-search-help">Retrouve tes trophées, ton rang et tes meilleurs brawlers avec ton tag, avec ou sans #.</p>
+      <p id="player-search-help">Consulte tes statistiques Brawl Stars gratuitement. Saisis ton tag de joueur avec ou sans # pour retrouver tes trophées, ton rang et tes brawlers.</p>
       {% include 'player_search.html' %}
       <a class="welcome-club" href="/clubs">{{ glyph('club') }} Rechercher un club</a>
     </div>
@@ -15,14 +15,14 @@
     </div>
   </section>
   <div class="welcome-features">
-    <article>{{ glyph('cup') }}<h2>Trophées et prestige</h2><p>Compare tes relevés et repère les brawlers qui t’ont fait gagner le plus de trophées.</p></article>
-    <article>{{ glyph('rank') }}<h2>Classé</h2><p>Suis ton ELO et retrouve tes performances par mode, carte et coéquipier.</p></article>
-    <article>{{ glyph('week') }}<h2>Récaps hebdomadaires</h2><p>Revis ta semaine de jeu et partage tes résultats en image.</p></article>
+    <article>{{ glyph('cup') }}<h2><a href="/guides/trophees">Trophées et prestige</a></h2><p>Compare tes relevés et repère les brawlers qui t’ont fait gagner le plus de trophées.</p></article>
+    <article>{{ glyph('rank') }}<h2><a href="/guides/classe">Classé</a></h2><p>Suis ton ELO et retrouve tes performances par mode, carte et coéquipier.</p></article>
+    <article>{{ glyph('week') }}<h2><a href="/recaps">Récaps hebdomadaires</a></h2><p>Revis ta semaine de jeu et partage tes résultats en image.</p></article>
   </div>
   <section class="welcome-start">
     <div>
       <h2>Garde une trace de tes parties</h2>
-      <p>Le suivi automatique continue même quand tu fermes le site. Les journaux du jeu sont limités, certaines parties peuvent manquer.</p>
+      <p>Le suivi automatique de ton profil principal alimente ton historique des parties même quand tu fermes le site. Les journaux du jeu sont limités, certaines parties peuvent manquer.</p>
       <ol>
         <li>Recherche ton tag Brawl Stars.</li>
         <li>Crée ton compte gratuit ou connecte-toi.</li>
@@ -31,5 +31,10 @@
       </ol>
     </div>
     <a class="refresh-button" href="/inscription">Créer mon compte gratuit</a>
+  </section>
+  <section class="welcome-more">
+    <h2>Comment analyser tes parties Brawl Stars ?</h2>
+    <p>Pour choisir ton prochain brawler, compare son <a href="/guides/brawlers">taux de victoire</a> sur les <a href="/guides/modes-et-cartes">modes et cartes</a> que tu joues le plus.</p>
+    <p>Tu diffuses tes parties ? Découvre les <a href="/guides/overlay-obs">overlays personnalisables pour OBS</a>. Le Streaming Studio reste réservé aux comptes autorisés.</p>
   </section>
 </div>

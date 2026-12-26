@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Pilotage Streaming · Administration{% endblock %}
+{% block title %}Pilotage Streaming · Administration · {{ site_brand.name }}{% endblock %}
 {% block page_scripts %}<link rel="stylesheet" href="/static/studio.css">{% endblock %}
 {% macro confirm(label, action='') %}
   <input type="hidden" name="csrf_token" value="{{ csrf }}">

@@ -56,6 +56,9 @@ def test_ranked_history_survives_encrypted_offsite_quarantine(vault, tmp_path, a
     assert read_database(restored, "SELECT favorite,tracking FROM club_preferences") == [(1, 0)]
     assert read_database(restored, "SELECT COUNT(*) FROM brawliprout_sessions") == [(0,)]
     assert read_database(restored, "SELECT COUNT(*) FROM brawliprout_admins") == [(0,)]
+    for table in ("retention_accounts", "retention_players"):
+        assert read_database(source_database[0].path, f"SELECT COUNT(*) FROM {table}") == [(1,)]
+        assert read_database(restored, f"SELECT COUNT(*) FROM {table}") == [(0,)]
 
 
 def test_inventory_complete_incomplete_and_exact_version_after_both_objects_change(vault, tmp_path, capsys):

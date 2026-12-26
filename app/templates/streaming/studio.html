@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Streaming Studio · Brawliprout{% endblock %}
+{% block title %}Streaming Studio · {{ site_brand.name }}{% endblock %}
 {% block page_scripts %}
 <link rel="stylesheet" href="/static/studio.css">
 <link rel="stylesheet" href="/static/overlay.css">
@@ -72,7 +72,7 @@
       </fieldset>
       <fieldset id="stream-fields"><legend>Indicateurs</legend><div class="studio-choices"></div></fieldset>
       <fieldset id="stream-goal" hidden><legend>Objectif</legend>
-        <label>Barre de progression<select name="bar"><option value="dynamic">Dynamique</option><option value="gold">Brawliprout Gold</option><option value="neon">Ranked Neon</option><option value="rainbow">Multicolore</option><option value="custom">Personnalisée</option></select></label>
+        <label>Barre de progression<select name="bar"><option value="dynamic">Dynamique</option><option value="gold">{{ site_brand.name }} Gold</option><option value="neon">Ranked Neon</option><option value="rainbow">Multicolore</option><option value="custom">Personnalisée</option></select></label>
         <div class="studio-actions">
           <button type="button" data-add="500">+500 trophées</button>
           <button type="button" data-add="1000">+1000 trophées</button>

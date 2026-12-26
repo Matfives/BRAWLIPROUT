@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Overlay Brawliprout</title>
+  <title>Overlay {{ site_brand.name }}</title>
   <link rel="stylesheet" href="/static/overlay.css">
   <script defer src="/static/overlay.js"></script>
 </head>
-<body class="obs-source"><div id="stream-overlay"></div></body>
+<body class="obs-source"><div id="stream-overlay" data-signature="{{ site_brand.signature|upper }}"></div></body>
 </html>

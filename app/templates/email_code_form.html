@@ -15,7 +15,16 @@
   <input type="hidden" name="action" value="{{ action }}">
 {% endmacro %}
 
-{% block title %}{{ heading }} — BRAWLIPROUT{% endblock %}
+{% macro age_check() %}
+  {% if not is_reset %}
+    <label class="age-check">
+      <input type="checkbox" name="age_15" value="yes" required>
+      <span>J’ai au moins 15 ans{% if masked_email %} et je souhaite créer mon compte{% endif %}.</span>
+    </label>
+  {% endif %}
+{% endmacro %}
+
+{% block title %}{{ heading }} — {{ site_brand.name }}{% endblock %}
 {% block page_scripts %}<script src="{{ url_for('static', path='registration.js').path }}" defer></script>{% endblock %}
 {% block navigation %}<a href="{{ url_for('home').path }}">Rechercher un joueur</a>{% endblock %}
 
@@ -51,6 +60,12 @@
   {% else %}
     <p class="intro-text">Reçois un code à six chiffres pour vérifier ton adresse email.</p>
   {% endif %}
+  {% if not is_reset %}
+    <p class="intro-text">Moins de 15 ans ? Tu peux consulter les statistiques sans compte.
+      Ton adresse sert à vérifier et protéger ton compte.
+      {% if legal %}<a class="ranked-reset" href="/confidentialite">Comment sont utilisées mes données ?</a>{% endif %}
+    </p>
+  {% endif %}
   {% if error %}<div class="notice registration-notice" role="alert"><p>{{ error }}</p></div>{% endif %}
   {% if wait_seconds > 0 %}
     <p class="registration-delay" id="registration-delay">Prochain envoi dans <strong id="registration-wait">{{ duration(wait_seconds) }}</strong></p>
@@ -73,7 +88,7 @@
       {{ otp_field('Code de récupération' if is_reset else 'Code de vérification') }}
       {% if not is_reset %}
       <div class="roster-filter">
-        <label for="registration-username">Pseudo Brawliprout</label>
+        <label for="registration-username">Pseudo {{ site_brand.name }}</label>
         <div class="roster-search-box">
           <input id="registration-username" name="username" type="text" value="{{ username }}" autocomplete="username"
                  autocapitalize="none" spellcheck="false" minlength="3" maxlength="32" required aria-describedby="registration-username-help">
@@ -82,6 +97,7 @@
       </div>
       {% endif %}
       {{ password_fields(password_min, password_max, 'Nouveau mot de passe' if is_reset else 'Mot de passe') }}
+      {{ age_check() }}
       <button type="submit" class="refresh-button roster-apply" data-create-account>{{ 'Réinitialiser mon mot de passe' if is_reset else 'Créer mon compte' }}</button>
     </form>
   {% else %}
@@ -95,6 +111,7 @@
                  spellcheck="false" maxlength="254" required>
         </div>
       </div>
+      {{ age_check() }}
       <button type="submit" class="refresh-button roster-apply" data-send-code{% if wait_seconds > 0 %} aria-describedby="registration-delay"{% endif %}{% if not email_available %} disabled{% endif %}>Recevoir mon code</button>
     </form>
   {% endif %}

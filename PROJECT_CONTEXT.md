@@ -1,6 +1,41 @@
-# BRAWLIPROUT — Project context
+# BSTracker — Project context
 
-> Document de transmission pour les développeurs et assistants IA (Codex, ChatGPT). Mise à jour locale du 21 décembre 2026. Ce document synthétise l'historique du projet ; le code, les tests et la configuration réellement présents dans le dépôt restent la source de vérité. Les éléments non vérifiés ne doivent pas être considérés comme implémentés.
+> Document de transmission pour les développeurs et assistants IA (Codex, ChatGPT). Mise à jour locale du 26 décembre 2026. Ce document synthétise l'historique du projet ; le code, les tests et la configuration réellement présents dans le dépôt restent la source de vérité. Les éléments non vérifiés ne doivent pas être considérés comme implémentés.
+
+## BSTracker · Candidat local avant lancement
+
+Branche `feature/rebranding-seo`, suite de `f713cbb`, code `9a23178`. Le [dossier final](docs/rebranding/finalisation/README.md) et le [plan progressif](docs/rebranding/phase3/deploiement.md) priment sur les notes historiques ci-dessous. Aucun changement de production. Publication soumise à accord, revue et CI vers dev puis nouvelle revue vers main.
+
+- Pages juridiques préparées et maintenues hors ligne en attendant les vérifications contractuelles, les transferts et les durées. Umami désactivé. Inscription avec confirmation de 15 ans révolus. Retraits à suivre selon le [guide des droits](docs/rebranding/finalisation/droits.md).
+- [Conservation](docs/rebranding/finalisation/conservation.md) en simulation seule, sans planification. Inactivité de 12 mois avec au moins 30 jours de préavis. Préserver les administrateurs, les dates inconnues et les historiques partagés. Ne pas activer les modes d’écriture.
+- Deux tables approuvées, `retention_accounts` et `retention_players`. Mettre à niveau le validateur sur le VPS et le poste de reprise avant le premier démarrage. Contrôler une copie chiffrée extérieure et sa reprise. Garder les validateurs récents en cas de retour. Démarrer en coexistence avec un volume et un collecteur. Différer les redirections et le sitemap.
+- [Recette](docs/rebranding/finalisation/tests.md) de 787 tests Python réussis et 4 ignorés sous Windows. HTTPS local et navigateur contrôlés. Docker, Linux, OBS réel et environnement de production restent à valider.
+
+## Rebranding et SEO · Phase 3 locale
+
+Branche `feature/rebranding-seo`, départ `22dc578`, code `731cfa6`. [Dossier de migration](docs/rebranding/phase3/README.md), [plan A à I et retour arrière](docs/rebranding/phase3/deploiement.md), [DNS, Resend, Zimbra et Google](docs/rebranding/phase3/domaines.md), [recette](docs/rebranding/phase3/tests.md), [questions de validation](docs/rebranding/phase3/validation.md). Aucune intervention sur les domaines, la production ou GitHub. Attendre la validation du propriétaire.
+
+- Caddy accepte les quatre noms HTTPS sur la même application. Un seul collecteur et le volume actuel. Les alias ne redirigent plus globalement. `BRAWL_PUBLIC_REDIRECTS=0` et `BRAWL_SITEMAP_ENABLED=0` par défaut. Conserver brawliprout.fr principal jusqu’à la recette. Ne pas modifier sa zone DNS.
+- Sous bstracker.fr principal, la migration optionnelle ne redirige que des GET et HEAD anonymes sur liste fermée. Les huit pages éditoriales acceptent HEAD. Comptes, Studio, Bearer, sources OBS, statiques et POST restent sur leur origine. Reconnexion nécessaire sur le nouveau domaine. Aucun transfert de cookie. Aucun changement de base, sauvegarde, secret, quota ni cadence. Ne pas redémarrer app pendant un live.
+- 768 tests réussis, quatre ignorés sous Windows. HTTPS local contrôlé via Caddy et Uvicorn, sans client OBS réel. Docker et validations Linux en attente. Ne pas activer le sitemap avant la bascule effective. Coordonnées et statut proposés à confirmer en privé. Pas de publication des textes juridiques provisoires.
+
+## Rebranding et SEO · Phase 2 locale
+
+Sur `feature/rebranding-seo` à partir de `4825ac5`. La phase 1 est validée graphiquement et fonctionnellement. Le commit applicatif `16a3d3c` conserve le logo. [Dossier SEO](docs/rebranding/phase2/README.md), [matrice](docs/rebranding/phase2/routes.md), [tests](docs/rebranding/phase2/validation.md), [plan de migration et Search Console](docs/rebranding/phase2/migration.md).
+
+- `app/seo.py` autorise uniquement les GET anonymes sans paramètres sur l’accueil, Clubs, Récaps et cinq guides éditoriaux. Les profils individuels et les fiches de club restent hors index. Aucune découverte automatique de tags ni collecte pour le SEO. Les données structurées et les URL absolues dépendent de la configuration de marque.
+- Le sitemap reste désactivé par défaut. Une activation future nécessite `BRAWL_SITEMAP_ENABLED=1`, le domaine canonique et la requête sur bstracker.fr. Ne pas l’activer avant validation réelle. Le Caddyfile de phase 2 redirigeait globalement les alias en 308. La phase 3 prépare un traitement distinct de l’ancien hôte pour les sources OBS, le Bearer, les fichiers de rendu et les démarches d’authentification.
+- Le domaine bstracker.fr est livré selon le propriétaire. La production est encore sur brawliprout.fr. Aucune intervention sur OVH, les DNS, le proxy ou Search Console. Projets juridiques hors application et [questionnaire](docs/rebranding/phase2/confidentialite.md#questionnaire-de-validation) à compléter. Le crâne du trophée reste à vérifier.
+- 762 tests Python réussis, quatre ignorés sur Windows, trois tests Node et 48 rendus publics vérifiés. Aucune modification du schéma, des quotas, des sauvegardes ni des règles de calcul. Attendre la validation de cette phase avant migration, publication ou phase 3.
+
+## Rebranding et SEO · Phase 1 locale
+
+BSTracker, « Joue. Analyse. Progresse. », est la nouvelle identité publique du tracker gratuit et indépendant. Base `origin/dev` à `992f9f1`, avec Streaming V1 intégré. Branche `feature/rebranding-seo`. [Rapport, captures et configuration](docs/rebranding/phase1/README.md), [inventaire](docs/rebranding/phase1/inventaire.md) et [tests](docs/rebranding/phase1/validation.md).
+
+- `app/brand.py` centralise les noms, ressources, domaines de confiance et contact public facultatif `BRAWL_CONTACT_EMAIL`. Compose transmet `BRAWL_HOSTNAME` à l’application. Garder brawliprout.fr tant que le nouveau domaine et la coexistence OBS ne sont pas prêts. Sans domaine configuré, les visuels préfigurent bstracker.fr, les emails renvoient à l’ancien site et aucune canonique n’est émise.
+- Identifiants historiques, dépôt, base, services, volumes, cookies, protections, jetons OBS, accès Streaming, sauvegardes et collectes inchangés. Ne pas rediriger globalement les anciennes sources. Servir sur l’ancien hôte la page, ses ressources et le Bearer de même origine. Prévoir une reconnexion sur le nouveau domaine. Conserver l’adresse d’envoi validée.
+- Indexation limitée aux entrées anonymes sans paramètres de l’accueil, des clubs et des récapitulatifs. Aucun sitemap. Confirmer les droits relatifs au crâne du trophée, à la marque et au domaine et compléter les informations légales. Une variante graphique indépendante reste proposée hors application.
+- Windows, 749 tests Python réussis et 4 ignorés. Edge sur six largeurs, trois formats de bilan et OBS portable avec trois sources sur serveur fictif local. Aucune intervention sur la production ni publication. Attendre la validation de la phase 1 avant les travaux SEO suivants.
 
 ## État local du 21 décembre 2026 · Streaming V1
 

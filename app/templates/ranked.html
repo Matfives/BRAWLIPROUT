@@ -2,7 +2,7 @@
 {% from 'battle_filters.html' import filter_select %}
 {% from 'battle_list.html' import battle_table with context %}
 
-{% block title %}Parties classées — BRAWLIPROUT{% endblock %}
+{% block title %}Parties classées — {{ site_brand.name }}{% endblock %}
 {% block navigation %}
 {% if public_stats_tag %}{{ super() }}{% else %}<a href="{{ player_url('dashboard') }}">Retour au tableau de bord</a>{% endif %}
 {% endblock %}
