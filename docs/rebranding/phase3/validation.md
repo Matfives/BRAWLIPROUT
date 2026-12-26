@@ -1,5 +1,7 @@
 # Décisions avant publication
 
+> Le [dossier de finalisation](../finalisation/README.md) actualise les décisions de phase 3, la conservation et le schéma SQLite. Les contrats et durées restent à vérifier avant publication des pages juridiques. Les copies sur ordinateur sont à contrôler indépendamment de toute solution S3.
+
 ## Six réponses à valider en privé
 
 Le service proposé est BSTracker sur bstracker.fr, service communautaire gratuit de statistiques Brawl Stars. La première réponse suggère une personne physique éditrice non professionnelle, également responsable de publication. Les informations nominatives proposées sont tenues hors du dépôt en attendant l’accord de publication. Cette proposition ne tranche ni le statut ni les mentions requises.

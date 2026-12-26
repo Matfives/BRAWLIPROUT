@@ -4,7 +4,7 @@
 
 ## A · Dossier candidat
 
-Sur le poste de développement dans le dépôt. Examiner les [six points](validation.md), les droits graphiques, les [résultats locaux](tests.md) et les changements depuis dev. Retenir un SHA complet revu, y compris les éventuels futurs compléments légaux. Sans validation technique et éditoriale, rester ici.
+Sur le poste de développement dans le dépôt. Examiner le [dossier final](../finalisation/README.md), les droits graphiques, les [résultats de recette](../finalisation/tests.md) et les changements depuis dev. Retenir un SHA complet revu, y compris les éventuels futurs compléments légaux. La revue du code peut commencer avec les pages légales désactivées. Interdire le lancement public avant vérification des contrats, des durées et des textes. Les commandes ci-dessous sont réservées à une future fenêtre autorisée.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -98,34 +98,17 @@ Comparer les fichiers Compose réellement employés, les paramètres publics, le
 snapshot() {
   sudo systemctl start brawliprout-backup@pre-deploy.service
   sudo systemctl show -p Result --value brawliprout-backup@pre-deploy.service | grep -Fx success
-  sudo systemctl start brawliprout-offsite.service
-  sudo systemctl show -p Result --value brawliprout-offsite.service | grep -Fx success
-  sudo journalctl -u brawliprout-backup@pre-deploy.service -u brawliprout-offsite.service -n 40 --no-pager
+  sudo journalctl -u brawliprout-backup@pre-deploy.service -n 25 --no-pager
   sudo find /var/backups/brawliprout/encrypted/pre-deploy -maxdepth 2 -type f -name '*.age' -printf '%T+ %s %p\n' | sort | tail -2
 }
 snapshot
 ```
 
-Contrôler le nouveau lot horodaté, sa taille, les validations SQLite, gzip, SHA-256, le chiffrement age et les **deux** reçus distants du même lot. Un service désactivé peut renvoyer succès. En cas d’absence ou d’échec, arrêter. Voir [sauvegarde](../../sauvegardes-ovh.md), [chiffrement](../../sauvegardes-chiffrees.md) et [copie externe existante](../../sauvegardes-externalisees.md). Aucun nouveau stockage payant.
-
-Sur le poste de reprise PowerShell de confiance, utiliser le dépôt vérifié et le coffre privé existant sur disque chiffré. Initialiser `$vault`, `$recoveryPython`, `$credentialFile`, région, endpoint, bucket et préfixe du [plan de reprise](../../plan-reprise-activite.md). Ne jamais placer la clé privée age sur le VPS.
-
-```powershell
-& $recoveryPython -m scripts.brawliprout_recovery --credentials $credentialFile list --tier pre-deploy
-if ($LASTEXITCODE) { throw 'Inventaire incomplet' }
-$lotId = Read-Host 'Identifiant complet pre-deploy/horodatage/SHA-256 du nouveau lot'
-$expected = Read-Host 'SHA-256 indépendant du fichier chiffré'
-if ($lotId -notmatch '^pre-deploy/[^/]+/[0-9a-f]{64}$' -or $expected -notmatch '^[0-9a-f]{64}$') { throw 'Lot à vérifier' }
-$download = Join-Path $vault ('verification-' + [guid]::NewGuid().ToString('N'))
-& $recoveryPython -m scripts.brawliprout_recovery --credentials $credentialFile download $lotId --output $download --expected-sha256 $expected
-if ($LASTEXITCODE) { throw 'Copie distante non vérifiée' }
-```
-
-En stockage versionné, contrôler également les deux versions selon le plan. Vérifier la dernière preuve de déchiffrement et d’intégrité en quarantaine hors production. Si une nouvelle répétition est requise, suivre le plan après autorisation. Aucune restauration sur le serveur. Renouveler la sauvegarde si la fenêtre ou les données ont changé entre-temps.
+Contrôler le nouveau lot horodaté, sa taille, le compte rendu SQLite, le gzip, le SHA-256 et le chiffrement age. Vérifier la paire chiffrée sur l’ordinateur du propriétaire selon la [procédure de contrôle et de reprise](../finalisation/conservation.md). Aucun S3 présumé. Si le transfert habituel ou la preuve de déchiffrement manque, arrêter. Renouveler la sauvegarde si les données ou la fenêtre ont changé. Ne pas importer de base sur le serveur.
 
 ## E · Coexistence
 
-Ubuntu. Confirmer l’image de repli locale et la compatibilité des versions. Si la production est antérieure aux changements SQLite Streaming, effectuer d’abord la [recette dédiée](../../streaming-v1/phase4/exploitation.md) sur une copie de confiance et obtenir l’accord correspondant. Aucune migration SQLite propre au domaine.
+Ubuntu. Confirmer l’image de repli locale et la compatibilité des versions. Si la production est antérieure aux changements SQLite Streaming, effectuer d’abord la [recette dédiée](../../streaming-v1/phase4/exploitation.md) sur une copie de confiance et obtenir l’accord correspondant. Le démarrage du candidat peut créer les deux tables de conservation. Ne jamais le lancer avant validation du lot D et mise à jour des deux validateurs.
 
 ```bash
 read -r -p 'SHA complet approuvé sur main ' release
@@ -140,12 +123,12 @@ git switch --detach "$release"
 test "$(git rev-parse HEAD)" = "$release"
 validator=/usr/local/libexec/brawliprout/app/sqlite_backup.py
 git rev-parse HEAD:app/sqlite_backup.py
-sudo cmp app/sqlite_backup.py "$validator"
+sha256sum app/sqlite_backup.py
 ```
 
-Si le validateur diffère, vérifier la provenance et la compatibilité avant de l’actualiser. Pour une version Streaming déjà validée, `sudo install -o root -g root -m 0644 app/sqlite_backup.py "$validator"` puis `sudo cmp app/sqlite_backup.py "$validator"`. Côté reprise, comparer `git rev-parse HEAD:app/sqlite_backup.py` sur la même révision et mettre à jour l’éventuelle copie autonome selon le guide Streaming. Pas de remplacement si identiques.
+**Point d’arrêt obligatoire.** Appliquer la [procédure des deux validateurs](../finalisation/conservation.md) pour cette révision. Contrôler leur identité avant de démarrer app. Conserver cette version compatible en cas de repli.
 
-Dans `nano .env`, remplacer ou ajouter une seule occurrence de chacune des quatre lignes, sans changer les autres valeurs ni les permissions. Ne pas charger le fichier dans le shell.
+Dans `nano .env`, appliquer les quatre lignes de coexistence. Confirmer également `BRAWL_UMAMI_ENABLED=0`, vider les deux identifiants Umami de l’application, reprendre la liste privée des retraits vérifiés et définir `BRAWL_CONTACT_EMAIL=contact@bstracker.fr`. Ne pas définir `BRAWL_RETENTION_MODE` ni programmer de maintenance. `BRAWL_LEGAL_APPROVED=0` reste obligatoire pendant la préparation. Avant exposition publique, valider séparément les [textes et les trois paramètres contractuels](../finalisation/juridique.md), puis autoriser leur affichage. Un 404 des pages légales en production bloque le lancement. Préserver secrets, autres valeurs et permissions. Ne pas charger le fichier dans le shell.
 
 ```dotenv
 BRAWL_HOSTNAME=brawliprout.fr
@@ -207,6 +190,8 @@ for h in "${hosts[@]}"; do
   test "$(probe "https://$h/sitemap.xml")" = 404
 done
 ```
+
+Dans la session Ubuntu, exécuter `prod exec -T app python -m app.retention` sans option et comparer les totaux à `/admin/retention`. Vérifier l’absence de script de mesure, de tâche de purge et d’envoi de masse. Après validation juridique, contrôler les deux pages en 200 et le lien du pied de page. Faire une nouvelle sauvegarde de contrôle avec le nouveau schéma et vérifier sa quarantaine avant G. La phase de coexistence peut durer plusieurs fenêtres.
 
 Depuis un autre réseau, répéter les contrôles GET, tester IPv6 si publiée. Vérifier, sans copie des cookies, qu’un utilisateur autorisé retrouve ses données après reconnexion et que son onglet historique reste utilisable. Confirmer CSRF et protections des comptes. Aucun envoi réel, création ou suppression de compte réel pour la recette. Observer le cycle normal suivant, les statistiques archivées, les quotas, le nombre de workers et l’absence de rafraîchissement forcé. Faire constater par le titulaire d’une ancienne source OBS son rendu, ses objectifs et deux synchronisations normales sans changer le lien. Vérifier le Studio sur le nouvel hôte avec un compte autorisé sans source existante uniquement après accord. Aucune régénération. Contrôler que les en-têtes et fragments restent absents des journaux et mesures d’audience. Ne pas continuer sur une anomalie.
 
@@ -280,13 +265,13 @@ Si une URL manque ou si une URL privée apparaît, remettre le drapeau à 0 et s
 
 ## I · Contrôle et seconde copie
 
-Refaire F et G pour les exceptions et redirections, avec le sitemap de H. Vérifier l’état du nouveau cycle de collecte et la conservation des données après les redémarrages. Dans la même session, exécuter `guard` puis `snapshot`. Répéter le contrôle distant de D sur le **nouveau** lot en utilisant la catégorie existante pre-deploy, même après livraison. Comparer les deux horodatages et consigner version, état des quatre hôtes, preuves d’intégrité, alertes et décision finale. Ne pas clôturer avec une sauvegarde non vérifiée.
+Refaire F et G pour les exceptions et redirections, avec le sitemap de H. Vérifier l’état du nouveau cycle de collecte et la conservation des données après les redémarrages. Dans la même session, exécuter `guard` puis `snapshot`. Répéter le contrôle de copie sur ordinateur de D sur le **nouveau** lot en utilisant la catégorie existante pre-deploy, même après livraison. Comparer les deux horodatages et consigner version, état des quatre hôtes, preuves d’intégrité, alertes et décision finale. Ne pas clôturer avec une sauvegarde non vérifiée.
 
 ## Revenir à brawliprout.fr
 
 1. En cas d’échec TLS, compte, OBS, collecte ou SEO, geler la promotion. Si le volume ou le schéma est douteux, arrêter les écritures concernées, préserver l’état courant et demander un diagnostic avant redémarrage. Ne jamais connecter une ancienne image incompatible.
 2. Si la base est saine, garder l’image en cours et les quatre noms. Dans `nano .env`, remettre les quatre lignes de E, puis `apply_web` après vérification des volumes et des lives. Si seuls les indicateurs sont en cause, remettre les deux drapeaux à 0 et recréer app seule comme en H. Refaire F. Les nouveaux liens et anciennes sources restent servis, les écritures récentes sont conservées. Aucune 301 inverse, car des clients peuvent avoir mémorisé la première. Conserver les certificats. Si Google a été averti, suspendre les soumissions et examiner l’annulation dans l’outil officiel avant toute action.
-3. En cas de défaut applicatif persistant, revenir au code seulement si l’ancienne image a été validée sur une copie du schéma actuel avec les mêmes protections et les fonctions Streaming nécessaires. Garder le Caddyfile multi-hôtes. Après autorisation, sur la configuration standard et sans live, employer l’image locale conservée en E.
+3. En cas de défaut applicatif persistant, revenir au code seulement si l’ancienne image a été validée sur une copie du schéma actuel avec les mêmes protections et les fonctions Streaming nécessaires. Une image antérieure à la finalisation peut ignorer les reconnexions, le blocage de profils, la déclaration d’âge et le nouveau drapeau Umami. Ne pas la remettre en ligne sans correctif compatible. Vider les anciens identifiants de mesure. Voir les [précautions après migration](../finalisation/conservation.md). Garder le Caddyfile multi-hôtes. Après autorisation, sur la configuration standard et sans live, employer l’image locale conservée en E.
 
 ```bash
 guard

@@ -34,14 +34,14 @@ git pull --ff-only origin main
 nano .env
 ```
 
-Ajouter les deux variables suivantes, ou remplacer leurs valeurs si elles existent déjà :
+Garder la mesure désactivée. Le [guide de finalisation](rebranding/finalisation/umami.md) prévaut sur les anciennes instructions.
 
 ```dotenv
-BRAWL_UMAMI_WEBSITE_ID=4341fb32-ff83-4afa-9955-2901b45ffe2e
-BRAWL_UMAMI_DOMAINS=brawliprout.fr
+BRAWL_UMAMI_ENABLED=0
+BRAWL_UMAMI_WEBSITE_ID=
+BRAWL_UMAMI_DOMAINS=
 ```
 
-L’identifiant du site Umami est public : ce n’est ni une clé API ni un mot de passe.
 Enregistrer dans nano avec Ctrl+O, Entrée puis Ctrl+X.
 
 ```bash
@@ -101,29 +101,9 @@ compose_prod exec -T app python -m app.admin_access revoke Matfives
 Ne pas utiliser `docker compose down -v` : cela supprimerait les volumes persistants.
 Pour une mise à jour ou un retour arrière du compte Brawliprout, suivre les contrôles SQLite et les consignes du [guide OVHcloud](deploiement-ovh.md#mettre-à-jour-un-site-déjà-en-ligne).
 
-## Vérifier Umami
+## Vérifier la désactivation
 
-1. Ouvrir le site public déconnecté dans un navigateur sans bloqueur, DNT ou GPC pour ce test.
-2. Consulter l’accueil puis une fiche joueur.
-3. Se connecter à https://cloud.umami.is/ et sélectionner Brawliprout.
-4. Vérifier les événements sur `/` et `/joueurs/detail`. Les valeurs des tags ne sont pas envoyées.
-5. Vérifier qu’un compte ordinaire reçoit un refus sur `/admin`, et qu’un visiteur est redirigé vers la connexion.
-
-Le suivi est désactivé si l’identifiant est vide/invalide ou le domaine absent de la liste.
-Les parcours d’authentification, les paramètres, l’administration et l’espace local excluent le suivi. Une session ouverte désactive aussi le suivi, y compris sur l’accueil et les profils publics.
-Les pages publiques anonymes envoient le patron du chemin (paramètres remplacés par `detail`),
-un titre fixe, l’origine du référent, la langue et la taille d’écran. Aucune query string,
-aucun pseudo, identifiant de compte ou tag de joueur n’est transmis dans l’événement.
-Les préférences DNT/GPC et `localStorage['umami.disabled'] = '1'` sont respectées.
-Un bloqueur peut empêcher la mesure sans empêcher le fonctionnement du site.
-Ce filtrage ne constitue pas une garantie de conformité réglementaire ni une mesure exhaustive des visiteurs.
-
-Le bouton Umami ouvre le tableau de bord privé du service, avec sa propre connexion.
-Aucun lien de partage public n’est activé et aucune clé API Cloud payante n’est nécessaire.
-
-## Domaine canonique
-
-Renseigner le domaine canonique du site dans Umami et dans `BRAWL_UMAMI_DOMAINS`. Si plusieurs domaines servent l’application pendant une transition, les séparer par des virgules. Conserver le même `BRAWL_UMAMI_WEBSITE_ID` pour garder l’historique d’audience. Redéployer pour appliquer les variables d’environnement Compose.
+La section privée affiche la désactivation. Contrôler l’absence de requête de mesure en suivant la [procédure dédiée](rebranding/finalisation/umami.md). Les compteurs de fonctionnement restent disponibles.
 
 ## Vérifications de développement
 

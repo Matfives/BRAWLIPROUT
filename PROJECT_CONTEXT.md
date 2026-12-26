@@ -1,6 +1,15 @@
 # BSTracker — Project context
 
-> Document de transmission pour les développeurs et assistants IA (Codex, ChatGPT). Mise à jour locale du 23 décembre 2026. Ce document synthétise l'historique du projet ; le code, les tests et la configuration réellement présents dans le dépôt restent la source de vérité. Les éléments non vérifiés ne doivent pas être considérés comme implémentés.
+> Document de transmission pour les développeurs et assistants IA (Codex, ChatGPT). Mise à jour locale du 26 décembre 2026. Ce document synthétise l'historique du projet ; le code, les tests et la configuration réellement présents dans le dépôt restent la source de vérité. Les éléments non vérifiés ne doivent pas être considérés comme implémentés.
+
+## BSTracker · Candidat local avant lancement
+
+Branche `feature/rebranding-seo`, suite de `f713cbb`, code `9a23178`. Le [dossier final](docs/rebranding/finalisation/README.md) et le [plan progressif](docs/rebranding/phase3/deploiement.md) priment sur les notes historiques ci-dessous. Aucun changement de production. Publication soumise à accord, revue et CI vers dev puis nouvelle revue vers main.
+
+- Pages juridiques préparées et maintenues hors ligne en attendant les vérifications contractuelles, les transferts et les durées. Umami désactivé. Inscription avec confirmation de 15 ans révolus. Retraits à suivre selon le [guide des droits](docs/rebranding/finalisation/droits.md).
+- [Conservation](docs/rebranding/finalisation/conservation.md) en simulation seule, sans planification. Inactivité de 12 mois avec au moins 30 jours de préavis. Préserver les administrateurs, les dates inconnues et les historiques partagés. Ne pas activer les modes d’écriture.
+- Deux tables approuvées, `retention_accounts` et `retention_players`. Mettre à niveau le validateur sur le VPS et le poste de reprise avant le premier démarrage. Contrôler une copie chiffrée extérieure et sa reprise. Garder les validateurs récents en cas de retour. Démarrer en coexistence avec un volume et un collecteur. Différer les redirections et le sitemap.
+- [Recette](docs/rebranding/finalisation/tests.md) de 787 tests Python réussis et 4 ignorés sous Windows. HTTPS local et navigateur contrôlés. Docker, Linux, OBS réel et environnement de production restent à valider.
 
 ## Rebranding et SEO · Phase 3 locale
 

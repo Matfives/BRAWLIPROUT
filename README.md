@@ -724,7 +724,9 @@ tests/                # Tests isolés et réponses API simulées
 
 ## Audience et administration
 
-Le suivi Umami Cloud est facultatif (`BRAWL_UMAMI_WEBSITE_ID` et `BRAWL_UMAMI_DOMAINS`).
+Avant lancement, consulter le [dossier de revue BSTracker](docs/rebranding/finalisation/README.md) pour les prérequis juridiques, la simulation de conservation et la mise à niveau des validateurs SQLite.
+
+Umami Cloud est coupé par défaut (`BRAWL_UMAMI_ENABLED=0`), même avec les anciens identifiants. Voir la [procédure](docs/rebranding/finalisation/umami.md) avant toute réactivation.
 Il est réservé à la navigation publique anonyme. Les pages sont regroupées par type sans transmettre les tags, les pseudos ou les paramètres de recherche.
 L’espace `/admin` présente la croissance des comptes, les profils suivis, les cycles du collecteur,
 les appels Supercell et les archives SQLite. La section **Utilisateurs** est paginée et permet

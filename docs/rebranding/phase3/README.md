@@ -1,5 +1,7 @@
 # BSTracker · Préparer la migration de domaine
 
+> Le [dossier de finalisation](../finalisation/README.md) actualise les décisions de phase 3, la conservation et le schéma SQLite. Les contrats et durées restent à vérifier avant publication des pages juridiques. Les copies sur ordinateur sont à contrôler indépendamment de toute solution S3.
+
 Version de départ `22dc578`, branche `feature/rebranding-seo`. Préparation locale uniquement. Aucun état de production n’est déduit des exemples. Avant toute intervention, suivre la [procédure A à I et le retour arrière](deploiement.md). Voir aussi les [tests](tests.md), les [réglages DNS, mail et Google](domaines.md) et les [six validations](validation.md).
 
 ## Un seul service

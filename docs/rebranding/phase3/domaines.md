@@ -1,5 +1,7 @@
 # Domaine, messagerie et référencement
 
+> Le propriétaire a depuis confirmé la boîte de contact Zimbra et ses essais. Ne pas la recréer. La validation de Resend reste distincte. Voir le [dossier de finalisation](../finalisation/README.md).
+
 Mode opératoire manuel pour une fenêtre autorisée. Les valeurs des zones, du contrat, de Resend et du compte Google restent à vérifier par leur propriétaire. Aucun enregistrement, compte ou message n’a été créé.
 
 ## C · Zone web OVHcloud
