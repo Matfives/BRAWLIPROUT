@@ -24,7 +24,7 @@
     </select>
   </label>
   <button class="refresh-button roster-apply" type="submit" name="page" value="1">Appliquer</button>
-  <div class="admin-table-wrap" role="region" aria-label="Comptes Brawliprout" tabindex="0">
+  <div class="admin-table-wrap" role="region" aria-label="Comptes {{ site_brand.name }}" tabindex="0">
     <table class="admin-table">
       <thead><tr>{% for label in ('ID', 'Compte et email', 'Inscription', 'Vérification', 'Profil Brawl Stars', 'Suivi', 'Dernière connexion', 'Dernière activité', 'Favoris') %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
       <tbody>{% for account in accounts %}

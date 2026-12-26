@@ -104,6 +104,7 @@ def test_missing_or_unreadable_admin_tables_fail_closed(client_factory, archive_
 
 
 def configure_umami(monkeypatch):
+    monkeypatch.setenv("BRAWL_UMAMI_ENABLED", "1")
     monkeypatch.setenv('BRAWL_UMAMI_WEBSITE_ID', WEBSITE)
     monkeypatch.setenv('BRAWL_UMAMI_DOMAINS', 'testserver')
 

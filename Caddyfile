@@ -1,5 +1,23 @@
+{
+	auto_https disable_redirects
+}
+
+# Le changement de domaine est décidé après terminaison TLS par FastAPI.
+# En clair, refuser les sources privées et les soumissions au lieu de les rejouer.
+:80 {
+	route {
+		@source path /overlay /overlay/*
+		respond @source 403
+		@upgrade {
+			host {$BRAWL_HOSTNAME} {$BRAWL_CADDY_ALIASES}
+			method GET HEAD
+			not header Authorization *
+		}
+		redir @upgrade https://{host}{uri} 308
+		respond 403
+	}
+}
+
 https://{$BRAWL_HOSTNAME} {$BRAWL_CADDY_ALIASES} {
-	@alias not host {$BRAWL_HOSTNAME}
-	redir @alias https://{$BRAWL_HOSTNAME}{uri} 308
 	reverse_proxy app:8000
 }

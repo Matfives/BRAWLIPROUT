@@ -5,7 +5,7 @@
 {% from 'goal_progress.html' import goal_progress_bar %}
 {% from 'trophy_controls.html' import trophy_period_picker, trophy_variation %}
 
-{% block title %}{{ brawler_name }} — {{ searched_tag if searched_tag else 'Mes brawlers' }} — BRAWLIPROUT{% endblock %}
+{% block title %}{{ brawler_name }} — {{ searched_tag if searched_tag else 'Mes brawlers' }} — {{ site_brand.name }}{% endblock %}
 {% block navigation %}
 <a href="{{ roster_url }}">Retour aux brawlers</a>
 <a href="{{ url_for('home').path }}">Rechercher un joueur</a>

@@ -53,3 +53,8 @@
 @media (max-width:800px) {
   .welcome-art::before,.welcome-art::after { height:110%; mask-image:radial-gradient(ellipse at center,black,transparent 70%) }
 }
+
+.welcome-features h2 a::after { content:" →"; color:var(--gold) }
+.welcome-features h2 a:hover, .welcome-more a { text-decoration:underline; text-underline-offset:.2em }
+.welcome-more { padding:0 var(--pad) 1rem }
+.welcome-more a { color:var(--gold) }

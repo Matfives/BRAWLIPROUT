@@ -62,7 +62,8 @@ def test_an_unknown_id_keeps_its_name_and_uses_a_neutral_portrait(client_factory
     roster = client.get("/local/brawlers?q=Nouveau")
     assert f'aria-label="Voir la fiche de Nouveau brawler" href="/local/brawlers/{UNKNOWN_ID}?q=Nouveau"' in roster.text
     assert 'class="brawler-portrait brawler-portrait-missing brawler-portrait-large" aria-hidden="true"' in roster.text
-    assert "<img" not in roster.text
+    # Les logos de la navigation sont indépendants du catalogue de portraits.
+    assert "<img" not in roster.text.split("<main ", 1)[1].split("</main>", 1)[0]
     detail = client.get(f"/local/brawlers/{UNKNOWN_ID}")
     assert "<h1><span>Nouveau brawler</span></h1>" in detail.text
     assert 'class="brawler-portrait brawler-portrait-missing brawler-portrait-large" aria-hidden="true"' in detail.text

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ guide.title }}{% endblock %}
+{% block content %}
+<div class="guide-layout">
+<article class="reading guide">
+  <p class="eyebrow">Guide Brawl Stars</p>
+  {% include "guides/" ~ guide.guide ~ ".html" %}
+  {% if guide.guide != "obs" %}
+  <a class="refresh-button" href="/#player-search-tag">Rechercher un joueur</a>
+  {% endif %}
+</article>
+{% include "guides/related.html" %}
+</div>
+{% endblock %}

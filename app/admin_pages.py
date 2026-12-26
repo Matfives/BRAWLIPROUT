@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app import stream_admin
+from app import retention, stream_admin
+from app.analytics import analytics_enabled
 
 from app.account_pages import current_session, read_account_form, require_csrf
 from app.club_stats import club_admin
@@ -22,7 +23,7 @@ PRIVATE_HEADERS = {'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofoll
 SECTIONS = (
     ('', 'Vue d’ensemble'), ('utilisateurs', 'Utilisateurs'), ('tracking', 'Tracking et collecteur'),
     ('api', 'API Supercell'), ('donnees', 'Parties et données'), ('infrastructure', 'Sauvegardes et infrastructure'),
-    ('umami', 'Audience Umami'), ('streaming', 'Streaming Studio'), ('streaming/pilotage', 'Pilotage Streaming'),
+    ('retention', 'Conservation'), ('umami', 'Audience Umami'), ('streaming', 'Streaming Studio'), ('streaming/pilotage', 'Pilotage Streaming'),
 )
 
 
@@ -168,7 +169,7 @@ def admin_router(templates) -> APIRouter:
 
     @router.get('/{section}', response_class=HTMLResponse)
     async def admin_section(request: Request, section: str, days: int = Query(7)):
-        if section not in {'tracking', 'api', 'donnees', 'infrastructure', 'umami'}:
+        if section not in {'tracking', 'api', 'donnees', 'infrastructure', 'umami', 'retention'}:
             raise HTTPException(404, 'Section introuvable.', headers=PRIVATE_HEADERS)
         if days not in (1, 7, 30):
             raise HTTPException(422, 'Période invalide.', headers=PRIVATE_HEADERS)
@@ -182,13 +183,16 @@ def admin_router(templates) -> APIRouter:
         elif section == 'donnees':
             data = await _read_stats(read_data, collector.archive_path, now, days)
             data['sizes'] = await asyncio.to_thread(database_sizes, collector.archive_path)
+        elif section == 'retention':
+            info = await _read_stats(retention.report, collector.archive_path, int(now.timestamp()))
+            data = {'retention': info, 'batch': retention.BATCH}
         elif section == 'api':
             data = {'api_rows': collector.metrics.api_summary(days * 24)}
         elif section == 'infrastructure':
             data = await asyncio.to_thread(_infrastructure, collector.archive_path)
             data['peak_memory'] = _process_peak_memory()
         else:
-            data = {}
+            data = {'audience_enabled': analytics_enabled()}
         return render(request, section, **data, metrics=collector.metrics, now=now, days=days)
 
     return router

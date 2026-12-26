@@ -15,6 +15,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from app.brand import site_brand
+from app.domain_migration import public_redirect
+from app.seo import PUBLIC_PAGES, public_page, seo_router, structured_data
 from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
 from app.account_prestige_trophies import (
     AccountPrestigeTrophyHistory, prestige_trophy_total, read_account_prestige_trophy_history,
@@ -27,7 +30,9 @@ from app.admin_pages import admin_page_context, admin_router
 from app.stream_engine import recover
 from app.streaming import broadcast_router, studio_router, HEADERS as STUDIO_HEADERS
 from app.settings_pages import settings_router
-from app.analytics import analytics_context
+from app.analytics import analytics_context, analytics_enabled
+from app.legal import legal_context, legal_router
+from app.retention_state import observe_following
 from app.accounts import AccountScopeExpired, read_favorites, save_primary_profile, set_favorite
 from app.battle_stats import BattleResults, battle_outcome
 from app.battle_archive import (
@@ -39,7 +44,7 @@ from app.battle_archive import (
 from app.brawler_catalog import brawler_catalog, brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import (
-    ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_database_path, normalize_tag,
+    ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_database_path, normalize_tag, withdrawn,
 )
 from app.equipment_catalog import read_equipment_totals
 from app.map_previews import find_map_preview, read_map_preview
@@ -109,9 +114,11 @@ TROPHY_PERIODS = {
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     validate_configured_proxy_network()
+    withdrawn(None)  # Valider la liste avant de démarrer la collecte.
     collector = app.state.collector
     collector.archive_path.parent.mkdir(parents=True, exist_ok=True)
     await asyncio.to_thread(recover, collector.archive_path)
+    await asyncio.to_thread(observe_following, collector.archive_path)
     streaming = asyncio.create_task(collector.streaming.run(), name="streaming-schedule")
     clubs = asyncio.create_task(collector.clubs.run(), name="club-schedule")
     schedule = asyncio.create_task(
@@ -127,14 +134,41 @@ async def lifespan(app: FastAPI):
         await collector.aclose()
 
 
-app = FastAPI(title="BRAWLIPROUT", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app = FastAPI(title=site_brand.name, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.state.collector = Collector(load_database_path())
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="static")
 
 
 @app.middleware("http")
 async def protect_account_responses(request: Request, call_next):
+    if request.scope["path"] == "/static/analytics.js" and not analytics_enabled():
+        return Response(status_code=404, headers={"Cache-Control": "no-store"})
+    if request.method in ("GET", "HEAD"):
+        path = request.scope["path"]
+        candidate = None
+        if path.startswith("/joueurs/"):
+            candidate = path.split("/")[2]
+        elif path == "/joueurs" or (path == "/recaps" and request.query_params.get("type_bilan") != "club"):
+            candidate = request.query_params.get("tag")
+        if candidate:
+            try:
+                normalized = normalize_tag(candidate)
+            except ConfigurationError:
+                normalized = None  # Les contrôleurs gardent leur traitement des tags invalides.
+            if withdrawn(normalized):
+                return Response(status_code=404, headers={**NO_STORE, "X-Robots-Tag": "noindex, nofollow"})
+    redirect = public_redirect(request, templates.env.globals["site_brand"])
+    if redirect is not None:
+        return redirect
     response = await call_next(request)
+    path = request.scope["path"]
+    if path.startswith("/static/") and not request.scope["query_string"]:
+        if response.status_code == 200 and path.startswith("/static/brand/"):
+            response.headers["Cache-Control"] = "public, max-age=86400"
+    elif response.status_code == 200 and path in ("/robots.txt", "/sitemap.xml"):
+        response.headers["X-Robots-Tag"] = "noindex"
+    elif response.status_code != 200 or not public_page(request):
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
     if getattr(request.state, "account_session", None) is not None:
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -149,8 +183,9 @@ async def invalid_request(_request: Request, _error: RequestValidationError) -> 
     )
 
 
-templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context])
+templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context, legal_context])
 templates.env.globals.update(
+    site_brand=site_brand, public_page=public_page, public_pages=PUBLIC_PAGES, structured_data=structured_data,
     ux_v2=os.getenv("BRAWL_UX_V2", "1") != "0",
     cached_club_tag=cached_club_tag, cached_icon=cached_icon, game_image=game_image, rank_info=rank_info,
     brawler_display_name=brawler_display_name, brawler_portrait_path=brawler_portrait_path, player_url=player_url,
@@ -166,7 +201,7 @@ player_pages = APIRouter(dependencies=[Depends(require_primary_scope)])
 public_stats = APIRouter(prefix="/joueurs/{tag}", dependencies=[Depends(require_public_stats_scope)])
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 def home(request: Request):
     session = current_session(request)
     favorites, favorites_error = [], False
@@ -398,6 +433,8 @@ async def searched_player_profile(request: Request, tag: str):
 
 
 async def _public_profile_snapshot(request: Request, player_tag: str) -> CollectionResult | Response:
+    if withdrawn(player_tag):
+        raise HTTPException(404, "Profil indisponible.", headers=NO_STORE)
     result = request.app.state.collector.latest(player_tag)
     if result is not None and result.profile is not None:
         return result
@@ -1240,6 +1277,8 @@ async def _brawler_detail_response(
 app.include_router(local_pages)
 app.include_router(player_pages)
 app.include_router(public_stats)
+app.include_router(seo_router(templates))
+app.include_router(legal_router(templates))
 app.include_router(club_router(templates))
 app.include_router(weekly_router(templates))
 app.include_router(account_router(templates))

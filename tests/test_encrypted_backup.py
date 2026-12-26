@@ -92,6 +92,10 @@ def test_real_age_round_trip_then_restore_to_an_independent_quarantine_volume(
     assert not accounts.read_primary_tags(restored) and accounts.read_primary_tags(source.path) == {TAG}
     assert read_database(restored, "SELECT COUNT(*) FROM brawliprout_email_verifications") == [(0,)]
     assert accounts.read_account(restored, session) is None and accounts.read_account(source.path, session)
+    # add_security_requests crée un second administrateur sans profil principal.
+    for table, count in (("retention_accounts", 2), ("retention_players", 1)):
+        assert read_database(source.path, f"SELECT COUNT(*) FROM {table}") == [(count,)]
+        assert read_database(restored, f"SELECT COUNT(*) FROM {table}") == [(0,)]
     recovered_hash = backups.digest(recovered)
     with pytest.raises(backups.BackupError, match="existe déjà"):
         backups.recover_backup(encrypted.archive, identity, output, reserve=1, timeout=15)
@@ -104,6 +108,8 @@ def test_encrypted_legacy_backup_without_ranked_history_still_recovers(tmp_path,
         db.execute("DROP TABLE ranked_profile_points")
         db.execute("DROP TABLE club_preferences")
         db.execute("DROP TABLE club_snapshots")
+        db.execute("DROP TABLE retention_accounts")
+        db.execute("DROP TABLE retention_players")
     identity, recipient = age_keys[0]
     root = tmp_path / "legacy"
     [plain] = backups.create_backup(root, "pre-deploy", PLAN, source, now=WHEN, age_recipient=recipient)
@@ -114,6 +120,8 @@ def test_encrypted_legacy_backup_without_ranked_history_still_recovers(tmp_path,
     verify_database(restored, quarantine=True)
     assert read_database(restored, "PRAGMA table_info(ranked_profile_points)") == []
     assert read_database(restored, "PRAGMA table_info(club_snapshots)") == []
+    for table in ("retention_accounts", "retention_players"):
+        assert read_database(restored, f"PRAGMA table_info({table})") == []
     assert read_archive(restored, TAG) == read_archive(source.path, TAG)
     assert read_database(restored, "SELECT COUNT(*) FROM brawliprout_sessions") == [(0,)]
 

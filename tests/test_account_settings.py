@@ -94,6 +94,7 @@ def _advance_to_new_address(client, mailer):
 def test_settings_are_private_and_return_to_settings_after_login(settings_client, archive_path, monkeypatch):
     client, _, requests = settings_client
     _account(archive_path)
+    monkeypatch.setenv("BRAWL_UMAMI_ENABLED", "1")
     monkeypatch.setenv("BRAWL_UMAMI_WEBSITE_ID", "4341fb32-ff83-4afa-9955-2901b45ffe2e")
     monkeypatch.setenv("BRAWL_UMAMI_DOMAINS", "testserver")
     for response in (client.get(PATH, follow_redirects=False), client.post(PATH, data={}, follow_redirects=False)):
@@ -105,7 +106,7 @@ def test_settings_are_private_and_return_to_settings_after_login(settings_client
     page = client.get(PATH)
     assert page.status_code == 200 and page.headers["cache-control"] == "no-store"
     assert page.headers["referrer-policy"] == "no-referrer"
-    assert "Paramètres du compte" in page.text and "Pseudo Brawliprout" in page.text
+    assert "Paramètres du compte" in page.text and "Pseudo BSTracker" in page.text
     assert 'href="/parametres"' in page.text and "Aucun profil principal sélectionné" in page.text
     assert "Ajouter une adresse email" in page.text and "Modifier mon mot de passe" in page.text
     assert 'name="current_password"' not in page.text and 'id="brawl-analytics"' not in page.text

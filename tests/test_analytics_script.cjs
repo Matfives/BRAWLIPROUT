@@ -15,7 +15,7 @@ function run(overrides = {}) {
     window: {umami: {track: payload => calls.push(payload)}},
     document: {
       referrer: 'https://search.example.org/search?q=PRIVATE',
-      getElementById: () => ({dataset: {website: 'test-id', path: '/joueurs/detail', domains: 'example.org'}}),
+      getElementById: () => ({dataset: {enabled: overrides.enabled ?? '1', brand: 'BSTracker', website: 'test-id', path: '/joueurs/detail', domains: 'example.org'}}),
       createElement: () => ({dataset: {}}),
       head: {appendChild: script => { scripts.push(script); script.onload(); }},
     },
@@ -31,13 +31,13 @@ test('one sanitized pageview, automatic tracking disabled', () => {
   assert.equal(scripts[0].dataset.autoTrack, 'false');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, '/joueurs/detail');
-  assert.equal(calls[0].title, 'Brawliprout');
+  assert.equal(calls[0].title, 'BSTracker');
   assert.equal(calls[0].referrer, 'https://search.example.org');
   assert.ok(!JSON.stringify(calls).includes('PRIVATE'));
   assert.ok(!JSON.stringify(calls).includes('SECRET'));
 });
 test('DNT, GPC, local opt-out, unknown host: no tracker loaded', () => {
-  for (const options of [{navigator: {doNotTrack: '1'}}, {navigator: {globalPrivacyControl: true}},
+  for (const options of [{enabled: '0'}, {enabled: ''}, {navigator: {doNotTrack: '1'}}, {navigator: {globalPrivacyControl: true}},
     {disabled: '1'}, {hostname: 'localhost'}]) {
     const result = run(options);
     assert.equal(result.scripts.length, 0);

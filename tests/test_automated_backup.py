@@ -92,6 +92,10 @@ def test_compressed_backup_is_verified_and_published_with_restrictive_permission
     backups.unpack_verified(archive, restored, 1)
     verify_database(restored)
     assert read_archive(source.path, TAG) == read_archive(restored, TAG)
+    for table in ("retention_accounts", "retention_players"):
+        query = f"SELECT * FROM {table}"
+        expected = read_database(source.path, query)
+        assert expected and read_database(restored, query) == expected
     assert not list(root.glob(".pending-*"))
     if os.name != "nt":
         assert all(path.stat().st_mode & 0o077 == 0 for path in (root, archive.parent, archive, bundle.checksum))

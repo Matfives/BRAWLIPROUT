@@ -106,7 +106,7 @@ window.streamOverlay = (() => {
         group.append(item);
       }
     }
-    const brand = element("div","ov-brand","BRAWLIPROUT.FR");
+    const brand = element("div","ov-brand",root.dataset.signature);
     root.replaceChildren(group,brand);
     const fill = root.querySelector(".ov-fill");
     if (animated() && fill && oldBar && sameMetric) {
@@ -143,7 +143,7 @@ window.streamOverlay = (() => {
     if (played.size>512) played.delete(played.values().next().value);
     root.querySelector(".ov-event")?.remove();
     const card = element("div","ov-event "+kind);
-    card.append(element("small","",demo ? "DÉMO" : "BRAWLIPROUT.FR"),element("strong","",text));
+    card.append(element("small","",demo ? "DÉMO" : root.dataset.signature),element("strong","",text));
     const delta = /^([+−])(\d+) (.+)$/.exec(text);
     if (demo && delta && animated()) {
       const counter = element("span","");

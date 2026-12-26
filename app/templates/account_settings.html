@@ -9,7 +9,7 @@
   {% if pending %}<input type="hidden" name="change_csrf" value="{{ change_csrf }}">{% endif %}
 {% endmacro %}
 
-{% block title %}Paramètres du compte — BRAWLIPROUT{% endblock %}
+{% block title %}Paramètres du compte — {{ site_brand.name }}{% endblock %}
 {% block page_scripts %}
   {% if edit or changing_email %}<script src="{{ url_for('static', path='registration.js').path }}" defer></script>{% endif %}
 {% endblock %}
@@ -20,6 +20,9 @@
          data-expires-at="{{ expires_at }}" data-resend-at="{{ resend_at }}">
   <header class="settings-heading">
     <h1 id="settings-title">Paramètres du compte</h1>
+    <p>La création de compte est réservée aux 15 ans et plus. Si tu as déjà un compte et moins de 15 ans,
+      demande conseil à un adulte de confiance. Toi ou ton représentant pouvez écrire à
+      <a href="mailto:contact@bstracker.fr">contact@bstracker.fr</a> pour demander de l’aide ou un retrait.</p>
     {% if success %}<p class="registration-status settings-success" role="status">{{ success }}</p>{% endif %}
     {% if error %}<div class="notice registration-notice" role="alert"><p>{{ error }}</p></div>{% endif %}
   </header>
@@ -31,7 +34,7 @@
         <div class="settings-owner">
           <span class="settings-avatar" aria-hidden="true">{{ account.username[0] | upper }}</span>
           <div>
-            <p class="settings-label">Pseudo Brawliprout</p>
+            <p class="settings-label">Pseudo {{ site_brand.name }}</p>
             <p class="settings-value">{{ account.username }}</p>
           </div>
         </div>

@@ -37,6 +37,10 @@ def isolated_config(monkeypatch, tmp_path):
     monkeypatch.delenv("BRAWL_EMAIL_PROVIDER", raising=False)
     monkeypatch.delenv("RESEND_API_KEY", raising=False)
     monkeypatch.delenv("BRAWL_EMAIL_FROM", raising=False)
+    monkeypatch.delenv("BRAWL_WITHDRAWN_TAGS", raising=False)
+    for field in ("APPROVED", "HOST", "TRANSFERS", "LIMITS"):
+        monkeypatch.delenv("BRAWL_LEGAL_" + field, raising=False)
+    monkeypatch.delenv("BRAWL_UMAMI_ENABLED", raising=False)
     monkeypatch.delenv("BRAWL_UMAMI_WEBSITE_ID", raising=False)
     monkeypatch.delenv("BRAWL_UMAMI_DOMAINS", raising=False)
 
