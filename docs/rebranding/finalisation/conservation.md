@@ -36,9 +36,11 @@ Le validateur accepte les anciennes bases sans les deux tables, refuse une prés
 
 **Retour après migration** · Revenir de préférence au domaine historique avec le même code et le même volume, sans 301 inverse. Conserver les deux validateurs à jour. Un validateur ancien peut refuser la quarantaine malgré une sauvegarde apparemment réussie. Une ancienne application peut ignorer les reconnexions, les retraits et les contrôles d’âge. En cas de retour forcé vers une version qui ne met plus à jour les repères, maintenir toute maintenance interdite. Faire rapprocher les activités et suivis manquants ou neutraliser les échéances douteuses sur copie avec décision explicite avant toute reprise. Ne pas enlever les tables, réinstaller un ancien validateur ou restaurer une base passée pour une simple bascule.
 
-## Rotation à contrôler
+## Rotation confirmée par le titulaire
 
-Le [script](../../../scripts/brawliprout_backup.py) prévoit par défaut 7 jours en quotidien, 4 semaines en hebdomadaire et 14 jours en pré-déploiement. La rotation dépend du succès des contrôles et des passages du timer. Un lot invalide, une panne ou une copie manuelle peut rester plus longtemps. Les copies sur ordinateur ne sont pas régies par le timer Ubuntu. Documenter leurs dates et leur effacement séparément. Ces valeurs ne décrivent pas une rotation de production vérifiée.
+Voir le [registre actualisé](exploitation.md) pour les durées confirmées sur VPS et la règle des 30 jours sur PC.
+
+Le [script](../../../scripts/brawliprout_backup.py) prévoit par défaut 7 jours en quotidien, 4 semaines en hebdomadaire et 14 jours en pré-déploiement. La rotation dépend du succès des contrôles et des passages du timer. Un lot invalide, une panne ou une copie manuelle peut rester plus longtemps. Les copies sur ordinateur ne sont pas régies par le timer Ubuntu. Documenter leurs dates et leur effacement séparément. Le titulaire confirme ces valeurs en production et le chiffrement age.
 
 Sur Ubuntu, lors d’une intervention ultérieure autorisée, limiter la sortie aux valeurs non secrètes et vérifier les éventuelles surcharges. La présence d’un service externe ne prouve pas qu’il transfère des lots.
 

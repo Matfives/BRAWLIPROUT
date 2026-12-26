@@ -4,6 +4,10 @@ Branche `feature/rebranding-seo`, base `f713cbb`, code finalisé dans `9a23178`.
 
 **Décision du propriétaire** · Garder les pages légales hors ligne tant que les contrats et durées ne sont pas vérifiés. Aucune intervention sur le VPS, ses DNS, son stockage, les boîtes email ou GitHub. Ce dossier ne certifie pas la conformité.
 
+## Après les PR 63 et 64
+
+La release de référence est `70d686b`. Le [registre actualisé](exploitation.md) et la [bascule en trois étapes](mise-en-service.md) priment sur les hypothèses historiques de ce dossier.
+
 ## Lecture avant revue
 
 - [Textes, bases proposées, contrats et points bloquants](juridique.md)
