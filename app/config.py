@@ -4,6 +4,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from math import isfinite
 from pathlib import Path
 
@@ -103,6 +104,17 @@ def normalize_tag(value: str) -> str:
             "avec ou sans #, sans espace à l’intérieur."
         )
     return tag
+
+
+@lru_cache(maxsize=1)
+def _withdrawals(raw: str) -> frozenset[str]:
+    # Liste opérationnelle indépendante des instantanés SQLite. Ne jamais journaliser son contenu.
+    return frozenset(normalize_tag(value) for value in raw.split(",")) if raw.strip() else frozenset()
+
+
+def withdrawn(tag: str | None) -> bool:
+    blocked = _withdrawals(os.environ.get("BRAWL_WITHDRAWN_TAGS", ""))
+    return bool(tag and blocked and normalize_tag(tag) in blocked)
 
 
 def _configured_tag(values: dict[str, str | None]) -> str:

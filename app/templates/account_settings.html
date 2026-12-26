@@ -20,6 +20,9 @@
          data-expires-at="{{ expires_at }}" data-resend-at="{{ resend_at }}">
   <header class="settings-heading">
     <h1 id="settings-title">Paramètres du compte</h1>
+    <p>La création de compte est réservée aux 15 ans et plus. Si tu as déjà un compte et moins de 15 ans,
+      demande conseil à un adulte de confiance. Toi ou ton représentant pouvez écrire à
+      <a href="mailto:contact@bstracker.fr">contact@bstracker.fr</a> pour demander de l’aide ou un retrait.</p>
     {% if success %}<p class="registration-status settings-success" role="status">{{ success }}</p>{% endif %}
     {% if error %}<div class="notice registration-notice" role="alert"><p>{{ error }}</p></div>{% endif %}
   </header>

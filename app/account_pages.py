@@ -112,7 +112,7 @@ def _read_session(request: Request) -> AccountSession | None:
     return AccountSession(account, token)
 
 
-async def read_account_form(request: Request) -> dict[str, str]:
+async def read_account_form(request: Request, *, max_fields: int = 6) -> dict[str, str]:
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/x-www-form-urlencoded":
         raise HTTPException(415, "Format de formulaire indisponible.", headers=NO_STORE)
     body = bytearray()
@@ -121,7 +121,7 @@ async def read_account_form(request: Request) -> dict[str, str]:
             raise HTTPException(413, "Le formulaire est trop volumineux.", headers=NO_STORE)
         body.extend(chunk)
     try:
-        fields = parse_qs(body.decode("utf-8"), keep_blank_values=True, max_num_fields=6, errors="strict")
+        fields = parse_qs(body.decode("utf-8"), keep_blank_values=True, max_num_fields=max_fields, errors="strict")
     except ValueError:
         raise HTTPException(400, "Formulaire invalide.", headers=NO_STORE) from None
     return {name: values[0] for name, values in fields.items() if len(values) == 1}
@@ -251,6 +251,8 @@ def _email_code_form(
     # L'adresse vient de l'ASGI, après traitement des en-têtes par le proxy de confiance.
     ip = request.client.host if request.client is not None else ""
     try:
+        if not is_reset and action in {"send", "complete"} and fields.get("age_15") != "yes":
+            return render(status=422, error="Il faut confirmer que tu as au moins 15 ans pour créer un compte.")
         if action == "change":
             service.cancel(context)
             path = form_path
@@ -409,7 +411,7 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
 
     @router.api_route("/inscription", methods=["GET", "POST"], response_class=HTMLResponse)
     async def account_register(request: Request) -> Response:
-        fields = await read_account_form(request) if request.method == "POST" else {}
+        fields = await read_account_form(request, max_fields=7) if request.method == "POST" else {}
         return await asyncio.to_thread(_email_code_form, templates, request, fields, REGISTRATION)
 
     @router.api_route("/mot-de-passe-oublie", methods=["GET", "POST"], response_class=HTMLResponse)

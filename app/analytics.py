@@ -11,11 +11,18 @@ from app.config import ConfigurationError, _read_local_env
 
 PRIVATE_ROUTES = (
     '/overlay', '/streaming', '/admin', '/local', '/connexion', '/deconnexion', '/inscription', '/mot-de-passe-oublie',
-    '/parametres', '/tableau-de-bord', '/objectifs',
+    '/mentions-legales', '/confidentialite', '/parametres', '/tableau-de-bord', '/objectifs',
 )
 
 
+def analytics_enabled() -> bool:
+    # Les anciens identifiants seuls ne doivent jamais réactiver le traceur.
+    return os.environ.get("BRAWL_UMAMI_ENABLED") == "1"
+
+
 def analytics_context(request: Request) -> dict:
+    if not analytics_enabled():
+        return {"umami": None}
     route = getattr(request.scope.get('route'), 'path', '')
     if request.method != 'GET' or not route or route.startswith(PRIVATE_ROUTES) or current_session(request) is not None:
         return {'umami': None}

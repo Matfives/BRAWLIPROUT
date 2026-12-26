@@ -30,7 +30,9 @@ from app.admin_pages import admin_page_context, admin_router
 from app.stream_engine import recover
 from app.streaming import broadcast_router, studio_router, HEADERS as STUDIO_HEADERS
 from app.settings_pages import settings_router
-from app.analytics import analytics_context
+from app.analytics import analytics_context, analytics_enabled
+from app.legal import legal_context, legal_router
+from app.retention_state import observe_following
 from app.accounts import AccountScopeExpired, read_favorites, save_primary_profile, set_favorite
 from app.battle_stats import BattleResults, battle_outcome
 from app.battle_archive import (
@@ -42,7 +44,7 @@ from app.battle_archive import (
 from app.brawler_catalog import brawler_catalog, brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import (
-    ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_database_path, normalize_tag,
+    ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_database_path, normalize_tag, withdrawn,
 )
 from app.equipment_catalog import read_equipment_totals
 from app.map_previews import find_map_preview, read_map_preview
@@ -112,9 +114,11 @@ TROPHY_PERIODS = {
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     validate_configured_proxy_network()
+    withdrawn(None)  # Valider la liste avant de démarrer la collecte.
     collector = app.state.collector
     collector.archive_path.parent.mkdir(parents=True, exist_ok=True)
     await asyncio.to_thread(recover, collector.archive_path)
+    await asyncio.to_thread(observe_following, collector.archive_path)
     streaming = asyncio.create_task(collector.streaming.run(), name="streaming-schedule")
     clubs = asyncio.create_task(collector.clubs.run(), name="club-schedule")
     schedule = asyncio.create_task(
@@ -137,6 +141,22 @@ app.mount("/static", StaticFiles(directory=ROOT_DIR / "app" / "static"), name="s
 
 @app.middleware("http")
 async def protect_account_responses(request: Request, call_next):
+    if request.scope["path"] == "/static/analytics.js" and not analytics_enabled():
+        return Response(status_code=404, headers={"Cache-Control": "no-store"})
+    if request.method in ("GET", "HEAD"):
+        path = request.scope["path"]
+        candidate = None
+        if path.startswith("/joueurs/"):
+            candidate = path.split("/")[2]
+        elif path == "/joueurs" or (path == "/recaps" and request.query_params.get("type_bilan") != "club"):
+            candidate = request.query_params.get("tag")
+        if candidate:
+            try:
+                normalized = normalize_tag(candidate)
+            except ConfigurationError:
+                normalized = None  # Les contrôleurs gardent leur traitement des tags invalides.
+            if withdrawn(normalized):
+                return Response(status_code=404, headers={**NO_STORE, "X-Robots-Tag": "noindex, nofollow"})
     redirect = public_redirect(request, templates.env.globals["site_brand"])
     if redirect is not None:
         return redirect
@@ -163,7 +183,7 @@ async def invalid_request(_request: Request, _error: RequestValidationError) -> 
     )
 
 
-templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context])
+templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context, legal_context])
 templates.env.globals.update(
     site_brand=site_brand, public_page=public_page, public_pages=PUBLIC_PAGES, structured_data=structured_data,
     ux_v2=os.getenv("BRAWL_UX_V2", "1") != "0",
@@ -413,6 +433,8 @@ async def searched_player_profile(request: Request, tag: str):
 
 
 async def _public_profile_snapshot(request: Request, player_tag: str) -> CollectionResult | Response:
+    if withdrawn(player_tag):
+        raise HTTPException(404, "Profil indisponible.", headers=NO_STORE)
     result = request.app.state.collector.latest(player_tag)
     if result is not None and result.profile is not None:
         return result
@@ -1256,6 +1278,7 @@ app.include_router(local_pages)
 app.include_router(player_pages)
 app.include_router(public_stats)
 app.include_router(seo_router(templates))
+app.include_router(legal_router(templates))
 app.include_router(club_router(templates))
 app.include_router(weekly_router(templates))
 app.include_router(account_router(templates))

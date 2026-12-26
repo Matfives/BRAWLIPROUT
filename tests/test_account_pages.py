@@ -59,13 +59,13 @@ def _enter(client, username, *, path="/inscription", tag="", dashboard=False):
     if path == "/inscription":
         email = sha256(username.encode()).hexdigest()[:20] + "@example.com"
         sent = client.post(path, data={
-            "action": "send", "email": email, "csrf_token": _csrf(form), **params,
+            "action": "send", "age_15": "yes", "email": email, "csrf_token": _csrf(form), **params,
         }, follow_redirects=False)
         assert sent.status_code == 303
         address, code = account_pages.ResendEmailSender().messages[-1]
         assert address == email
         return client.post(path, data={
-            "action": "complete", "username": username, "password": PASSWORD,
+            "action": "complete", "age_15": "yes", "username": username, "password": PASSWORD,
             "password_confirmation": PASSWORD, "code": code, "csrf_token": _csrf(form),
         }, follow_redirects=False)
     return client.post(path, data={
@@ -461,7 +461,7 @@ def test_secure_cookie_attributes(client_factory, registration_mailer, monkeypat
     # Le proxy HTTPS transmet ce cookie à l'application même si son URL interne est HTTP.
     cookie_header = f"__Host-{REGISTRATION_COOKIE}={guest_token}"
     sent = client.post("/inscription", headers={"cookie": cookie_header}, data={
-        "action": "send", "email": "mathis@example.com", "csrf_token": _csrf(form),
+        "action": "send", "age_15": "yes", "email": "mathis@example.com", "csrf_token": _csrf(form),
     }, follow_redirects=False)
     assert sent.status_code == 303
     [request_cookie] = [value for value in sent.headers.get_list("set-cookie") if value.startswith(f"__Host-{CHALLENGE_COOKIE}=")]
@@ -469,7 +469,7 @@ def test_secure_cookie_attributes(client_factory, registration_mailer, monkeypat
     request_token = sent.cookies[f"__Host-{CHALLENGE_COOKIE}"]
     created = client.post(
         "/inscription", headers={"cookie": f"{cookie_header}; __Host-{CHALLENGE_COOKIE}={request_token}"}, data={
-            "action": "complete", "username": "Mathis", "password": PASSWORD, "password_confirmation": PASSWORD,
+            "action": "complete", "age_15": "yes", "username": "Mathis", "password": PASSWORD, "password_confirmation": PASSWORD,
             "code": registration_mailer.messages[-1][1], "csrf_token": _csrf(form),
     }, follow_redirects=False)
     assert created.status_code == 303

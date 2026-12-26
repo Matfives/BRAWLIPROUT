@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+{% set title = 'Politique de confidentialité' if privacy else 'Mentions légales' %}
+{% set contact %}<a href="mailto:contact@bstracker.fr">contact@bstracker.fr</a>{% endset %}
+{% block title %}{{ title }} — BSTracker{% endblock %}
+{% block content %}
+<article class="legal-page" aria-labelledby="legal-title">
+  <h1 id="legal-title">{{ title }}</h1>
+  {% if not privacy %}
+  <h2>Qui édite BSTracker ?</h2>
+  <p>BSTracker (bstracker.fr) est un projet personnel, gratuit et indépendant, édité à titre non professionnel
+     par Mathis Poisson, directeur de la publication. Le service ne génère actuellement aucun revenu.</p>
+  <p>Pour nous écrire, signaler un contenu ou demander un droit de réponse, contacte {{ contact }}.
+     Précise la page concernée sans inclure de lien de diffusion privé.</p>
+  <h2>Hébergement</h2>
+  <p>{{ legal.host }}</p>
+  <p>Le serveur du site est situé à Beauharnois, au Québec (Canada).</p>
+  <h2>Jeu, illustrations et statistiques</h2>
+  <p>BSTracker est un service de fans non officiel. Supercell ne le sponsorise pas, ne le crée pas,
+     ne l’approuve pas et n’en est pas responsable. Brawl Stars et les éléments du jeu appartiennent
+     à leurs titulaires respectifs. Les statistiques dépendent des relevés disponibles et peuvent être incomplètes.</p>
+  <p>Consulte le <a href="https://supercell.com/en/fan-content-policy/fr/">règlement des contenus de fans de Supercell</a>
+     et notre <a href="/confidentialite">politique de confidentialité</a>.</p>
+  {% else %}
+  <p>Tu peux consulter les statistiques sans compte. Une fiche de jeu peut exister même si tu ne t’es jamais inscrit.
+     Si une fiche te concerne, tu peux nous demander de la retirer.</p>
+  <p>Mathis Poisson est responsable de l’utilisation de tes données sur BSTracker. Écris à {{ contact }}.
+     Aucun délégué à la protection des données n’a été désigné.</p>
+  <nav aria-label="Dans cette politique">
+    <a href="#origines">Données</a> · <a href="#durees">Durées</a> · <a href="#droits">Tes droits</a>
+  </nav>
+
+  <h2 id="origines">Ce que tu nous donnes</h2>
+  <p>Tu dois avoir au moins 15 ans pour créer un compte. Nous te demandons de le confirmer, sans recueillir ta
+     date de naissance. Cette déclaration ne prouve pas ton âge. Si tu es mineur, parle à un adulte de confiance
+     avant de partager une fiche ou une diffusion.</p>
+  <p>Pour ouvrir un compte, nous avons besoin d’un pseudo, d’une adresse email vérifiée par code et d’un mot de passe.
+     Nous conservons une empreinte de ce mot de passe. Sans ces informations, tu peux toujours consulter les pages publiques.
+     Tu peux choisir un profil principal et ajouter des favoris, objectifs, collections ou clubs.</p>
+  <p>Nous utilisons ces données pour te fournir les fonctions que tu demandes, gérer les connexions et récupérer
+     ton compte. La base est l’exécution du service demandé. Les réglages de ton compte ne rendent pas privé ton profil de jeu.</p>
+
+  <h2>Ce qui vient de Brawl Stars</h2>
+  <p>Quand un profil est recherché ou suivi, l’API officielle de Supercell fournit des données de jeu.
+     Elles peuvent inclure tag, pseudo, icône, club, membres, brawlers, parties, coéquipiers, adversaires,
+     résultats, trophées, prestige et Classé. Elles permettent de produire des historiques, courbes et bilans.
+     Les profils principaux et les clubs suivis peuvent être actualisés automatiquement même quand personne n’est connecté.</p>
+  <p>Pour les recherches publiques et les données de tiers, nous nous appuyons sur notre intérêt légitime à proposer
+     des statistiques de jeu et à conserver des historiques partagés. Tu peux t’y opposer.
+     Les fiches individuelles sont consultables par tag. Nous demandons aux moteurs de ne pas les indexer.
+     Une autre personne peut garder une copie d’un bilan ou d’une image partagée.</p>
+
+  <h2>Streaming et sécurité</h2>
+  <p>Si tu utilises le Studio, tes préférences, objectifs, sessions et événements servent à produire la diffusion demandée.
+     Une personne qui possède ton lien OBS peut lire les statistiques prévues pour l’affichage.
+     Garde ce lien secret. Révoque-le dans le Studio en cas de fuite.</p>
+  <p>Notre intérêt légitime à protéger le service justifie les vérifications, limites de tentatives, quotas et sauvegardes.
+     Nous traitons notamment l’adresse IP, les caractéristiques générales du navigateur et de l’appareil, les horaires
+     de session et des empreintes techniques. Une collecte de jeu n’est pas une connexion à ton compte.</p>
+
+  <h2>Cookies et audience</h2>
+  <p>Les cookies nécessaires permettent la connexion, la protection des formulaires et la vérification par email.
+     Les contextes de vérification et le cookie du formulaire de connexion durent 15 minutes.
+     Les codes email expirent après 5 minutes. Chaque domaine a ses propres cookies.
+     Ton navigateur peut aussi mémoriser le mode d’affichage des brawlers. Tu peux l’effacer dans les données du site.</p>
+  <p>La mesure d’audience Umami est désactivée. Nous ne faisons ni publicité personnalisée ni profilage publicitaire.
+     Les administrateurs utilisent des compteurs internes pour surveiller les collectes, les erreurs et la disponibilité.</p>
+
+  <h2>Qui intervient et où ?</h2>
+  <p>L’éditeur et les administrateurs autorisés accèdent aux informations nécessaires à leurs missions.
+     OVHcloud héberge le site à Beauharnois au Canada. Zimbra permet de recevoir tes messages.
+     Resend intervient pour les emails automatiques. Supercell reçoit les demandes de jeu avec les tags concernés.
+     Lorsque des images sont chargées depuis Brawlify, son serveur reçoit notamment ton adresse IP.
+     Les sauvegardes locales sont complétées par des copies chiffrées sur l’ordinateur de l’éditeur.</p>
+  <p>{{ legal.transfers }}</p>
+
+  <h2 id="durees">Combien de temps ?</h2>
+  <p>Une session de connexion est valable 7 jours au maximum. Tu peux la fermer plus tôt.
+     Les paramètres personnels et la configuration OBS sont liés au compte jusqu’à sa suppression.
+     Après suppression, certaines empreintes pseudonymisées servent encore à gérer le quota Streaming sur 24 heures.
+     La fin de validité ne signifie pas que chaque trace technique est effacée à la seconde près.</p>
+  <p>Les durées suivantes sont des objectifs de conservation. Leur application n’est pas automatique.</p>
+  <ul>
+    <li>Compte inactif pendant 12 mois, avec avertissement par email au moins 30 jours avant toute suppression pour inactivité.
+        Une reconnexion valide annule cette échéance.</li>
+    <li>Parties, trophées, prestige et Classé pendant le suivi puis 24 mois après sa fin.
+        Une suppression de compte ne retire pas les archives partagées avec d’autres joueurs.</li>
+    <li>Historique des sessions de diffusion terminées pendant 12 mois et journaux techniques pendant 30 jours,
+        sauf obligation particulière.</li>
+  </ul>
+  <p>{{ legal.limits }}</p>
+
+  <h2 id="droits">Comment agir ?</h2>
+  <p>Tu peux demander une copie, corriger une erreur, demander un effacement, limiter un usage, t’opposer
+     à un traitement fondé sur l’intérêt légitime ou demander la portabilité lorsque les conditions sont réunies.
+     Tu peux supprimer ton compte dans les paramètres. Pour modifier les données à la source dans le jeu, adresse-toi aussi à Supercell.</p>
+  <p>Écris à {{ contact }} en indiquant ta demande et, si nécessaire, le tag ou la page publique concernée.
+     Un parent ou représentant légal peut aussi nous contacter. N’envoie ni mot de passe, ni code, ni lien OBS.
+     En cas de doute, nous demanderons seulement ce qui est nécessaire pour vérifier ton identité ou ta qualité de représentant.</p>
+  <p>Nous répondons en principe dans un mois. Pour des demandes nombreuses ou complexes, ce délai peut être prolongé
+     de deux mois. Nous t’en informerons dans le premier mois avec les raisons.
+     Tu peux déposer une réclamation auprès de la <a href="https://www.cnil.fr/fr/plaintes">CNIL</a>.</p>
+  <a href="/mentions-legales">Mentions légales</a>
+  {% endif %}
+</article>
+{% endblock %}

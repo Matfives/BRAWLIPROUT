@@ -118,7 +118,33 @@ CLUB_SCHEMA = {
 }
 
 
+RETENTION_TABLES = {
+    "retention_accounts": """CREATE TABLE retention_accounts (
+ account_id INTEGER PRIMARY KEY REFERENCES brawliprout_accounts(id) ON DELETE CASCADE,
+ activity_at INTEGER NOT NULL,
+ notice_key TEXT UNIQUE,
+ notified_at INTEGER,
+ CHECK(notified_at IS NULL OR notice_key IS NOT NULL)
+)""",
+    "retention_players": """CREATE TABLE retention_players (
+ player_tag TEXT PRIMARY KEY NOT NULL,
+ stopped_at INTEGER
+)""",
+}
+
+
+def retention_installed(db: sqlite3.Connection) -> bool:
+    found = {name: (sql or "").split() for name, sql in db.execute(
+        "SELECT name,sql FROM sqlite_schema WHERE name COLLATE NOCASE IN (?,?)", tuple(RETENTION_TABLES))}
+    if not found:
+        return False
+    if found != {name: sql.split() for name, sql in RETENTION_TABLES.items()}:
+        raise InvalidBackup("Schéma de conservation incomplet ou modifié.")
+    return True
+
+
 def verify_optional_tables(db: sqlite3.Connection) -> None:
+    retention_installed(db)
     stream_version(db)
     overlay = db.execute("SELECT sql FROM sqlite_schema WHERE name='stream_overlays' COLLATE NOCASE").fetchone()
     if overlay and (not overlay[0] or overlay[0].split() != STREAM_SCHEMA.split()):
@@ -129,7 +155,7 @@ def verify_optional_tables(db: sqlite3.Connection) -> None:
             raise InvalidBackup("Schéma de club incompatible.")
 
 
-APPLICATION_TABLES = CLUB_SCHEMA.keys() | REQUIRED_COLUMNS.keys() | {
+APPLICATION_TABLES = RETENTION_TABLES.keys() | CLUB_SCHEMA.keys() | REQUIRED_COLUMNS.keys() | {
     "stream_sessions", "stream_access", "stream_settings", "stream_quota", "stream_overlays", "ranked_profile_points", "account_trophy_points", "brawler_trophy_points", "account_prestige_trophy_points",
     "account_prestige_trophy_points_v2", "prestige_goals", "account_prestige_goals",
     "player_skins", "account_skin_declarations", "brawliprout_admins", "brawliprout_attempt_limits",
@@ -259,6 +285,9 @@ def prepare_restored_database(path: Path, *, quarantine: bool = False) -> None:
             for table in SAVED_AUTH_TABLES:
                 if table in tables:
                     db.execute(f"DELETE FROM {table}")
+            # Une copie ancienne ne peut pas prouver l'absence de reconnexion ou de reprise du suivi.
+            for table in RETENTION_TABLES.keys() & tables:
+                db.execute(f"DELETE FROM {table}")
             if quarantine:
                 columns = {row[1] for row in db.execute("PRAGMA table_info(brawliprout_accounts)")}
                 assignments = ["password_hash = ?"]

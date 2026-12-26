@@ -97,6 +97,7 @@ def test_reset_password_ends_all_sessions_and_preserves_account_data(
     browser_session = client.cookies[SESSION_COOKIE]
 
     monkeypatch.setattr(email_verification.secrets, "randbelow", lambda _: 42)
+    monkeypatch.setenv("BRAWL_UMAMI_ENABLED", "1")
     monkeypatch.setenv("BRAWL_UMAMI_WEBSITE_ID", "4341fb32-ff83-4afa-9955-2901b45ffe2e")
     monkeypatch.setenv("BRAWL_UMAMI_DOMAINS", "testserver")
     sent = _request_code(client, "jade@EXAMPLE.COM")

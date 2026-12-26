@@ -12,7 +12,7 @@ network="${project}_proxy"
 fixture="scripts/https_test_fixture.py"
 export BRAWL_HOSTNAME=brawliprout.localhost BRAWL_API_TOKEN= BRAWL_PLAYER_TAG=
 export BRAWL_EMAIL_PROVIDER= BRAWL_EMAIL_CODE_SECRET= RESEND_API_KEY= BRAWL_EMAIL_FROM=
-export BRAWL_UMAMI_WEBSITE_ID= BRAWL_UMAMI_DOMAINS=
+export BRAWL_UMAMI_ENABLED=0 BRAWL_UMAMI_WEBSITE_ID= BRAWL_UMAMI_DOMAINS=
 export BRAWL_LOCAL_DASHBOARD_ENABLED=1 BRAWL_SECURE_COOKIES=0
 export BRAWL_CADDY_IP= BRAWL_PROXY_SUBNET= BRAWL_PROXY_IP_RANGE=
 aliases=(www.brawliprout.localhost bstracker.localhost www.bstracker.localhost)

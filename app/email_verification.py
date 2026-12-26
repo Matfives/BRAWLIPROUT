@@ -687,7 +687,8 @@ class PasswordResetVerification(_EmailVerification):
         accounts.validate_password(password)
         ip = _normalized_ip(ip)
         with _transaction(self._path) as connection:
-            proof, delay = self._check_code(connection, secret, int(self._clock()), token, code, context, ip)
+            now = int(self._clock())
+            proof, delay = self._check_code(connection, secret, now, token, code, context, ip)
             if proof is None or proof.account_id is None or proof.email_binding is None:
                 return PasswordResetCompletion(retry_after=delay)
             identity = connection.execute(
@@ -706,6 +707,8 @@ class PasswordResetVerification(_EmailVerification):
                 (accounts.PASSWORDS.hash(password), proof.account_id),
             )
             connection.execute("DELETE FROM brawliprout_sessions WHERE account_id = ?", (proof.account_id,))
+            from app.retention_state import activity
+            activity(connection, proof.account_id, now)
             _revoke_password_resets(connection, proof.account_id, proof.email_key)
             return PasswordResetCompletion(email=identity[0])
 

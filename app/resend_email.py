@@ -153,9 +153,25 @@ class ResendEmailSender:
             "html": TEMPLATES.get_template("verification.html").render(site_brand=site_brand, **context),
             "text": TEMPLATES.get_template("verification.txt").render(site_brand=site_brand, **context),
         }
+        self._deliver(payload, f"verification/{secrets.token_urlsafe(32)}")
+
+    def send_inactivity_notice(self, email: str, notice_key: str) -> None:
+        self._deliver({
+            "from": self._sender,
+            "to": [normalize_email(email)],
+            "subject": "BSTracker · Ton compte est inactif",
+            "text": ("Ton compte BSTracker arrive au terme de sa période d’inactivité. "
+                     "Sans reconnexion, il pourra être supprimé au plus tôt dans 30 jours. "
+                     "Pour le garder, connecte-toi sur " + site_brand.url + "/connexion. "
+                     "Une collecte automatique de jeu ne suffit pas. Les archives de jeu partagées "
+                     "ont une durée distincte. Pour obtenir une copie ou demander de l’aide, écris à "
+                     "contact@bstracker.fr. Ne communique jamais ton code ou ton mot de passe."),
+        }, "inactivity/" + notice_key)
+
+    def _deliver(self, payload: dict, key: str) -> None:
         headers = {
             "Authorization": f"Bearer {self._api_key}",
-            "Idempotency-Key": f"verification/{secrets.token_urlsafe(32)}",
+            "Idempotency-Key": key,
         }
         # Une relance réseau ou 5xx réutilise le message et sa clé, même si
         # Resend a déjà accepté la première requête.

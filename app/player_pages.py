@@ -8,7 +8,7 @@ from fastapi import Depends, HTTPException, Request
 from jinja2 import pass_context
 
 from app.account_pages import NO_STORE, current_session, require_csrf
-from app.config import ConfigurationError, load_player_tag, local_dashboard_enabled, normalize_tag
+from app.config import ConfigurationError, load_player_tag, local_dashboard_enabled, normalize_tag, withdrawn
 
 
 @dataclass(frozen=True)
@@ -31,6 +31,8 @@ async def require_account_scope(request: Request) -> None:
     if scope is None:
         login = request.url_for("account_login").path + "?retour=profil"
         raise HTTPException(303, headers={**NO_STORE, "Location": login})
+    if withdrawn(scope.tag):
+        raise HTTPException(404, "Profil indisponible.", headers=NO_STORE)
     request.state.player_scope = scope
 
 
@@ -43,7 +45,10 @@ def require_local_scope(request: Request) -> None:
     if not local_dashboard_enabled():
         raise HTTPException(404, "Page introuvable.", headers=NO_STORE)
     try:
-        request.state.player_scope = PlayerScope(load_player_tag())
+        tag = load_player_tag()
+        if withdrawn(tag):
+            raise HTTPException(404, "Profil indisponible.", headers=NO_STORE)
+        request.state.player_scope = PlayerScope(tag)
     except ConfigurationError as error:
         request.state.player_scope = PlayerScope(None, config_error=str(error))
 

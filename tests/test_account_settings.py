@@ -94,6 +94,7 @@ def _advance_to_new_address(client, mailer):
 def test_settings_are_private_and_return_to_settings_after_login(settings_client, archive_path, monkeypatch):
     client, _, requests = settings_client
     _account(archive_path)
+    monkeypatch.setenv("BRAWL_UMAMI_ENABLED", "1")
     monkeypatch.setenv("BRAWL_UMAMI_WEBSITE_ID", "4341fb32-ff83-4afa-9955-2901b45ffe2e")
     monkeypatch.setenv("BRAWL_UMAMI_DOMAINS", "testserver")
     for response in (client.get(PATH, follow_redirects=False), client.post(PATH, data={}, follow_redirects=False)):

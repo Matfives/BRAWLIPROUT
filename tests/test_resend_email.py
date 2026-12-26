@@ -337,3 +337,17 @@ def test_test_command_marks_email_and_does_not_touch_database(configured, archiv
     output = capsys.readouterr()
     assert output.out.strip() == "Email de test accepté par Resend." and output.err == ""
     assert archive_path.read_bytes() == before
+
+
+def test_inactivity_notification_same_key_on_retry(configured):
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        return httpx.Response(200, json=ACK) if len(requests) > 1 else httpx.Response(503)
+
+    _sender(handle).send_inactivity_notice(RECIPIENT, "fixture")
+    assert [r.headers["idempotency-key"] for r in requests] == ["inactivity/fixture"] * 2
+    payload = json.loads(requests[0].content)
+    assert payload["to"] == [RECIPIENT]
+    assert "30 jours" in payload["text"] and "fixture" not in payload["text"]

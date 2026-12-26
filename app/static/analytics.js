@@ -1,7 +1,7 @@
 /* Un seul événement par chargement ; aucune donnée de compte ou de recherche. */
 (() => {
   const config = document.getElementById('brawl-analytics');
-  if (!config || navigator.doNotTrack === '1' || navigator.globalPrivacyControl) return;
+  if (!config || config.dataset.enabled !== '1' || navigator.doNotTrack === '1' || navigator.globalPrivacyControl) return;
   if (!config.dataset.domains.split(',').includes(location.hostname.toLowerCase())) return;
   try { if (localStorage.getItem('umami.disabled') === '1') return; } catch (_) { /* Stockage indisponible. */ }
   const script = document.createElement('script');

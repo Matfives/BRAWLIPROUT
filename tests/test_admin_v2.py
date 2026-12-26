@@ -15,7 +15,7 @@ from app.config import Settings
 from app.email_verification import migrate_email_verification
 from test_admin_analytics import PASSWORD, configure_umami, sign_in
 
-SECTIONS = ('', '/utilisateurs', '/tracking', '/api', '/donnees', '/infrastructure', '/umami')
+SECTIONS = ('', '/utilisateurs', '/tracking', '/api', '/donnees', '/infrastructure', '/retention', '/umami')
 
 
 def test_admin_sections_protect_get_and_post_and_exclude_analytics(client_factory, archive_path, monkeypatch):
