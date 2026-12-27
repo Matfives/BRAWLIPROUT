@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 
-from app.config import ConfigurationError, normalize_tag
+from app.config import withdrawn, ConfigurationError, normalize_tag
 
 
 def _participant_tag(player: object) -> str | None:
@@ -13,6 +13,17 @@ def _participant_tag(player: object) -> str | None:
         except ConfigurationError:
             pass
     return None
+
+
+def visible_entry(value):
+    """Copie de présentation, y compris les équipes, le MVP et les joueurs solo."""
+    if isinstance(value, dict):
+        if withdrawn(_participant_tag(value)):
+            return {}
+        return {key: visible_entry(child) for key, child in value.items()}
+    if isinstance(value, list):
+        return [visible_entry(child) for child in value]
+    return value
 
 
 def player_teammates(battle: dict, player_tag: str) -> dict[str, str]:
@@ -37,7 +48,7 @@ def player_teammates(battle: dict, player_tag: str) -> dict[str, str]:
     if own_team is None:
         return {}
     del own_team[player_tag]
-    return own_team
+    return {tag: name for tag, name in own_team.items() if not withdrawn(tag)}
 
 
 def player_brawler_groups(battle: dict, player_tag: str) -> Iterator[list[dict]]:

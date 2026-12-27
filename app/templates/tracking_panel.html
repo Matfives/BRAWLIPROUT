@@ -1,3 +1,13 @@
+{% macro confirm_impact() %}
+  {% if impact and impact.proof %}
+  <div class="stream-warning">
+    {% if impact.hidden %}<p>Ce choix remplacera ton profil indisponible. Son historique sera conservé.</p>{% endif %}
+    {% if impact.live %}<p>Ton live Streaming en cours sera interrompu.</p>{% endif %}
+    {% if impact.source %}<p>Ta source OBS sera révoquée. Il faudra générer une nouvelle URL et la remplacer dans OBS.</p>{% endif %}
+    <label><input type="checkbox" required name="stream_confirm" value="{{ impact.proof }}"> Je confirme ces conséquences.</label>
+  </div>
+  {% endif %}
+{% endmacro %}
 {% set primary = signed_in_account.primary_tag if signed_in_account else none %}
 {% set active = primary and (not searched_tag or primary == searched_tag) %}
 <section class="tracking-panel{% if active %} tracking-active{% endif %}" aria-labelledby="tracking-title">
@@ -39,6 +49,7 @@
         L’historique sera conservé. Ton compte ne suivra plus {{ primary }}.
         La collecte de ce joueur continuera seulement si un autre compte ou le serveur le suit aussi.
       </p>
+      {{ confirm_impact() }}
       <button class="refresh-button roster-apply" type="submit" name="confirm_replace" value="{{ primary }}" aria-describedby="replacement-warning">Confirmer le remplacement</button>
     </form>
   </details>
@@ -54,6 +65,7 @@
   {% if signed_in_account %}
   <form method="post" action="{{ url_for('set_primary_profile', tag=searched_tag[1:]).path }}">
     <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+    {{ confirm_impact() }}
     <button type="submit" class="refresh-button roster-apply">Activer le suivi automatique</button>
   </form>
   {% else %}

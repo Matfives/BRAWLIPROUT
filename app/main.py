@@ -33,7 +33,7 @@ from app.settings_pages import settings_router
 from app.analytics import analytics_context, analytics_enabled
 from app.legal import legal_context, legal_router
 from app.retention_state import observe_following
-from app.accounts import AccountScopeExpired, read_favorites, save_primary_profile, set_favorite
+from app.accounts import AccountScopeExpired, read_favorites, replacement_preview, save_primary_profile, set_favorite
 from app.battle_stats import BattleResults, battle_outcome
 from app.battle_archive import (
     BRAWLER_HISTORY_LIMIT,
@@ -144,7 +144,7 @@ async def protect_account_responses(request: Request, call_next):
     if request.scope["path"] == "/static/analytics.js" and not analytics_enabled():
         return Response(status_code=404, headers={"Cache-Control": "no-store"})
     if request.method in ("GET", "HEAD"):
-        path = request.scope["path"]
+        path = request.scope["path"].rstrip("/")
         candidate = None
         if path.startswith("/joueurs/"):
             candidate = path.split("/")[2]
@@ -361,7 +361,10 @@ def _player_lookup_error(
 
 def _searched_tag(request: Request, raw_tag: str) -> str | HTMLResponse:
     try:
-        return normalize_tag(raw_tag)
+        tag = normalize_tag(raw_tag)
+        if withdrawn(tag):
+            raise HTTPException(404, "Profil indisponible.", headers=NO_STORE)
+        return tag
     except ConfigurationError:
         return _player_lookup_error(
             request, "", "Tag du joueur invalide", "Saisis un tag avec ou sans #, sans espace à l’intérieur.", 400,
@@ -422,6 +425,10 @@ async def searched_player_profile(request: Request, tag: str):
         try:
             favorites = await asyncio.to_thread(read_favorites, collector.archive_path, session.account.id, tag=player_tag)
             context["is_favorite"] = bool(favorites)
+            if session.account.primary_tag != player_tag:
+                context["impact"] = await asyncio.to_thread(
+                    replacement_preview, collector.archive_path, session.token, session.account, player_tag,
+                )
         except sqlite3.Error:
             context["favorites_error"] = True
     return templates.TemplateResponse(
@@ -458,7 +465,7 @@ async def set_primary_profile(request: Request, tag: str):
     current_tag = session.account.primary_tag
     if current_tag == player_tag:
         return RedirectResponse(profile_path, status_code=303, headers=headers)
-    if fields.get("confirm_replace") != current_tag:
+    if fields.get("confirm_replace") != session.account.visible().primary_tag:
         return _player_lookup_error(
             request, player_tag, "Remplacement non confirmé",
             "Ton profil principal reste inchangé. Relance la recherche et vérifie le joueur à remplacer.", 409,
@@ -471,14 +478,14 @@ async def set_primary_profile(request: Request, tag: str):
     try:
         saved = await asyncio.to_thread(
             save_primary_profile, request.app.state.collector.archive_path, session.token, player_tag, name,
-            expected_tag=current_tag,
+            expected_tag=current_tag, stream_confirm=fields.get("stream_confirm", ""),
         )
     except sqlite3.Error:
         raise HTTPException(503, ACCOUNT_UNAVAILABLE, headers=headers) from None
     if not saved:
         return _player_lookup_error(
             request, player_tag, "Choix non enregistré",
-            "Ta session ou ton profil principal a changé. Relance la recherche pour confirmer ton choix.", 409,
+            "Ta session, ton profil principal ou le Streaming a changé. Relance la recherche pour confirmer ton choix.", 409,
         )
     return RedirectResponse(profile_path, status_code=303, headers=headers)
 
@@ -567,6 +574,11 @@ async def ranked_history(
     teammate: str = "",
     page: int = 1,
 ):
+    try:
+        if withdrawn(teammate):
+            raise HTTPException(404, "Profil indisponible.", headers=NO_STORE)
+    except ConfigurationError:
+        pass  # Le filtre invalide est traité par le rapport.
     filters = RankedFilters(
         period=period if period in RANKED_PERIODS else "all",
         brawler=brawler.strip(),
@@ -773,7 +785,7 @@ def skin_catalog_page(request: Request, page: int = 1, filters: dict[str, str] =
     scope = getattr(request.state, "player_scope", None)
     if scope is None:
         account_scope = account_player(request)
-        if account_scope is not None and account_scope.tag is not None:
+        if account_scope is not None and account_scope.tag is not None and not withdrawn(account_scope.tag):
             scope = request.state.player_scope = account_scope
     show_collection = scope is not None
     if show_collection:

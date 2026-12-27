@@ -199,6 +199,9 @@ def club_week(db, names, path, tag, start, stop, minimum):
 
 
 def recap(path, tag, kind, day, now, minimum=5):
+    from app.config import withdrawn
+    if kind != "club" and withdrawn(tag):
+        return {}
     current = monday(now)
     start, stop = bounds(day)
     stop = min(stop, now.astimezone(UTC) + timedelta(microseconds=1))

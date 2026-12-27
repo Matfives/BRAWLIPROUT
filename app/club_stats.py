@@ -9,7 +9,7 @@ from app.battle_archive import RANKED_BATTLE_TYPES
 from app.battle_stats import BattleResults, battle_outcome, brawler_picks
 from app.accounts import read_primary_tags
 from app.clubs import preferences, utcnow
-from app.config import ConfigurationError, load_automatic_config
+from app.config import withdrawn, ConfigurationError, load_automatic_config
 from app.presentation import as_dict, battle_mode, present_mode, text_or
 from app.sqlite_backup import open_read_only
 from app.trophy_chart import present_trophy_chart
@@ -57,7 +57,7 @@ def observations(path, tag):
 
 
 def roster(club):
-    return {m["tag"]: m for m in club["members"]}
+    return {m["tag"]: m for m in club["members"] if not withdrawn(m["tag"])}
 
 
 def membership(points, *, limit=30):
@@ -146,7 +146,7 @@ def report(path, club, points, days, now=None):
         cutoff = now - timedelta(days=duration)
         ref = next((c for c, t in reversed(points) if t <= cutoff), None)
         changes[duration] = points[-1][0]["trophies"] - ref["trophies"] if ref and points[-1][1] > cutoff else None
-    window = [(c, t) for c, t in points if start <= t <= now]
+    window = [(dict(c, members=list(roster(c).values())), t) for c, t in points if start <= t <= now]
     if len(window) >= 2:
         first, last = roster(window[0][0]), roster(window[-1][0])
         for tag in first.keys() & last.keys() & members.keys():

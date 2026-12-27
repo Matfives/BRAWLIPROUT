@@ -1,5 +1,7 @@
 """Comptes Brawliprout et sessions dans la base locale."""
 
+import hmac
+import json
 import re
 import sqlite3
 from contextlib import closing, contextmanager
@@ -14,7 +16,7 @@ from unicodedata import normalize
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
-from app.config import normalize_tag
+from app.config import withdrawn, normalize_tag
 
 SESSION_SECONDS = 7 * 24 * 60 * 60
 ACTIVITY_INTERVAL_SECONDS = 5 * 60
@@ -74,6 +76,9 @@ class Account:
     username: str
     primary_tag: str | None
     primary_name: str | None
+
+    def visible(self):
+        return Account(self.id, self.username, None, None) if withdrawn(self.primary_tag) else self
 
 
 @dataclass(frozen=True)
@@ -408,11 +413,45 @@ def end_session(path: Path, token: str) -> None:
         connection.execute("DELETE FROM brawliprout_sessions WHERE token_hash = ?", (_digest(token),))
 
 
+def _replacement(db, token, owner, previous, target):
+    """Lier le consentement au changement précis, sans envoyer les identifiants OBS."""
+    from app.stream_policy import exists
+    live = source = None
+    if exists(db, "stream_sessions"):
+        live = db.execute("""SELECT id FROM stream_sessions
+                             WHERE account_id=? AND active=1 AND expires_at>?""", (owner, int(time()))).fetchone()
+    if exists(db, "stream_overlays"):
+        source = db.execute("""SELECT token_hash FROM stream_overlays
+                               WHERE account_id=? AND token_hash IS NOT NULL""", (owner,)).fetchone()
+    hidden = withdrawn(previous)
+    proof = ""
+    if live or source or hidden:
+        state = json.dumps([owner, previous, target, live, source, hidden]).encode()
+        proof = hmac.new(token.encode(), state, sha256).hexdigest()
+    return dict(live=bool(live), source=bool(source), hidden=hidden, proof=proof)
+
+
+def replacement_preview(path, token, account, target):
+    with _read_accounts(path) as db:
+        db.execute("BEGIN")
+        return _replacement(db, token, account.id, account.primary_tag, target)
+
+
 def save_primary_profile(
     path: Path, token: str, tag: str, name: str, *, expected_tag: str | None = None,
+    stream_confirm: str = "",
 ) -> bool:
     """Vérifie le profil confirmé dans la même écriture, y compris pour le premier choix."""
     with _write_accounts(path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        owner = connection.execute("SELECT account_id FROM brawliprout_sessions WHERE token_hash=?",
+                                   (_digest(token),)).fetchone()
+        if not owner or withdrawn(tag):
+            return False
+        if expected_tag != normalize_tag(tag):
+            impact = _replacement(connection, token, owner[0], expected_tag, normalize_tag(tag))
+            if not hmac.compare_digest(impact["proof"].encode(), stream_confirm.encode()):
+                return False
         updated = connection.execute(
             """
             UPDATE brawliprout_accounts SET primary_tag = ?, primary_name = ?
@@ -424,8 +463,6 @@ def save_primary_profile(
         )
         if updated.rowcount and expected_tag != normalize_tag(tag):
             from app.stream_policy import disconnect
-            owner = connection.execute("SELECT account_id FROM brawliprout_sessions WHERE token_hash=?",
-                                       (_digest(token),)).fetchone()
             disconnect(connection, owner[0])
             from app.retention_state import activity, tracking
             now = int(time())
@@ -468,7 +505,7 @@ def read_favorites(path: Path, account_id: int, *, tag: str | None = None) -> li
                 """,
                 parameters,
             )
-            return [FavoritePlayer(*row) for row in rows]
+            return [FavoritePlayer(*row) for row in rows if not withdrawn(row[0])]
     except sqlite3.OperationalError as error:
         if str(error) == "no such table: brawliprout_favorites":
             return []

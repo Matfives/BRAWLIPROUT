@@ -57,6 +57,8 @@ def club_router(templates):
                             raise
                         club, stamp = points[-1]
                         context["error"] = "Actualisation indisponible. Dernier relevé connu."
+                from app.club_stats import roster
+                club = dict(club, members=list(roster(club).values()))
                 context.update(await asyncio.to_thread(report, service.path, club, points, days))
                 context.update(club=club, stamp=stamp)
         except ConfigurationError:

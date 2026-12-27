@@ -15,7 +15,7 @@ from starlette.background import BackgroundTask
 
 from app.brand import site_brand
 from app import accounts
-from app.config import ConfigurationError, force_secure_cookies, load_email_code_secret, normalize_tag
+from app.config import withdrawn, ConfigurationError, force_secure_cookies, load_email_code_secret, normalize_tag
 from app.email_verification import (
     EMAIL_CONTEXT_SECONDS,
     PASSWORD_RESET,
@@ -139,7 +139,8 @@ def require_csrf(fields: dict[str, str], expected: str) -> None:
 
 def _return_tag(value: str) -> str | None:
     try:
-        return normalize_tag(value)
+        tag = normalize_tag(value)
+        return None if withdrawn(tag) else tag
     except ConfigurationError:
         return None
 
@@ -240,7 +241,7 @@ def _email_code_form(
     except (sqlite3.Error, OSError):
         return render(status=503, error=ACCOUNT_UNAVAILABLE, email_available=False)
     if challenge is not None:
-        return_tag = challenge.return_tag
+        return_tag = _return_tag(challenge.return_tag or "")
     if request.method == "GET":
         if request_token and challenge is None:
             response = render(error="Ta demande a expiré. Saisis ton adresse pour recevoir un nouveau code.")
