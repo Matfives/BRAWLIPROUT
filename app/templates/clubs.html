@@ -56,7 +56,7 @@
   {% if signed_in_account %}
     {{ action(key, 'remove' if pref.favorite else 'favorite', 'Retirer des favoris' if pref.favorite else 'Ajouter aux favoris') }}
     {{ action(key, 'stop' if pref.tracking else 'follow', 'Arrêter mon suivi' if pref.tracking else 'Activer mon suivi') }}
-  {% else %}<a href="/connexion" class="ranked-reset">Se connecter pour suivre</a>{% endif %}
+  {% else %}<a href="/connexion?club={{ key[1:] }}&amp;days={{ days }}" class="ranked-reset">Se connecter pour suivre</a>{% endif %}
   </div>
 </section>
 <dl class="ranked-counts">

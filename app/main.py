@@ -523,6 +523,8 @@ async def update_favorite(request: Request, tag: str):
     except sqlite3.Error:
         raise HTTPException(503, "Tes favoris sont momentanément indisponibles.", headers=NO_STORE) from None
     profile_path = request.url_for("searched_player_profile", tag=player_tag[1:]).path
+    if action == "remove" and fields.get("retour") == "favoris":
+        profile_path = "/#favoris"
     return RedirectResponse(profile_path if saved else login_path, status_code=303, headers=NO_STORE)
 
 

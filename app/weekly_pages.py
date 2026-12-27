@@ -8,7 +8,7 @@ from threading import BoundedSemaphore, Lock
 from time import monotonic
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 
 from app.account_pages import NO_STORE
 from app.club_pages import club_tag
@@ -36,6 +36,17 @@ def weekly_router(templates):
     def weekly(request: Request, tag: str = "", type_bilan: str = "trophees", semaine: str | None = None):
         now = datetime.now(timezone.utc)
         current = monday(now)
+
+        def error(status, message):
+            headers = dict(NO_STORE)
+            if status == 429:
+                headers["Retry-After"] = "60"
+            return templates.TemplateResponse(
+                request=request, name="weekly.html", headers=headers, status_code=status,
+                context=dict(error=message, kind=type_bilan if type_bilan in KINDS else "trophees",
+                             kinds=KINDS, tag="", current=current, day=current - WEEK),
+            )
+
         try:
             if type_bilan not in KINDS or len(tag) > 32:
                 raise ValueError
@@ -44,7 +55,7 @@ def weekly_router(templates):
             if (semaine is not None and day.isoformat() != semaine) or day.weekday() or day.year < 2017 or day > current:
                 raise ValueError
         except (ValueError, ConfigurationError):
-            raise HTTPException(422, "Vérifie le tag, le type et le lundi choisi.") from None
+            return error(422, "Vérifie le tag, le type et le lundi choisi.")
         context = dict(kind=type_bilan, kinds=KINDS, tag=key, current=current, day=day)
         if key:
             with lock:
@@ -52,13 +63,18 @@ def weekly_router(templates):
                 while recent and recent[0] <= stamp - 60:
                     recent.popleft()
                 if len(recent) >= 180 or not slots.acquire(False):
-                    raise HTTPException(429, "Réessaie dans un instant.", headers={"Retry-After": "60"})
+                    return error(429, "Réessaie dans un instant.")
                 recent.append(stamp)
             collector = request.app.state.collector
             try:
                 context.update(recap(collector.archive_path, key, type_bilan, day, now, threshold()))
+                if semaine is None and not context.get("available"):
+                    provisional = recap(collector.archive_path, key, type_bilan, current, now, threshold())
+                    if provisional.get("available"):
+                        day = current
+                        context.update(provisional, automatic_week=True)
             except sqlite3.Error:
-                raise HTTPException(503, "Archive temporairement indisponible.") from None
+                return error(503, "Archive temporairement indisponible.")
             finally:
                 slots.release()
             club = type_bilan == "club"

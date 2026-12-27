@@ -146,7 +146,7 @@ def _return_tag(value: str) -> str | None:
 
 
 def _after_auth(request: Request, tag: str | None = None, *, dashboard: bool = False, settings: bool = False) -> RedirectResponse:
-    if tag:
+    if tag and not withdrawn(tag):
         path = request.url_for("searched_player_profile", tag=tag[1:]).path
     elif settings:
         path = request.url_for("account_settings").path
@@ -354,8 +354,23 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
         destination = fields.get("retour", request.query_params.get("retour"))
         return_dashboard = destination == "profil"
         return_settings = destination == "parametres"
-        if current_session(request) is not None:
-            return _after_auth(request, return_tag, dashboard=return_dashboard, settings=return_settings)
+        from app.club_pages import club_tag
+        try:
+            club = club_tag(fields.get("club", request.query_params.get("club", "")))
+        except ValueError:
+            club = None
+        days = fields.get("days", request.query_params.get("days", "7"))
+        days = days if days in ("1", "7", "30") else "7"
+
+        def destination_for(account):
+            if club and not (return_tag or return_dashboard or return_settings):
+                return RedirectResponse(f"/clubs/{club[1:]}?days={days}", 303, headers=EMAIL_FORM_HEADERS)
+            personal = bool(account and account.visible().primary_tag)
+            return _after_auth(request, return_tag, dashboard=return_dashboard or personal, settings=return_settings)
+
+        session = current_session(request)
+        if session is not None:
+            return destination_for(session.account)
 
         csrf_cookie = _read_cookie(request, FORM_COOKIE)
         csrf_token = csrf_cookie or accounts.new_token()
@@ -377,7 +392,7 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
                             path, username, password, device=accounts.session_device(request.headers.get("user-agent", "")),
                         )
                         if token:
-                            response = _after_auth(request, return_tag, dashboard=return_dashboard, settings=return_settings)
+                            response = destination_for(accounts.read_account(path, token))
                             _sign_in(request, response, token)
                             return response
                         status, error = 401, "Pseudo ou mot de passe incorrect."
@@ -393,6 +408,7 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
             request=request,
             name="account_form.html",
             context={
+                "return_club": club, "club_days": days,
                 "return_tag": return_tag, "return_dashboard": return_dashboard, "return_settings": return_settings,
                 "csrf_token": csrf_token, "username": username[:32],
                 "password_min": accounts.PASSWORD_MIN, "password_max": accounts.PASSWORD_MAX, "error": error,

@@ -8,16 +8,16 @@
   <div class="ux-metrics">
     {% for name,label,symbol,data,value,href in [
       ('cup','Évolution','cup',overview.charts[7].points,overview.charts[7].delta,link ~ '/trophees'),
-      ('games','Parties','battle',overview.games,results.total,link ~ '/modes'),
-      ('wins','Taux de victoire','target',overview.rates,results.winrate,'#history-title'),
+      ('games','Parties','battle',overview.games,results.total,'#history-title'),
+      ('wins','Taux de victoire','target',overview.rates,results.winrate,none),
       ('star','Trophées de prestige','star',overview.prestige.points,prestige_trophies,link ~ '/trophees?series=prestige')] %}
-    <a class="ux-stat" href="{{ href }}">
+    {% if href %}<a class="ux-stat" href="{{ href }}">{% else %}<div class="ux-stat">{% endif %}
       <span>{{ glyph(symbol) }}{{ label }}</span>
       <strong>{% if value is none %}—{% elif name=='wins' %}{{ value|format_percent }}{% else %}{{ '+' if name=='cup' and value>0 else '' }}{{ value|format_number }}{% endif %}</strong>
-      {% if name=='cup' and value is not none %}<small>{{ data[0][2] }} – {{ data[-1][2] }} · {{ overview.charts[7].coverage }}</small>{% endif %}
+      {% if name=='cup' and value is not none %}<small>{{ data[0][2] }} – {{ data[-1][2] }}{% if overview.charts[7].coverage %} · {{ overview.charts[7].coverage }}{% endif %}</small>{% endif %}
       {% if name=='wins' and results.decisive %}<small>{{ results.decisive }} décisives{% if results.decisive < 5 %} · Peu de recul{% endif %}</small>{% endif %}
       <svg class="db-spark" data-series='{{ data|tojson }}' data-name="{{ name }}" aria-hidden="true"></svg>
-    </a>
+    {% if href %}</a>{% else %}</div>{% endif %}
     {% endfor %}
   </div>
   {% endif %}

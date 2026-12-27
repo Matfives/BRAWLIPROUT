@@ -32,6 +32,12 @@
     <a class="ranked-reset" href="{{ player_url('skin_catalog_page') }}?brawler={{ brawler.id }}">Voir les skins</a>
     {% endif %}
   </div>
+  {% set scope_prefix = '/joueurs/' ~ searched_tag[1:] if searched_tag else '' %}
+  {% set analysis_period = period if period in ['7','30','all'] else 'all' %}
+  <nav class="section-jumps" aria-label="Analyses de {{ brawler_name }}">
+    <a href="{{ scope_prefix ~ '/ranked' if searched_tag else player_url('ranked_history') }}?brawler={{ brawler.id }}&amp;period={{ analysis_period }}">Classé · {{ brawler_name }}</a>
+    <a href="{{ scope_prefix ~ '/cartes' if searched_tag else player_url('trophy_maps') }}?brawler={{ brawler.id }}&amp;period={{ analysis_period }}">Cartes · {{ brawler_name }}</a>
+  </nav>
   {% if ux_v2 %}{{ gear(loadouts.get(brawler.id)) }}{% endif %}
   <dl class="brawler-stats" aria-label="Statistiques actuelles">
     <div><dt>Trophées actuels</dt><dd>{{ stat(brawler.trophies) }}</dd></div>

@@ -32,7 +32,7 @@ async def require_account_scope(request: Request) -> None:
         login = request.url_for("account_login").path + "?retour=profil"
         raise HTTPException(303, headers={**NO_STORE, "Location": login})
     if withdrawn(scope.tag):
-        raise HTTPException(404, "Profil indisponible.", headers=NO_STORE)
+        scope = PlayerScope(None, scope.account_id)
     request.state.player_scope = scope
 
 

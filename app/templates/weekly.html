@@ -15,6 +15,8 @@
 <section class="weekly {{ kind }}">
   <p class="eyebrow">DU LUNDI AU DIMANCHE · HEURE DE PARIS</p>
   <h1>Récaps <span>hebdomadaires</span></h1>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if automatic_week %}<p>La semaine précédente est vide. Voici la semaine en cours, encore provisoire.</p>{% endif %}
   <form method="get" action="/recaps">
     <label>Bilan<select name="type_bilan">{% for k,v in kinds.items() %}<option value="{{ k }}" {{ "selected" if k == kind }}>{{ v }}</option>{% endfor %}</select></label>
     <label>Tag du joueur ou du club<input name="tag" value="{{ tag }}" maxlength="32" required placeholder="#TAG"></label>

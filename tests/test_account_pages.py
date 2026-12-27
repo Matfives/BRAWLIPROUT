@@ -118,7 +118,7 @@ def test_favorites_stay_private_and_survive_relogin_without_changing_primary(cli
     assert 'href="/joueurs/8JADE"' in home.text and "#8JADE" in home.text
     reopened = mathis.get(FRIEND)
     assert "<h1>Jade</h1>" in reopened.text and "Retirer des favoris</button>" in reopened.text
-    assert 'href="/tableau-de-bord">Mon profil</a>' in reopened.text
+    assert 'href="/tableau-de-bord">Tableau de bord</a>' in reopened.text
     assert "<h2>Matfives</h2>" in mathis.get("/tableau-de-bord").text
 
     assert _enter(camille, "Camille").status_code == 303
@@ -247,9 +247,9 @@ def test_two_accounts_choose_the_same_profile_and_change_it_independently(client
     assert "Suivi automatique activé" in active.text and "ton profil principal" in active.text
     assert "/profil-principal" not in active.text and "Activer le suivi automatique" not in active.text
     friend_page = mathis.get(FRIEND)
-    assert "<h1>Jade</h1>" in friend_page.text and 'href="/tableau-de-bord">Mon profil</a>' in friend_page.text
+    assert "<h1>Jade</h1>" in friend_page.text and 'href="/tableau-de-bord">Tableau de bord</a>' in friend_page.text
     mathis_home = mathis.get("/")
-    assert 'href="/tableau-de-bord">Mon profil</a>' in mathis_home.text
+    assert 'href="/tableau-de-bord">Tableau de bord</a>' in mathis_home.text
     assert 'aria-label="Menu du compte Mathis"' in mathis_home.text
     assert "Tag Brawl Stars" in mathis_home.text
     assert 'href="/local/tableau-de-bord"' not in mathis_home.text
@@ -273,7 +273,7 @@ def test_two_accounts_choose_the_same_profile_and_change_it_independently(client
         name, trophies, total = PLAYERS[tag]
         history = client.get("/trophees?period=30")
         assert history.context["history"].latest.trophies == total
-        assert 'href="/tableau-de-bord">Mon profil</a>' in history.text
+        assert 'href="/tableau-de-bord">Tableau de bord</a>' in history.text
         roster = client.get("/brawlers?q=col&sort=prestige")
         assert f"{trophies}</strong> trophées" in roster.text
         detail = client.get("/brawlers/16000001?q=col&sort=prestige&period=30")
