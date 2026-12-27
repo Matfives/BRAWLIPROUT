@@ -1,5 +1,6 @@
 import json
 import unittest
+from bstracker.guilds import Policy
 from unittest.mock import AsyncMock, Mock
 
 from bstracker.commands import Bot, Pager
@@ -11,6 +12,7 @@ from bstracker.service import Query, Service, UserError, normalize
 
 SITE = "https://bstracker.fr"
 EXAMPLES = {
+    "profil-complet": (PLAYER,), "brawlers": (PLAYER,), "progression": (PLAYER,),
     "aide": (), "profil": (PLAYER,), "stats": (PLAYER,), "historique": (PLAYER,),
     "ranked": (PLAYER,), "club": (CLUB,), "classement": (CLUB,),
     "recap": (PLAYER,), "comparer": (PLAYER, OTHER),
@@ -18,11 +20,13 @@ EXAMPLES = {
 
 
 def interaction(guild=11, user=22):
-    obj = Mock(guild_id=guild)
+    obj = Mock(guild_id=guild, channel_id=123)
     obj.user.id = user
     obj.response.defer = AsyncMock()
     obj.response.send_message = AsyncMock()
     obj.edit_original_response = AsyncMock()
+    obj.followup.send = AsyncMock()
+    obj.delete_original_response = AsyncMock()
     return obj
 
 
@@ -63,8 +67,10 @@ class Rules(unittest.TestCase):
 
 class Commands(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.demo = Demo()
-        self.bot = Bot(Service(self.demo), SITE)
+        self.demo = Demo(total=6)
+        store = Mock()
+        store.read.side_effect = lambda guild: Policy(guild=guild, channels=[123], public=False)
+        self.bot = Bot(Service(self.demo), SITE, store=store)
 
     async def asyncTearDown(self):
         await self.bot.close()
@@ -78,7 +84,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
 
     async def test_slash_registration_and_all_callbacks(self):
         self.assertEqual(self.bot.intents.value, 0)
-        self.assertEqual({c.name for c in self.bot.tree.get_commands()}, set(EXAMPLES))
+        self.assertEqual({c.name for c in self.bot.tree.get_commands()}, set(EXAMPLES) | {"config"})
         for i, (name, tags) in enumerate(EXAMPLES.items()):
             with self.subTest(command=name):
                 reply = await self.invoke(name, *(t[1:].lower() for t in tags), guild=i+1)
@@ -199,7 +205,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
             if tags:
                 values = expand(self.demo.payload(cmd, tags))
                 if cmd == "historique":
-                    values["battles"] = values["battles"][:1] * 25
+                    values["battles"] = values["battles"][:1] * 5
                 source = Mock(read=AsyncMock(return_value=json.dumps(values).encode()))
                 data = await fetch(source, cmd, tags)
             for page in range(pages(data)):

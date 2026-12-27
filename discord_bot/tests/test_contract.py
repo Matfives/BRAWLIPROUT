@@ -18,7 +18,7 @@ class Offline(unittest.TestCase):
         settings.assert_not_called()
         embed = json.loads(out.call_args.args[0])
         self.assertIn("FICTIVES", embed["author"]["name"])
-        self.assertIn("Page 2/2", embed["footer"]["text"])
+        self.assertIn("Page 2/373", embed["footer"]["text"])
 
     def test_machine_readable_schemas(self):
         for command in SCHEMAS:

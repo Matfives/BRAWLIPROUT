@@ -43,7 +43,36 @@ class Public(Model):
     observed_at: Instant | None = None
 
 
+class Point(Model):
+    at: Instant
+    value: Count
+    break_before: bool = False
+
+
+Series = Annotated[list[Point], Field(max_length=4000)]
+
+
+class Trend(Model):
+    trophies: Series = Field(default_factory=list)
+    elo: Series = Field(default_factory=list)
+    prestige: Series = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def ordered(self):
+        for series in (self.trophies, self.elo, self.prestige):
+            if any(a.at >= b.at for a, b in zip(series, series[1:])):
+                raise ValueError("Série non chronologique")
+        return self
+
+
 class Profile(Public):
+    avatar_id: Count | None = None
+    prestige: Count | None = None
+    rank: Label | None = None
+    elo: Count | None = None
+    unlocked: Count | None = None
+    solo_wins: Count | None = None
+    duo_wins: Count | None = None
     trophies: Count | None = None
     record: Count | None = None
     level: Count | None = None
@@ -80,7 +109,22 @@ class Stats(Public):
         return self
 
 
+class Fighter(Model):
+    name: Label
+    trophies: Count | None = None
+    delta: Delta | None = None
+    results: Results | None = None
+
+
+class Highlights(Model):
+    fighters: list[Fighter] = Field(default_factory=list, max_length=200)
+    modes: list[Mode] = Field(default_factory=list, max_length=10)
+    maps: list[Mode] = Field(default_factory=list, max_length=10)
+
+
 class Ranked(Public):
+    top: Highlights = Field(default_factory=Highlights)
+    first: Instant | None = None
     rank: Label | None = None
     elo: Count | None = None
     elo_delta: Delta | None = None
@@ -106,10 +150,20 @@ class Battle(Model):
 
 
 class History(Public):
-    battles: list[Battle] = Field(max_length=25)
+    battles: list[Battle] = Field(max_length=5)
+    page: int = Field(ge=1, le=1_000_000)
+    total: int = Field(ge=0, le=5_000_000)
+
+    @model_validator(mode="after")
+    def check_page(self):
+        offset = (self.page - 1) * 5
+        if offset >= max(1, self.total) or len(self.battles) != min(5, self.total - offset):
+            raise ValueError("Page incomplète ou hors limites")
+        return self
 
 
 class Recap(Public):
+    trend: Trend = Field(default_factory=Trend)
     monday: date = Field(ge=date(2000, 1, 1), lt=date(2100, 1, 1))
     results: Results | None = None
     trophy_delta: Delta | None = None
@@ -123,15 +177,18 @@ class Recap(Public):
         return self
 
 
+class Member(Public):
+    trophies: Count | None = None
+    results: Results | None = None
+
+
 class Club(Public):
+    active: Count | None = None
+    leaders: list[Member] = Field(default_factory=list, max_length=3)
     trophies: Count | None = None
     required: Count | None = None
     members: Count | None = None
     delta_7d: Delta | None = None
-
-
-class Member(Public):
-    trophies: Count | None = None
 
 
 class Board(Public):
@@ -148,7 +205,31 @@ class Comparison(Model):
     players: list[Profile] = Field(min_length=2, max_length=2)
 
 
+class Progress(Public):
+    period: Literal["7", "30", "90", "all"]
+    first: Instant | None = None
+    trend: Trend = Field(default_factory=Trend)
+    results: Results | None = None
+    gains: Count | None = None
+    losses: Count | None = None
+
+
+class Brawlers(Public):
+    first: Instant | None = None
+    fighters: list[Fighter] = Field(max_length=200)
+
+
+class Report(Profile):
+    first: Instant | None = None
+    results: Results | None = None
+    trend: Trend = Field(default_factory=Trend)
+    top: Highlights = Field(default_factory=Highlights)
+    allies: list[Member] = Field(default_factory=list, max_length=5)
+    recent: list[Battle] = Field(default_factory=list, max_length=5)
+
+
 SCHEMAS = {
+    "profil-complet": Report, "progression": Progress, "brawlers": Brawlers,
     "profil": Profile, "stats": Stats, "ranked": Ranked, "historique": History,
     "recap": Recap, "club": Club, "classement": Board, "comparer": Comparison,
 }

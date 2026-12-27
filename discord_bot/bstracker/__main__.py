@@ -1,9 +1,11 @@
 import argparse
 import asyncio
 import json
+from pathlib import Path
 
 import aiohttp
 
+from .cards import Renderer
 from .commands import Bot
 from .config import Settings
 from .demo import Demo
@@ -13,12 +15,22 @@ from .render import NAMES, pages, render
 from .service import Query, Service, UserError
 
 
-async def preview(command, tags, page):
-    query = Query.parse(command, tags)
-    data = await Service(Demo()).execute(1, 1, query)
+async def preview(command, tags, page, period, sort, output):
+    query = Query.parse(command, tags, period, sort)
+    data = await Service(Demo()).execute(1, 1, query, page if command == "historique" else 1)
     if not 1 <= page <= pages(data):
         raise UserError("Page hors limites.")
     embed = render(command, data, "https://bstracker.fr", page - 1, demo=True)
+    if output and command not in ("historique", "aide"):
+        renderer = Renderer()
+        try:
+            images = await renderer.create(query, data, page-1, demo=True)
+            output.mkdir(parents=True, exist_ok=True)
+            for i, image in enumerate(images, 1):
+                suffix = f"-{i}" if len(images) > 1 else ""
+                (output / f"{command}{suffix}.png").write_bytes(image)
+        finally:
+            renderer.close()
     print(json.dumps(embed.to_dict(), ensure_ascii=False, indent=2))
 
 
@@ -36,6 +48,9 @@ def main():
     demo.add_argument("command", choices=NAMES)
     demo.add_argument("tags", nargs="*")
     demo.add_argument("--page", type=int, default=1)
+    demo.add_argument("--period", choices=("7", "30", "90", "all"), default="7")
+    demo.add_argument("--sort", choices=("trophees", "progression", "parties", "taux"), default="trophees")
+    demo.add_argument("--png", type=Path, help="Dossier de sortie des PNG fictifs")
     schema = modes.add_parser("schema", help="Contrat JSON local de la réponse HTTP")
     schema.add_argument("command", choices=SCHEMAS)
     modes.add_parser("connect", help="Connexion réelle réservée à la mise en service")
@@ -44,7 +59,7 @@ def main():
         print(json.dumps(SCHEMAS[args.command].model_json_schema(), ensure_ascii=False, indent=2))
     elif args.action == "preview":
         try:
-            asyncio.run(preview(args.command, args.tags, args.page))
+            asyncio.run(preview(args.command, args.tags, args.page, args.period, args.sort, args.png))
         except UserError as exc:
             parser.error(str(exc))
     else:

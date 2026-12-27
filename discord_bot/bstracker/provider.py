@@ -21,11 +21,20 @@ class Busy(Exception):
 
 
 class Source(Protocol):
-    async def read(self, command: str, tags: tuple[str, ...]) -> bytes: ...
+    async def read(self, command: str, tags: tuple[str, ...], **params) -> bytes: ...
 
 
-async def fetch(source: Source, command: str, tags: tuple[str, ...]) -> Model:
-    raw = await source.read(command, tags)
+async def fetch(source: Source, command: str, tags: tuple[str, ...], *, page=1, period="7") -> Model:
+    params = {}
+    if command == "historique":
+        if not 1 <= page <= 1_000_000:
+            raise Unavailable
+        params = {"page": str(page), "limit": "5"}
+    elif command == "progression":
+        if period not in {"7", "30", "90", "all"}:
+            raise Unavailable
+        params = {"period": period}
+    raw = await source.read(command, tags, **params)
     try:
         data = SCHEMAS[command].model_validate_json(raw)
     except ValidationError:
@@ -33,6 +42,10 @@ async def fetch(source: Source, command: str, tags: tuple[str, ...]) -> Model:
         raise Unavailable from None
     received = tuple(p.tag for p in data.players) if isinstance(data, Comparison) else (data.tag,)
     if received != tags:
+        raise Unavailable
+    if command == "historique" and data.page != page:
+        raise Unavailable
+    if command == "progression" and data.period != period:
         raise Unavailable
     return data
 
@@ -44,10 +57,10 @@ class InternalAPI:
         self.headers = {"Authorization": f"Bearer {token}", "Cache-Control": "no-store",
                         "Accept": "application/json", "Accept-Encoding": "identity"}
 
-    async def read(self, command, tags):
+    async def read(self, command, tags, **options):
         if command not in SCHEMAS:
             raise Unavailable
-        params = {"tag": tags[0][1:]}
+        params = {"tag": tags[0][1:], **options}
         if len(tags) == 2:
             params["tag2"] = tags[1][1:]
         try:
@@ -65,7 +78,7 @@ class InternalAPI:
                 body = bytearray()
                 async for part in response.content.iter_chunked(8192):
                     body.extend(part)
-                    if len(body) > 65536:
+                    if len(body) > (1048576 if command in {"progression", "profil-complet", "recap"} else 65536):
                         raise Unavailable
                 return bytes(body)
         except TimeoutError:

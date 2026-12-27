@@ -32,9 +32,13 @@ def normalize(value: str, club=False):
 class Query:
     command: str
     tags: tuple[str, ...]
+    period: str = "7"
+    sort: str = "trophees"
 
     @classmethod
-    def parse(cls, command, args):
+    def parse(cls, command, args, period="7", sort="trophees"):
+        if period not in ("7", "30", "90", "all") or sort not in ("trophees", "progression", "parties", "taux"):
+            raise UserError("Période ou tri invalide.")
         if command not in SCHEMAS and command != "aide":
             raise UserError("Commande inconnue. Consulte /aide.")
         count = {"aide": 0, "comparer": 2}.get(command, 1)
@@ -43,7 +47,7 @@ class Query:
         tags = tuple(normalize(arg, command in CLUB) for arg in args)
         if count == 2 and tags[0] == tags[1]:
             raise UserError("Choisis deux joueurs différents.")
-        return cls(command, tags)
+        return cls(command, tags, period, sort)
 
 
 class Service:
@@ -72,18 +76,19 @@ class Service:
             if len(self.windows) > 4096:
                 self.windows.popitem(last=False)
 
-    async def execute(self, guild: int, user: int, query: Query) -> Model | None:
-        self.limit(guild, user)
+    async def execute(self, guild: int, user: int, query: Query, page=1, *, recheck=False) -> Model | None:
+        if not recheck:
+            self.limit(guild, user)
         if query.command == "aide":
             return None
-        key = (guild, query)
+        key = (guild, query, page)
         missing = ("Club introuvable ou indisponible." if query.command in CLUB
                    else "Joueur introuvable ou indisponible.")
         if self.misses.get(key, 0) > self.clock():
             raise UserError(missing)
         try:
             async with asyncio.timeout(5), self.slots:
-                return await fetch(self.source, query.command, query.tags)
+                return await fetch(self.source, query.command, query.tags, page=page, period=query.period)
         except Missing:
             self.misses[key] = self.clock() + 15
             self.misses.move_to_end(key)

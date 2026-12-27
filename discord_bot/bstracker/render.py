@@ -13,6 +13,7 @@ BLACK = 0x181818
 NA = "—"
 PAGE_SIZE = 5
 NAMES = {
+    "profil-complet": "Profil complet", "progression": "Progression", "brawlers": "Brawlers",
     "aide": "Commandes et exemples", "profil": "Profil", "stats": "7 derniers jours",
     "ranked": "Classé", "historique": "Dernières parties", "club": "Club",
     "classement": "Classement du club", "comparer": "Face à face", "recap": "Récap trophées",
@@ -64,7 +65,9 @@ def error(message):
 
 
 def pages(data):
-    items = data.battles if isinstance(data, History) else data.members if isinstance(data, Board) else []
+    if isinstance(data, History):
+        return max(1, (data.total + PAGE_SIZE - 1) // PAGE_SIZE)
+    items = data.members if isinstance(data, Board) else []
     return max(1, (len(items) + PAGE_SIZE - 1) // PAGE_SIZE)
 
 
@@ -94,8 +97,22 @@ def render(command, data, site, page=0, demo=False):
               "`/historique` dernières parties\n`/recap` semaine terminée")
         field(embed, "Communauté", "`/club 2CLUB` fiche du club\n`/classement 2CLUB` trophées des membres\n"
               "`/comparer 2ABC123 8XYZ456` duel de profils\n`/aide` ce guide")
+        field(embed, "Rapports PNG", "`/profil-complet` depuis le début du suivi\n`/progression` 7, 30, 90 jours ou tout\n"
+              "`/brawlers` quatre tris · taux dès 10 parties décisives")
+        field(embed, "Installer et partager", "Un responsable installe l’application sur le serveur et utilise "
+              "`/config ajouter` dans les réglages du bot. Public par défaut dans les salons autorisés. "
+              "Sélectionne `prive:Vrai` pour garder la réponse personnelle. `/config voir` affiche les réglages.")
         field(embed, "Lecture", "V et D · victoires et défaites. Seules ces parties comptent pour le taux. "
               "Les archives peuvent être incomplètes. — indique une donnée indisponible.")
+    elif command == "profil-complet":
+        embed.description = ("Depuis le début du suivi · archives potentiellement incomplètes. "
+                             "Consulte `/historique` pour parcourir les parties.")
+    elif command == "progression":
+        embed.url += "/trophees"
+        embed.description = "Les courbes relient uniquement les relevés observés."
+    elif command == "brawlers":
+        embed.url += "/brawlers"
+        embed.description = "Le classement par taux exige dix parties décisives."
     elif isinstance(data, Profile):
         embed.description = profile_lines(data)
     elif isinstance(data, Stats):
@@ -116,7 +133,7 @@ def render(command, data, site, page=0, demo=False):
     elif isinstance(data, History):
         if not data.battles:
             embed.description = "Aucune partie archivée."
-        for battle in data.battles[start:start + PAGE_SIZE]:
+        for battle in data.battles:
             result = OUTCOMES[battle.outcome]
             if battle.placement is not None:
                 result += f" · place {number(battle.placement)}"
@@ -144,6 +161,13 @@ def render(command, data, site, page=0, demo=False):
         embed.description = f"Du {data.monday:%d/%m/%Y} au {sunday:%d/%m/%Y}\n{summary(data.results)}"
         field(embed, "Progression", f"{number(data.trophy_delta, True)} 🏆 · Série de victoires {number(data.streak)}")
         field(embed, "Brawler le plus joué", label(data.favorite))
+    if ((command in {"stats", "ranked", "recap", "profil-complet", "progression"}
+         and (not data.results or not data.results.total))
+            or (isinstance(data, History) and not data.total)
+            or (command == "brawlers" and not data.fighters)
+            or (command == "profil" and data.trophies is None)):
+        field(embed, "Archives limitées", f"[Active ton suivi sur BSTracker]({site}/joueurs/{data.tag[1:]}) "
+              "pour constituer ton historique.")
     if count > 1:
         footer = f"Page {page + 1}/{count} · " + footer
     embed.set_footer(text=footer)

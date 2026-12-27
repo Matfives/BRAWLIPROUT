@@ -3,3 +3,4 @@
 !bstracker/
 !bstracker/*.py
 bstracker/__pycache__/
+!bstracker/assets/**
