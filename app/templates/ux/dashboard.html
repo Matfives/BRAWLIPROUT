@@ -63,7 +63,8 @@
     <a class="ux-stat db-wins" href="#db-week">
       <span>{{ glyph('target') }}Taux de victoire</span>
       <strong>{{ week.winrate | format_percent if week.decisive else '—' }}</strong>
-      {{ change(board.rate_delta,' pts') }}{{ spark(board.rates,'wins') }}
+      {% if week.decisive %}<small>{{ week.decisive }} décisives{% if week.decisive < 5 %} · Peu de recul{% endif %}</small>{% endif %}
+      {% if week.decisive >= 5 and previous.decisive >= 5 %}{{ change(board.rate_delta,' pts') }}{% endif %}{{ spark(board.rates,'wins') }}
     </a>
     <a class="ux-stat db-prestige" href="{{ history }}?series=prestige&amp;period=7">
       <span>{{ glyph('star') }}Prestige<span class="db-sr"> · Trophées de prestige</span></span>
@@ -133,7 +134,7 @@
       <summary>Couverture et calcul des écarts</summary>
       <p>Les journaux peuvent être incomplets. Une absence de données ne prouve pas l’inactivité. Les placements en Survivant ne déterminent aucun résultat.</p>
       <p>Parties et taux sont comparés aux sept jours précédents. Les mini-courbes présentent chaque tranche de 24 h observée. Le taux varie en points de pourcentage.</p>
-      <p>Les trophées et le prestige comparent le premier et le dernier relevé utilisables dans la période. Les trophées du compte sont enregistrés lors des changements. Les récaps détaillés utilisent des semaines civiles, séparées par type.</p>
+      <p>La référence est le dernier relevé complet à la limite des 7 jours ou avant, sinon le premier disponible depuis. Les trophées du compte sont enregistrés lors des changements. Les récaps détaillés utilisent des semaines civiles, séparées par type.</p>
     </details>
   </section>
   <div class="db-secondary">

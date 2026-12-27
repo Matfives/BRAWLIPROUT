@@ -29,9 +29,18 @@
     {% elif collection_error %}
     <strong class="tracking-error">Dernière collecte incomplète. Réessaie plus tard.</strong>
     {% endif %}
+    {% if stale %}<strong class="tracking-error">Données anciennes</strong>{% endif %}
+    {% if collection_error and archive_count %}<span>Historique conservé · {{ archive_count }} parties</span>{% endif %}
     {% if last_success_at %}
     <span>Dernière collecte réussie</span>
     <time datetime="{{ last_success_at.isoformat() }}">{{ last_success_at | paris_datetime }} (Paris)</time>
+    {% elif not collection_error and not config_error %}
+    <span>En attente du premier relevé complet</span>
+    {% else %}
+    <span>Dernier succès inconnu</span>
+    {% endif %}
+    {% if collecting_interval %}
+    <small>Cycle indicatif de {{ "%g"|format(collecting_interval) }} min · délai variable par joueur</small>
     {% endif %}
   </div>
   {% endif %}

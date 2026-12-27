@@ -110,7 +110,7 @@
         <td data-label="Rôle" {{ sort_key(role) }}>{{ role }}</td><td data-label="Trophées" {{ sort_key(m.trophies) }}>{{ m.trophies | format_number }}</td>
         <td data-label="Variation" {{ sort_key(m.delta) }}>{{ delta(m.delta) }}</td>
         {% for val in [m.prestige,rank_info(m.rank)[0],m.elo,m.games] %}<td data-label="{{ ['Prestige','Rang','ELO','Parties'][loop.index0] }}" {{ sort_key(val) }}>{% if ux_v2 and loop.index == 2 and rank_info(m.rank)[1] %}{{ game_icon(rank_info(m.rank)[1],val) }} {% endif %}{{ val if val is not none and val != '' else '—' }}</td>{% endfor %}
-        <td data-label="Winrate" {{ sort_key(m.rate) }}>{{ rate(m.rate) }}</td><td data-label="Suivi" {{ sort_key(m.tracked) }}>{{ 'Individuel' if m.tracked else 'Club seul' }}</td>
+        <td data-label="Winrate" {{ sort_key(m.rate) }}>{{ rate(m.rate) }}{% if m.decisive %} · {{ m.decisive }} décisives{% if m.decisive < 5 %} · Peu de recul{% endif %}{% endif %}</td><td data-label="Suivi" {{ sort_key(m.tracked) }}>{{ 'Individuel' if m.tracked else 'Club seul' }}</td>
       </tr>
     {% endfor %}</tbody>
   </table></div><p id="club-empty" hidden>Aucun pseudo correspondant.</p>
@@ -121,7 +121,7 @@
   <h2>Performances collectives · {{ days }} j</h2>
   <p>{% if not ux_v2 %}Suivi individuel de {{ tracked }} sur {{ members|length }} membres · {{ active }} actifs dans les archives · {% endif %}{{ games }} participations tous modes</p>
   <p class="muted">Les archives peuvent être partielles et inclure des parties antérieures à l’arrivée au club. Chaque joueur compte une participation par partie, même lors d’un match commun.</p>
-  <div class="ranked-winrate"><p>{{ totals.total }} participations classées · {{ totals.victories }} victoires · {{ totals.defeats }} défaites</p><strong>{{ rate(totals.winrate) }}</strong></div>
+  <div class="ranked-winrate"><p>{{ totals.total }} participations classées · {{ totals.victories }} victoires · {{ totals.defeats }} défaites</p><strong>{{ rate(totals.winrate) }} · {{ totals.decisive }} décisives</strong></div>
   <p>Rangs connus {% for rank,n in ranks.items() %} · {{ rank_info(rank)[0] }} ({{ n }}){% else %} · —{% endfor %}</p>
   {% if totals.total or not ux_v2 %}
   <p class="muted">Classement par victoires, puis par participations.</p>

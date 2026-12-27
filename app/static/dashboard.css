@@ -17,7 +17,7 @@
 .db h1 { font-size:clamp(26px,2.4vw,38px); letter-spacing:-.04em }
 .db h2 { font-size:clamp(18px,1.47vw,23px); letter-spacing:-.025em }
 .db :is(a,button,summary):focus-visible { outline-offset:2px }
-.db-sr, .db .tracking-copy p, .db .tracking-status span {
+.db-sr, .db .tracking-copy p {
   position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
 }
 .db-identity, .db-club { display:flex; align-items:center; gap:10px; min-width:0 }

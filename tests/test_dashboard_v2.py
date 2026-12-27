@@ -76,8 +76,9 @@ def test_readings_at_real_dates_preserve_gaps_and_first_endpoint(archive_path):
             db.execute("INSERT INTO account_trophy_points(player_tag,recorded_at,trophies) VALUES(?,?,?)",
                        (TAG, (NOW-offset*DAY).isoformat(timespec="microseconds"), n))
     board, _ = read(archive_path)
-    assert board.charts[90]["delta"] == 200 and board.charts[30]["delta"] == 100
-    assert board.charts[7]["delta"] is None
+    assert board.charts[90]["delta"] == 699 and board.charts[30]["delta"] == 100
+    assert board.charts[7]["delta"] == 50
+    assert "antérieure" in board.charts[7]["coverage"]
     assert [p[1] for p in board.charts[30]["points"]] == [600, 650, 700]
     assert board.charts[30]["points"][-1][3] - board.charts[30]["points"][-2][3] == 23
     points = [TrophyPoint(NOW-timedelta(hours=h), n) for h, n in [(3, 0), (2, 8), (1, 11)]]

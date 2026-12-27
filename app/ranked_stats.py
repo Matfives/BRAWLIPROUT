@@ -91,19 +91,18 @@ def read_ranked_report(
     *,
     comparison_sort: str = "volume",
     page: int = 1,
-    paginate_all: bool = False,
     now: datetime | None = None,
 ) -> RankedReport:
     """Construit choix, bilan, comparaison et lignes récentes depuis la même lecture SQLite."""
     player_tag = normalize_tag(player_tag)
     items = read_ranked_battles(path, player_tag, limit=None)
     return summarize_entries(items, player_tag, filters, comparison_sort=comparison_sort, page=page,
-                             paginate_all=paginate_all, now=now, history_path=path)
+                             now=now, history_path=path)
 
 
 def summarize_entries(
     items: list[dict], player_tag: str, filters: RankedFilters, *,
-    comparison_sort: str = "volume", page: int = 1, paginate_all: bool = False,
+    comparison_sort: str = "volume", page: int = 1,
     now: datetime | None = None, history_path: Path | None = None,
 ) -> RankedReport:
     """Agrège aussi une sélection calendaire déjà bornée, sans relire le journal."""
@@ -182,8 +181,7 @@ def summarize_entries(
             event_id = integer_or_none(as_dict(item.get("event")).get("id"))
             if event_id and event_id > 0:
                 map_ids[pair][event_id] = None
-        if paginate_all or selected_teammate or len(matching) < RANKED_HISTORY_LIMIT:
-            matching.append(item)
+        matching.append(item)
 
     comparison = [
         RankedBrawler(key, brawlers[key], RankedTotals.from_counts(outcomes))

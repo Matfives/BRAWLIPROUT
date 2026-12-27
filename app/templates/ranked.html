@@ -71,7 +71,7 @@
         {% if winrate is none %}
         <strong>—</strong>
         {% else %}
-        <strong>{{ winrate | format_percent }}</strong>
+        <strong>{{ winrate | format_percent }}</strong>{% if totals.decisive < 5 %}<span>Peu de recul</span>{% endif %}
         <span>· {{ totals.victories | format_number }} sur {{ totals.decisive | format_number }} {{ 'entrée décisive' if totals.decisive == 1 else 'entrées décisives' }}</span>
         {% endif %}
       </div>

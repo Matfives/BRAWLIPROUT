@@ -315,11 +315,15 @@ async def dashboard(request: Request, refresh: bool = False, player_tag: str | N
     raw_profile = result.profile if result is not None else None
     # fetched_at peut aussi dater une réponse partielle (profil ou journal seul).
     complete = result is not None and result.complete
+    success = result.fetched_at if complete else result.last_success_at if result else None
+    interval = load_collect_interval()
     context.update(
         config_error=config_error,
         collection_in_progress=collection_in_progress,
         collection_error=result is not None and not complete,
-        last_success_at=result.fetched_at if complete else None,
+        last_success_at=success,
+        collecting_interval=round(interval / 60, 1),
+        stale=success is not None and (datetime.now(timezone.utc) - success).total_seconds() > 2 * interval,
         player_collection=summarize_player_collection(raw_profile) if raw_profile is not None else PlayerCollection(),
         equipment_totals=read_equipment_totals(),
     )
@@ -611,7 +615,6 @@ async def ranked_history(
                 filters,
                 comparison_sort=comparison_sort,
                 page=page,
-                paginate_all=scope.is_public,
             )
         except sqlite3.Error:
             context["archive_error"] = True

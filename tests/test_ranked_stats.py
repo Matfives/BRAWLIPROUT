@@ -33,6 +33,22 @@ def _entry(
     return item
 
 
+def test_complete_ranked_journal_with_filters(archive_path):
+    items = [_entry(NOW - timedelta(minutes=i), "victory" if i % 2 else "defeat",
+                    mode="heist" if i % 3 else "brawlBall") for i in range(251)]
+    save_battles(archive_path, PLAYER, items[::-1])
+    for mode in ("", "heist"):
+        expected = [item for i, item in enumerate(items) if not mode or i % 3]
+        pages = (len(expected) + 19) // 20
+        seen = []
+        for n in range(1, pages + 1):
+            report = read_ranked_report(archive_path, PLAYER, RankedFilters(mode=mode),
+                                        page=n, comparison_sort="wins", now=NOW)
+            assert report.page_count == pages and report.totals.total == len(expected)
+            seen.extend(report.recent)
+        assert seen == expected
+
+
 def test_totals_and_filter_choices_include_entries_beyond_the_twenty_visible_rows(archive_path):
     results = ["defeat"] * 20 + ["victory"] * 6 + ["draw"] * 2 + [None, "inconnu"]
     items = [_entry(NOW - timedelta(minutes=i), result) for i, result in enumerate(results)]

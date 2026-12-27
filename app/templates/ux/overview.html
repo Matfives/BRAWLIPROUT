@@ -14,6 +14,8 @@
     <a class="ux-stat" href="{{ href }}">
       <span>{{ glyph(symbol) }}{{ label }}</span>
       <strong>{% if value is none %}—{% elif name=='wins' %}{{ value|format_percent }}{% else %}{{ '+' if name=='cup' and value>0 else '' }}{{ value|format_number }}{% endif %}</strong>
+      {% if name=='cup' and value is not none %}<small>{{ data[0][2] }} – {{ data[-1][2] }} · {{ overview.charts[7].coverage }}</small>{% endif %}
+      {% if name=='wins' and results.decisive %}<small>{{ results.decisive }} décisives{% if results.decisive < 5 %} · Peu de recul{% endif %}</small>{% endif %}
       <svg class="db-spark" data-series='{{ data|tojson }}' data-name="{{ name }}" aria-hidden="true"></svg>
     </a>
     {% endfor %}

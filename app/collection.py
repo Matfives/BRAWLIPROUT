@@ -49,6 +49,7 @@ class CollectionResult:
     inserted: int = 0
     duplicates: int = 0
     coverage_warning: bool = False
+    last_success_at: datetime | None = None
 
     @property
     def complete(self) -> bool:
@@ -246,6 +247,10 @@ class Collector:
                     await _finish_archive_write(self._save_personal, settings.player_tag, profile)
             self._log_result(origin, settings.player_tag, result)
             result.cached_at = self.timer()
+            if result.complete:
+                result.last_success_at = result.fetched_at
+            elif previous:
+                result.last_success_at = previous.fetched_at if previous.complete else previous.last_success_at
             self._latest[settings.player_tag] = result
             generation = generation or self.streaming.generation(settings.player_tag)
             if generation:

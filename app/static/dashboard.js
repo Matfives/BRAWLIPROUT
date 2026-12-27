@@ -86,8 +86,8 @@
       else {
         const change = element("strong",(delta>0?"+":"")+number(delta));
         change.className = delta<0 ? "loss" : delta===0 ? "flat" : "";
-        const first = samples[0][2].slice(0,5), last = samples.at(-1)[2].slice(0,5);
-        range.replaceChildren(change," · "+first+" – "+last);
+        const first = samples[0][2], last = samples.at(-1)[2];
+        range.replaceChildren(change," · "+first+" – "+last+(chart.coverage ? " · "+chart.coverage : ""));
       }
       const body = find("#db-readings tbody");
       body.replaceChildren();

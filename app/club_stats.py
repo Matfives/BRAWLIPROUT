@@ -154,7 +154,8 @@ def report(path, club, points, days, now=None):
     totals, groups = player_data(path, members, start, now)
     rows = list(members.values())
     for row in rows:
-        row["rate"] = BattleResults.from_counts(row.pop("results")).winrate
+        results = BattleResults.from_counts(row.pop("results"))
+        row.update(rate=results.winrate, decisive=results.decisive)
     measured = sorted((m for m in rows if m["delta"] is not None), key=lambda m: -m["delta"])
     history = AccountTrophyHistory(tuple(TrophyPoint(t, c["trophies"]) for c, t in window))
     return dict(members=rows, totals=totals, groups=groups, changes=changes, events=events,
