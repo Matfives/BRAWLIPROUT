@@ -28,8 +28,6 @@
     {% include 'profile_card.html' %}
     {% include 'tracking_panel.html' %}
     <div class="account-actions">
-      <a class="ranked-reset searched-brawlers-link" href="{{ url_for('searched_brawler_roster', tag=searched_tag[1:]).path }}">{{ 'Mes brawlers' if signed_in_account and signed_in_account.primary_tag == searched_tag else 'Ses brawlers' }}</a>
-      {{ public_stats_links(searched_tag) }}
       {% if favorites_error %}
       <span role="status">Tes favoris sont momentanément indisponibles.</span>
       {% elif signed_in_account %}

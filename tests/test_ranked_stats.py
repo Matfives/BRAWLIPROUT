@@ -67,7 +67,7 @@ def test_totals_and_filter_choices_include_entries_beyond_the_twenty_visible_row
     assert report.totals.winrate == pytest.approx(100 * 6 / 26)
     assert report.recent == items[:20]
     assert report.brawlers == {"16000001": "Colt", "16000000": "Shelly"}
-    assert report.modes == {"heist": "Braquage", "brawlBall": "Brawlball"}
+    assert report.modes == {"heist": "Braquage", "brawlBall": "Brawl Ball"}
     assert report.maps == ["Backyard Bowl", "Safe Zone"]
 
 
@@ -93,7 +93,7 @@ def test_combines_all_four_filters_using_the_players_own_brawler(archive_path):
     assert report.totals == RankedTotals(victories=1, defeats=0, draws=1, unknown=0)
     assert report.totals.winrate == 100
     assert report.brawlers == {"16000001": "Colt", "16000000": "Shelly"}
-    assert report.modes == {"heist": "Braquage", "brawlBall": "Brawlball"}
+    assert report.modes == {"heist": "Braquage", "brawlBall": "Brawl Ball"}
     assert report.maps == ["Autre carte", "Backyard Bowl"]
 
 

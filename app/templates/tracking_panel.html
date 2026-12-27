@@ -14,7 +14,7 @@
   {% if active %}
   <div class="tracking-copy">
     <h2 id="tracking-title">{{ icon('check', 22) }} Suivi automatique activé</h2>
-    <p>Les parties de ton profil principal sont enregistrées même quand tu es déconnecté. Tu peux fermer le site.</p>
+    <p>Le suivi de ton profil principal continue même quand tu es déconnecté. Tu peux fermer le site.</p>
   </div>
   {% if searched_tag %}
   <a class="ranked-reset" href="{{ url_for('dashboard').path }}">Voir ma progression</a>
@@ -46,8 +46,7 @@
   {% endif %}
   {% elif primary %}
   <div class="tracking-copy">
-    <h2 id="tracking-title">{{ icon('refresh', 22) }} Suivi automatique</h2>
-    <p>Tu suis déjà <strong>{{ signed_in_account.primary_name }} ({{ primary }})</strong>. Ton compte peut suivre un seul profil à la fois.</p>
+    <p id="tracking-title">Suivi actif pour <strong>{{ signed_in_account.primary_name }} ({{ primary }})</strong></p>
   </div>
   <details class="tracking-replace">
     <summary>Remplacer mon profil principal</summary>
@@ -55,7 +54,7 @@
       <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
       <p id="replacement-warning">
         <strong>{{ profile.name }} ({{ searched_tag }}) remplacera {{ signed_in_account.primary_name }} ({{ primary }}).</strong>
-        L’historique sera conservé. Ton compte ne suivra plus {{ primary }}.
+        Ton compte peut suivre un seul profil à la fois. L’historique sera conservé. Ton compte ne suivra plus {{ primary }}.
         La collecte de ce joueur continuera seulement si un autre compte ou le serveur le suit aussi.
       </p>
       {{ confirm_impact() }}
@@ -66,9 +65,9 @@
   <div class="tracking-copy">
     <h2 id="tracking-title">{{ icon('refresh', 22) }} Active ton suivi automatique</h2>
     {% if signed_in_account %}
-    <p><strong>{{ profile.name }} ({{ searched_tag }})</strong> deviendra ton profil principal. Ses parties seront enregistrées automatiquement, même hors connexion.</p>
+    <p><strong>{{ profile.name }} ({{ searched_tag }})</strong> deviendra ton profil principal. Le suivi continue même hors connexion.</p>
     {% else %}
-    <p>Avec un compte gratuit, tu peux enregistrer tes parties automatiquement et suivre ta progression.</p>
+    <p>Conserve ton historique et mesure ta progression.</p>
     {% endif %}
   </div>
   {% if signed_in_account %}

@@ -51,7 +51,7 @@ def test_modes_group_all_showdown_formats_and_count_only_distinct_played_maps(cl
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
     assert [(row.key, row.name, row.entries, row.map_count) for row in response.context["report"].mode_rows] == [
         ("showdown", "Survivant", 5, 2),
-        ("brawlBall", "Brawlball", 3, 2),
+        ("brawlBall", "Brawl Ball", 3, 2),
     ]
 
     survivor, ball = response.context["report"].mode_rows

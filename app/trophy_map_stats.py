@@ -22,7 +22,7 @@ MODE_LABELS = {
     "showdown": "Survivant",
     "airHockey": "Hockey Brawl",
     "brawlArena": "Brawl Arena",
-    "brawlBall5V5": "Brawlball 5c5",
+    "brawlBall5V5": "Brawl Ball 5c5",
     "gemGrab5V5": "Razzia de gemmes 5c5",
     "knockout5V5": "Hors-jeu 5c5",
     "wipeout5V5": "Chasse ouverte 5c5",

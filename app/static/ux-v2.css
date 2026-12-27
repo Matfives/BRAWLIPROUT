@@ -85,9 +85,6 @@
 .ux-star > .ux-icon { float: left; margin-right: 10px }
 .ux-star > p { min-height: 34px }
 .ux-star > strong { clear: both }
-.ux-goals { position: relative; color: #bdc3cf }
-.ux-goals .ux-icon { position: absolute; top: 13px; left: 14px; pointer-events: none }
-.ux2 .ux-goals a { padding-left: 47px !important }
 .ux-metrics + .profile-card { background: var(--ux-panel); border-color: var(--ux-edge); padding: 22px; min-height: 0 }
 .ux-metrics + .profile-card::after { display: none }
 .ux-metrics + .profile-card .profile-identity > div { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; column-gap: 24px }
@@ -184,4 +181,14 @@
   }
   .ux2 .club-periods dd:first-of-type { justify-self: end; margin: 0 }
   .ux2 .club-periods dd.muted { grid-column: 1/-1; font-size: 14px }
+}
+
+.ux2 :is(.ux-rail,.ux-dialog) nav .ux-group { margin:16px 14px 6px; font-size:12px }
+.ux2 .ux-rail nav a { min-height:40px; margin-block:1px }
+.ux2 .ux-dialog nav a { min-height:44px; margin-block:2px }
+.ux2 .ux-bottom :is(button,a) { min-width:0; overflow-wrap:anywhere; text-align:center }
+@media(max-width:1090px) {
+  .ux2 .site-footer a { display:inline-flex; align-items:center; min-height:44px }
+  .ux2 .ux-bottom a[aria-label] { color:#dec7ff; line-height:1.15; text-wrap:balance }
+  .ux2 .ux-bottom:has(a[aria-label]) :is(button,a) { justify-content:flex-start; padding-top:9px }
 }

@@ -43,8 +43,8 @@
   {% if profile_error %}<div class="notice" role="alert">{{ icon('alert') }}<div><strong>Profil indisponible</strong><p>{{ profile_error }}</p></div></div>{% endif %}
   {% if weekly_gains_error %}<div class="notice" role="alert">Lecture des statistiques indisponible. Réessaie plus tard.</div>{% endif %}
   <nav class="db-shortcuts" aria-label="Dans mon tableau de bord">
-    <a href="{{ player_url('ranked_history') }}">{{ glyph('rank') }} {{ board.rank_name or 'Classé' }}{% if board.rank.elo is not none %} · {{ board.rank.elo | format_number }} ELO{% endif %}</a>
-    <a href="#history-title">Parties</a>
+    <a href="{{ player_url('ranked_history') }}">{{ glyph('rank') }} Classé{% if board.rank_name %} · {{ board.rank_name }}{% endif %}{% if board.rank.elo is not none %} · {{ board.rank.elo | format_number }} ELO{% endif %}</a>
+    <a href="#history-title">Dernières parties</a>
     <a href="#progression">Progression</a>
   </nav>
   {% if board.charts[90].points|length < 2 and not weekly_gains_error and not profile_error and not config_error %}
@@ -113,7 +113,7 @@
       <dialog class="ux-dialog" id="db-readings" aria-labelledby="db-dates">
         <button data-close type="button" aria-label="Fermer">{{ glyph('close') }}</button>
         <h2 id="db-dates">Relevés de la courbe</h2>
-        <p>Premier point et dernier relevé de chaque jour observé, heure de Paris. Les jours sans relevé interrompent la courbe.</p>
+        <p>Premier point et dernier relevé de chaque jour observé, heure de Paris. Sans nouveau relevé, la ligne reste au dernier total connu. Seuls les points mesurés sont consultables.</p>
         <a href="{{ history }}?period=all" class="db-link">Historique complet {{ glyph('right') }}</a>
         <table><thead><tr><th>Date</th><th>Trophées</th></tr></thead><tbody></tbody></table>
       </dialog>
@@ -151,7 +151,7 @@
     <details>
       <summary>Couverture et calcul des écarts</summary>
       <p>Les journaux peuvent être incomplets. Une absence de données ne prouve pas l’inactivité. Les placements en Survivant ne déterminent aucun résultat.</p>
-      <p>Parties et taux sont comparés aux sept jours précédents. Les mini-courbes présentent chaque tranche de 24 h observée. Le taux varie en points de pourcentage.</p>
+      <p>Parties et taux sont comparés aux sept jours précédents. Sur les mini-courbes, zéro indique aussi une journée sans partie enregistrée ou sans résultat décisif. Ces absences ne comptent pas dans le taux. Le taux varie en points de pourcentage.</p>
       <p>La référence est le dernier relevé complet à la limite des 7 jours ou avant, sinon le premier disponible depuis. Les trophées du compte sont enregistrés lors des changements. Les récaps détaillés utilisent des semaines civiles, séparées par type.</p>
     </details>
   </section>
