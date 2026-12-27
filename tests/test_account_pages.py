@@ -122,7 +122,7 @@ def test_favorites_stay_private_and_survive_relogin_without_changing_primary(cli
     assert "<h2>Matfives</h2>" in mathis.get("/tableau-de-bord").text
 
     assert _enter(camille, "Camille").status_code == 303
-    assert "Mes favoris" not in camille.get("/").text
+    assert "Aucun favori pour le moment" in camille.get("/").text
     for path in (FRIEND, "/joueurs/9JADE"):
         profile = camille.get(path)
         assert "Ajouter aux favoris</button>" in profile.text
@@ -146,7 +146,7 @@ def test_favorites_stay_private_and_survive_relogin_without_changing_primary(cli
             "csrf_token": _csrf(restored), "action": "remove",
         }, follow_redirects=False)
         assert removed.status_code == 303 and removed.headers["location"] == FRIEND
-    assert "Mes favoris" not in fresh_browser.get("/").text
+    assert "Aucun favori pour le moment" in fresh_browser.get("/").text
     assert [favorite.tag for favorite in camille.get("/").context["favorites"]] == ["#8JADE", "#9JADE"]
     assert fresh_requests == []
     assert "<h2>Matfives</h2>" in fresh_browser.get("/tableau-de-bord").text
@@ -163,12 +163,12 @@ def test_favoriting_as_a_guest_returns_to_the_profile_to_confirm(client_factory,
 
     sign_up = _enter(client, "Mathis", tag="8jade")
     assert sign_up.status_code == 303 and sign_up.headers["location"] == FRIEND
-    assert "Mes favoris" not in client.get("/").text
+    assert "Aucun favori pour le moment" in client.get("/").text
     returned = client.get(FRIEND)
     assert "Ajouter aux favoris</button>" in returned.text
     assert client.post(FRIEND + "/favori", data={"action": "add"}).status_code == 403
     assert client.post(FRIEND + "/favori", data={"csrf_token": _csrf(returned), "action": "toggle"}).status_code == 422
-    assert "Mes favoris" not in client.get("/").text
+    assert "Aucun favori pour le moment" in client.get("/").text
     confirmed = client.post(FRIEND + "/favori", data={"csrf_token": _csrf(returned), "action": "add"})
     assert "Retirer des favoris</button>" in confirmed.text and len(requests) == 2
     assert "sans activer son suivi automatique" in confirmed.text

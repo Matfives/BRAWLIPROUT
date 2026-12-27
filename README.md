@@ -2,8 +2,12 @@
 
 **Joue. Analyse. Progresse.** Tracker gratuit et indépendant. [Identité, configuration et transition de domaine](docs/rebranding/phase1/README.md).
 
+[Sprint Product UX V2](docs/product-ux-v2/README.md) · [Comparaison visuelle](docs/product-ux-v2/galerie.html)
+
+Avec un profil principal, le logo et une connexion sans autre destination ouvrent le tableau de bord. **Recherche** conserve l’accès à l’accueil, aux favoris et aux fiches publiques. La progression se lit sur les dates réelles des relevés. La référence est le dernier total complet à la limite choisie ou avant, sinon le premier disponible sur la période.
+
 Tracker personnel Brawl Stars en **Python / FastAPI**, avec une page HTML/CSS en français.
-À l’adresse **http://127.0.0.1:8000/**, recherche un joueur par tag pour consulter son profil et ses brawlers. Pour suivre ta progression, connecte-toi puis clique sur **Activer le suivi automatique** sur ta fiche. Retrouve tes trophées, ton historique et tes cinq dernières parties dans **Mon profil**.
+À l’adresse **http://127.0.0.1:8000/**, recherche un joueur par tag pour consulter son profil et ses brawlers. Pour suivre ta progression, connecte-toi puis clique sur **Activer le suivi automatique** sur ta fiche. Retrouve tes trophées, ton historique et tes cinq dernières parties dans **Tableau de bord**.
 
 Chaque partie présente sa date et son heure, son mode, sa carte, ton brawler, le résultat
 ou le classement en Showdown, et la variation de trophées si l’API la fournit.
@@ -78,9 +82,9 @@ Le total du profil ouvre **Évolution des trophées** (`/joueurs/TAG/trophees`).
 1. Recherche ton tag Brawl Stars sur l’accueil.
 2. Sous la carte du joueur, sélectionne **Se connecter pour activer le suivi** ou **Créer un compte gratuit**. Pour t’inscrire, demande un code par email, puis renseigne le code, ton pseudo et un mot de passe d’au moins 12 caractères. Le site conserve le tag pendant la connexion et la vérification email, y compris si tu redemandes le code.
 3. De retour sur la fiche, vérifie le tag et clique sur **Activer le suivi automatique**. Ce choix définit ton profil principal. Tu peux te déconnecter et fermer le site.
-4. Ouvre le menu de compte avec l’initiale de ton pseudo, puis **Mon profil** (`/tableau-de-bord`). Sans profil principal, tu peux y rechercher directement ton tag. Sinon, **Mes brawlers**, **Modes**, **Classé** et **Évolution du compte** utilisent le joueur choisi.
+4. Ouvre le menu de compte avec l’initiale de ton pseudo, puis **Tableau de bord** (`/tableau-de-bord`). Sans profil principal, tu peux y rechercher directement ton tag. Sinon, **Mes brawlers**, **Modes**, **Classé** et **Évolution du compte** utilisent le joueur choisi.
 
-Ton compte suit un seul profil. Pour en changer, ouvre la fiche du nouveau joueur, sélectionne **Remplacer mon profil principal**, vérifie les deux tags et clique sur **Confirmer le remplacement**. L’historique de l’ancien joueur reste disponible. Si ton profil a changé dans un autre onglet, relance la recherche pour confirmer le nouveau choix.
+Ton compte suit un seul profil. Pour en changer, ouvre la fiche du nouveau joueur, sélectionne **Remplacer mon profil principal**, vérifie les deux tags et clique sur **Confirmer le remplacement**. L’historique de l’ancien joueur reste disponible. Le formulaire signale séparément l’interruption d’un live et la révocation d’une source OBS quand elles s’appliquent. Si le profil, le live ou la source change pendant la confirmation, vérifie le nouveau choix sur la fiche.
 
 Les matchs, les relevés et les skins observés dans le jeu sont partagés par tag dans `battles.sqlite3`. Chaque compte conserve ses propres objectifs et déclarations de skins pour chaque tag choisi. Les formulaires refusent une modification si le profil principal a changé depuis leur ouverture.
 
@@ -279,7 +283,7 @@ uvicorn.run('app.main:app', host='127.0.0.1', port=8002, proxy_headers=False)
 
 Sur le profil public d’un joueur, clique sur **Ajouter aux favoris**. Si tu es déconnecté, connecte-toi puis confirme ton choix sur la fiche. Une fois le joueur ajouté, **Mes favoris** affiche son pseudo et son tag sous le formulaire de recherche de l’accueil. **Retirer des favoris** sur sa fiche supprime le raccourci.
 
-Les favoris sont des raccourcis. Les ajouter ou les retirer ne change ni ton profil principal ni le suivi automatique. Ils sont enregistrés par compte dans `battles.sqlite3`, avec le pseudo observé à l’ajout. L’accueil les lit dans SQLite. Le menu **Mon profil** continue d’ouvrir le profil principal choisi séparément.
+Les favoris sont des raccourcis. Les ajouter ou les retirer ne change ni ton profil principal ni le suivi automatique. Ils sont enregistrés par compte dans `battles.sqlite3`, avec le pseudo observé à l’ajout. L’accueil les lit dans SQLite. Depuis **Recherche** → **Mes favoris**, le bouton **Retirer** supprime le raccourci sans ouvrir le profil. Le tableau de bord reste associé au profil principal.
 
 ## Vérifier sur le port 8001
 
@@ -294,7 +298,7 @@ $env:BRAWL_SECURE_COOKIES = "0"
 
 L’espace dans `BRAWL_PLAYER_TAG` désactive le suivi du tag historique pour ce lancement, y compris si `.env` contient déjà un tag. Le serveur suit les profils principaux enregistrés par les comptes.
 
-Ouvre [l’accueil sur le port 8001](http://127.0.0.1:8001/). Utilise deux navigateurs ou une fenêtre privée pour tester deux comptes. Choisis des tags différents, puis visite le profil public de l’autre joueur et ouvre **Mon profil** depuis le menu. Vérifie que le tableau de bord retrouve ton tag principal. Avec un compte neuf, ouvre **Mon profil** pour vérifier l’invitation à choisir un joueur.
+Ouvre [l’accueil sur le port 8001](http://127.0.0.1:8001/). Utilise deux navigateurs ou une fenêtre privée pour tester deux comptes. Choisis des tags différents, puis visite le profil public de l’autre joueur et ouvre **Tableau de bord** depuis le menu. Vérifie que le tableau de bord retrouve ton tag principal. Avec un compte neuf, ouvre **Tableau de bord** pour vérifier l’invitation à choisir un joueur.
 
 ## Bêta locale avec Docker Compose
 
@@ -442,7 +446,7 @@ des comptes pour les joueurs suivis et réserve la mise à jour des anciens obje
 
 Les joueurs sont collectés successivement. Par défaut, le serveur attend **15 minutes (900 secondes)**
 après la fin de chaque cycle. La durée du cycle et les éventuelles pauses demandées par Supercell
-peuvent donc allonger le délai entre deux collectes d’un même joueur.
+peuvent donc allonger le délai entre deux collectes d’un même joueur. La dernière réussite complète connue reste visible en cas d’échec ultérieur pendant la vie du collecteur. Le seuil « Données anciennes » correspond à deux intervalles configurés.
 Dans `.env`, `BRAWL_COLLECT_INTERVAL_SECONDS` règle cette attente en secondes. Utilise un nombre
 strictement positif, puis redémarre le serveur pour appliquer la modification. Une valeur absente
 ou invalide utilise l’intervalle par défaut. Les variables déjà définies dans l’environnement
@@ -519,7 +523,7 @@ Depuis **Clubs** (`/clubs`), recherche un tag pour ouvrir la fiche et comparer l
 
 ## Classé V2
 
-Sur `/ranked` ou `/joueurs/TAG/ranked`, le bilan exploite toutes les entrées archivées de type `soloRanked` et `teamRanked`. Le journal affiche 20 entrées par page. Trie les tableaux en cliquant sur les en-têtes. Choisis un mode pour consulter ses cartes, puis une carte pour comparer les brawlers. Sur une carte, la comparaison conserve les autres brawlers et met le choix actif en évidence. Le taux de victoire divise les victoires par les victoires plus les défaites. Un tiret indique qu’aucune partie n’est décisive.
+Sur `/ranked` ou `/joueurs/TAG/ranked`, le bilan exploite toutes les entrées archivées de type `soloRanked` et `teamRanked`. Le journal donne accès à toutes les entrées filtrées, 20 par page. Les accès rapides se trouvent au-dessus du rang. Le tri d’un tableau ne change pas la chronologie du journal. Trie les tableaux en cliquant sur les en-têtes. Choisis un mode pour consulter ses cartes, puis une carte pour comparer les brawlers. Sur une carte, la comparaison conserve les autres brawlers et met le choix actif en évidence. Le taux de victoire divise les victoires par les victoires plus les défaites. Un tiret indique qu’aucune partie n’est décisive.
 
 Le tableau des coéquipiers exige **5 parties communes ou plus** après filtrage. Clique sur un pseudo pour ouvrir son profil par tag. Le filtre **Coéquipier** permet de choisir un partenaire dès la première partie dans le périmètre des autres filtres. Les homonymes sont distingués par leur tag.
 
@@ -694,7 +698,7 @@ Le résultat attendu est `200`, même sans configuration. L’accueil affiche le
 
 ### À valider avec ton compte
 
-La récupération d’un vrai profil Brawl Stars nécessite ton jeton et une IP autorisée. Après configuration et choix du profil principal, ouvre **Mon profil**.
+La récupération d’un vrai profil Brawl Stars nécessite ton jeton et une IP autorisée. Après configuration et choix du profil principal, ouvre **Tableau de bord**.
 
 1. Vérifie que le pseudo, le tag et le total de trophées correspondent au jeu.
 2. Compare les cinq dernières parties, leurs brawlers, cartes et résultats avec ton journal en jeu.

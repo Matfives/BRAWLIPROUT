@@ -73,7 +73,7 @@ def test_ranked_page_uses_only_the_archive_and_displays_the_players_brawler(
 
 def test_ranked_history_is_linked_from_home_and_has_a_clear_empty_state(client_factory):
     client, requests = client_factory()
-    assert '<a href="/local/ranked">Classé</a>' in client.get("/local/tableau-de-bord").text
+    assert '<a href="/local/ranked">' in client.get("/local/tableau-de-bord").text
 
     response = client.get("/local/ranked")
     assert response.status_code == 200
