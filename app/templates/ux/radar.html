@@ -15,7 +15,7 @@
   <dialog class="ux-dialog" id="db-mode-table" aria-labelledby="db-mode-title">
     <button type="button" data-close aria-label="Fermer">{{ glyph('close') }}</button>
     <h2 id="db-mode-title">Résultats par mode</h2>
-    <p>Victoires sur résultats décisifs, de 0 à 100 %. Le radar montre jusqu’à cinq modes par volume avec un taux calculable.</p>
+    <p>Victoires sur résultats décisifs, de 0 à 100 %. Le radar montre jusqu’à cinq modes par volume avec au moins cinq résultats décisifs chacun.</p>
     {% for (kind, days), rows in board.modes.items() %}
     <table data-group="{{ kind }}-{{ days }}">
       <caption>{{ 'Trophées' if kind == 'trophees' else 'Classé' }} · {{ days }} jours</caption>
@@ -23,7 +23,7 @@
       <tbody>
       {% for row in rows %}
         {% set r = row.results %}
-        <tr data-rate="{{ r.winrate if r.decisive else '' }}">
+        <tr data-rate="{{ r.winrate if r.decisive >= 5 else '' }}">
           <th scope="row">
             {% if kind == 'classe' %}
             <a href="{{ player_url('ranked_history') }}?period={{ days }}&amp;mode={{ row.key | urlencode }}">{{ row.name }}</a>

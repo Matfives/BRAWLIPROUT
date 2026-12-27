@@ -60,7 +60,7 @@
     <p class="ux-group">Explorer</p>
     {{ item(explore[0]) }}{{ item(explore[1]) }}
     {% if signed_in_account %}<a href="/#favoris">{{ glyph('star') }}Favoris</a>{% endif %}
-    {% if personal and not public %}<div class="ux-goals">{{ glyph('target') }}<a{% if path == player_url('prestige_goals') %} aria-current="page"{% endif %} href="{{ player_url('prestige_goals') }}">Mes objectifs</a></div>{% endif %}
+    {% if personal and not other %}<div class="ux-goals">{{ glyph('target') }}<a{% if path == ('/objectifs' if public else player_url('prestige_goals')) %} aria-current="page"{% endif %} href="{{ ('/objectifs' if public else player_url('prestige_goals')) }}">Mes objectifs</a></div>{% endif %}
     {% if not selected %}{{ item(space[5]) }}{% endif %}
   </nav>
 </aside>
@@ -112,8 +112,8 @@
 <div class="shell ux-back">
   {% if public or roster_url %}<a href="/">Rechercher un joueur</a>{% endif %}
   {% if roster_url %}<a href="{{ roster_url }}">Retour aux brawlers</a>{% endif %}
-  {% if public %}<a href="{{ profile_link }}">Retour au profil</a>
-  {% elif player_scope and path != dashboard %}<a href="{{ dashboard }}">Retour au tableau de bord</a>{% endif %}
+  {% if public and path != profile_link %}<a href="{{ profile_link }}">{{ 'Retour au profil' if other else 'Ma fiche publique' }}</a>
+  {% elif not public and player_scope and path != dashboard %}<a href="{{ dashboard }}">Retour au tableau de bord</a>{% endif %}
   {% if club_context and path == '/recaps' %}<a href="/clubs/{{ club_context[1:] }}">Club {{ club_context }}</a>{% endif %}
 </div>
 {% endif %}

@@ -145,9 +145,26 @@ def _trophy_battles(path: Path, player_tag: str, *, index_only=False) -> Iterato
         )
 
 
-def read_mode_index(path: Path, player_tag: str) -> TrophyModeIndex:
-    """L’index global ne filtre ni les brawlers ni les dates."""
-    return TrophyModeIndex(_mode_rows(_trophy_battles(path, player_tag, index_only=True)))
+def read_mode_index(path: Path, player_tag: str, filters: TrophyMapFilters = TrophyMapFilters()) -> TrophyModeIndex:
+    """Conserve la lecture légère pour l’index sans filtre."""
+    days = TROPHY_MAP_PERIODS[filters.period][1]
+    if not days and not filters.brawler and not filters.showdown_format:
+        return TrophyModeIndex(_mode_rows(_trophy_battles(path, player_tag, index_only=True)))
+    entries = _trophy_battles(path, player_tag)
+    now = datetime.now(timezone.utc)
+    if filters.brawler:
+        entries = list(entries)
+        choices, aliases = brawler_choices(entry.picks for entry in entries)
+        selected = selected_brawler_key(filters.brawler, choices, aliases)
+
+    def matches(entry):
+        if days and (not entry.date or not now - timedelta(days=days) <= entry.date <= now):
+            return False
+        if entry.mode == "showdown" and filters.showdown_format and filters.showdown_format != entry.showdown_format:
+            return False
+        return not filters.brawler or any(brawler_key(i, name, aliases) == selected for i, name in entry.picks)
+
+    return TrophyModeIndex(_mode_rows(entry for entry in entries if matches(entry)))
 
 
 def _mode_rows(entries: Iterable[_TrophyBattle]) -> list[TrophyModeRow]:

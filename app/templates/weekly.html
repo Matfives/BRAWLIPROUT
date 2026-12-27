@@ -59,7 +59,7 @@
         {% endfor %}
       </svg>
       {% else %}<p>Aucun relevé de {{ unit }} disponible.</p>{% endif %}
-      {% if curve.span %}<p>Couverture partielle · {{ curve.span }}. L’écart exige deux relevés.</p>{% endif %}
+      {% if curve.span %}<p>{{ curve.coverage or "Relevés observés" }} · {{ curve.span }}. L’écart exige deux relevés.</p>{% endif %}
       {% if ranked and not reset %}<p>L’ELO reflète les relevés du profil. Une réinitialisation reste possible si la saison est inconnue.</p>{% endif %}
       {% if not totals.total %}<p>Aucune activité {{ "classée " if club or ranked }}observée dans les parties archivées.</p>{% endif %}
       <dl>
@@ -72,16 +72,16 @@
           {% for n,g in leaders %}{{ row("Progression n°" ~ loop.index, n ~ " · +" ~ g) }}{% else %}{{ row("Progressions positives", "—") }}{% endfor %}
         {% elif not ranked %}
           {{ row("Trophées de prestige", delta(prestige.delta)) }}
-          {% if prestige.span %}{{ row("Relevés de prestige", prestige.span) }}{% endif %}
+          {% if prestige.span %}{{ row("Relevés de prestige", prestige.span ~ (" · " ~ prestige.coverage if prestige.coverage else "")) }}{% endif %}
         {% endif %}
         {{ row("Participations classées" if club else "Parties archivées", totals.total) }}
         {{ row("Victoires / défaites", totals.victories ~ " / " ~ totals.defeats) }}
         {{ row("Égalités / inconnues", totals.draws ~ " / " ~ totals.unknown) }}
         {{ row("Résultats connus, égalités incluses", (totals.total - totals.unknown) ~ " sur " ~ totals.total) }}
-        {{ row("Taux de victoire", rate(totals)) }}
+        {{ row("Taux de victoire", rate(totals) ~ (" · Peu de recul" if 0 < totals.decisive < 5 else "")) }}
         {{ row("Parties décisives pour le taux", totals.decisive ~ " sur " ~ totals.total) }}
         {% if club %}
-          {% for n,r in collective %}{{ row(n, r.victories ~ " victoires · " ~ rate(r)) }}{% else %}{{ row("Brawlers collectifs", "Échantillon insuffisant") }}{% endfor %}
+          {% for n,r in collective %}{{ row(n, r.victories ~ "/" ~ r.decisive ~ " · " ~ rate(r)) }}{% else %}{{ row("Brawlers collectifs", "Échantillon insuffisant") }}{% endfor %}
         {% else %}
           <div><dt>Le plus joué</dt><dd class="wk-pick">
             {% if portrait %}<img src="/static/{{ portrait }}" width="38" height="38" alt="">{% endif %}
@@ -111,7 +111,7 @@
         data-kind="{{ kind }}" data-name="{{ name }}" data-tag="{{ tag }}" data-period="{{ period }}"
         data-current="{{ '1' if day == current else '' }}" data-date="{{ day }}" data-link="{{ link }}"
         data-avatar="{{ avatar }}" data-emblem="{{ rank_info(ranks[-1])[1] if ranked and ranks else '' }}"
-        data-delta="{{ delta(curve.delta) }}" data-end="{{ number(curve.last) }}" data-rate="{{ rate(totals) }}"
+        data-delta="{{ delta(curve.delta) }}" data-end="{{ number(curve.last) }}" data-rate="{{ rate(totals) }}" data-decisive="{{ totals.decisive }}" data-span="{{ curve.span }}"
         data-total="{{ totals.total }}" data-middle="{{ active if club else (totals.decisive if ranked else delta(prestige.delta)) }}" data-reset="{{ '1' if reset else '' }}"
         data-lines="{{ curve.lines|tojson|forceescape }}"
         data-highlight="{{ (count ~ ' membres') if club else ((ranks[-1] if ranks else 'Rang indisponible') if ranked else (pick.name if pick else tag)) }}"></canvas>

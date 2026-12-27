@@ -25,6 +25,16 @@ for (const table of document.querySelectorAll("table[data-sortable]")) {
 
     body.append(...rows.map(({ row }) => row));
     head.querySelector("[aria-sort]")?.removeAttribute("aria-sort");
+    const comparison = table.closest("#comparaison-brawlers");
+    if (comparison) {
+      comparison.querySelector(".comparison-order [aria-current]")?.removeAttribute("aria-current");
+      const status = comparison.querySelector("[data-local-order]");
+      if (status) status.textContent = "Tri de ce tableau · " + button.textContent.trim() +
+        (ascending ? " · croissant" : " · décroissant");
+    }
     column.setAttribute("aria-sort", ascending ? "ascending" : "descending");
   });
 }
+
+const options = document.querySelector(".ranked-options");
+if (options && window.matchMedia("(min-width: 960px)").matches) options.open = true;

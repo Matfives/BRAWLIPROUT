@@ -16,13 +16,24 @@
     {% if player_scope and player_scope.tag %}<a class="refresh-button recap-action" href="/recaps?tag={{ player_scope.tag[1:] }}&amp;type_bilan=classe">Récap Classé</a>{% endif %}
   </section>
   {% if report %}
+    {% if ux_v2 and report.archive_has_ranked %}
+    <nav class="section-jumps" aria-label="Explorer le Classé">
+      <a href="#ranked-summary-title">Bilan</a>
+      {% if battles or report.selected_teammate %}<a href="#ranked-recent">Journal</a>{% endif %}
+      {% if report.totals.total or filters.map_name %}<a href="#comparaison-brawlers">Brawlers</a>{% endif %}
+      {% if report.mode_rows %}<a href="#ranked-modes">{{ 'Modes' if filters.mode else 'Modes et cartes' }}</a>
+      {% if filters.mode %}<a href="#ranked-cartes">Cartes</a>{% endif %}{% endif %}
+      <a href="#coequipiers">Coéquipiers</a>
+      {% if chart and chart.points|length > 1 %}<a href="#elo-title">ELO</a>{% endif %}
+    </nav>
+    {% endif %}
     {% set history = report.history %}
     {% set rank, emblem = rank_info(history.rank) %}
     <section class="rank-current" aria-label="Classement actuel"{% if ux_v2 %} data-league="{{ emblem.split('/')[-1].removesuffix('.png') }}"{% endif %}>
       {{ game_icon(cached_icon(request, player_scope.tag), "Joueur", 68) }}
       <div class="rank-level">
         {% if ux_v2 %}{% include 'ux/ring.html' %}{% else %}{{ game_icon(emblem, rank or "?", 68) }}{% endif %}
-        <div><small>Rang actuel</small><strong>{{ rank or 'Rang indisponible' }}</strong></div>
+        <div><small>Rang actuel · ELO global</small><strong>{{ rank or 'Rang indisponible' }}</strong></div>
       </div>
       <div><strong>{{ history.elo | format_number ~ ' ELO' if history.elo is not none else 'ELO indisponible' }}</strong>
         {% if history.observed_at %}<small>Relevé du {{ history.observed_at | paris_datetime }}</small>{% endif %}
@@ -35,6 +46,12 @@
   {% set ranked_url = player_url('ranked_history') %}
   {% set base_query = dict(period=filters.period, brawler=report.selected_brawler, mode=filters.mode, map=filters.map_name, comparison_sort=comparison_sort) %}
   {% set ranked_query = dict(base_query, teammate=report.selected_teammate) if report.selected_teammate else base_query %}
+  {% if ux_v2 %}
+  <details class="ranked-options">
+    <summary>Filtres · {{ period_options[filters.period] }}
+      {% for choice in [report.brawlers.get(report.selected_brawler,report.selected_brawler),report.modes.get(filters.mode,filters.mode),filters.map_name,report.selected_teammate_name or report.selected_teammate] if choice %} · {{ choice }}{% endfor %}
+    </summary>
+  {% endif %}
   <form class="roster-filters ranked-filters" method="get" action="{{ ranked_url }}" aria-label="Filtres des entrées classées">
     {{ filter_select('period', 'Période', period_options, filters.period) }}
     {{ filter_select('brawler', 'Brawler joué', report.brawlers, report.selected_brawler, 'Tous les brawlers') }}
@@ -47,12 +64,13 @@
       <a class="ranked-reset" href="{{ ranked_url }}">Réinitialiser</a>
     </div>
   </form>
+  {% if ux_v2 %}</details>{% endif %}
 
   {% set totals = report.totals %}
   {% if report.archive_has_ranked or not ux_v2 %}
   <section class="ranked-summary" aria-labelledby="ranked-summary-title">
     <div class="section-heading">
-      <div class="heading-with-count"><h2 id="ranked-summary-title">Bilan</h2></div>
+      <div class="heading-with-count"><h2 id="ranked-summary-title">Bilan de la sélection</h2></div>
       {% if report.selected_teammate %}
       <span class="archive-count">Avec {{ report.selected_teammate_name or report.selected_teammate }}{% if report.selected_teammate_name %} · {{ report.selected_teammate }}{% endif %}</span>
       {% endif %}
@@ -91,13 +109,6 @@
   </section>
   {% endif %}
   {% if ux_v2 and history.elo is not none and (not chart or chart.points|length < 2) %}<p class="comparison-hint">Deux relevés ELO sur la période sont nécessaires pour tracer la courbe.</p>{% endif %}
-  {% if ux_v2 and report.mode_rows %}
-  <nav class="section-jumps" aria-label="Explorer le Classé">
-    <a href="#comparaison-brawlers">Brawlers</a><a href="#ranked-modes">Modes</a>
-    {% if report.teammate_options %}<a href="#coequipiers">Coéquipiers</a>{% endif %}
-    {% if battles %}<a href="#ranked-recent">Journal</a>{% endif %}
-  </nav>
-  {% endif %}
   {% include 'ranked_comparison.html' %}
   {% include 'ranked_locations.html' %}
   {% include 'ranked_teammates.html' %}

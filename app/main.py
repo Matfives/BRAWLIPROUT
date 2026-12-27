@@ -150,7 +150,9 @@ async def protect_account_responses(request: Request, call_next):
             candidate = path.split("/")[2]
         elif path == "/joueurs" or (path == "/recaps" and request.query_params.get("type_bilan") != "club"):
             candidate = request.query_params.get("tag")
-        if candidate:
+        for candidate in (candidate, request.query_params.get("teammate") if path.endswith("/ranked") else None):
+            if not candidate:
+                continue
             try:
                 normalized = normalize_tag(candidate)
             except ConfigurationError:
@@ -298,6 +300,7 @@ async def dashboard(request: Request, refresh: bool = False, player_tag: str | N
             raise HTTPException(409, "Ton profil principal a changé. Recharge le tableau de bord.", headers=NO_STORE)
     player_tag = scope.tag
     result = collector.latest(player_tag) if player_tag is not None else None
+    prior_success = result.fetched_at if result and result.complete else result.last_success_at if result else None
     config_error = None
     collection_in_progress = False
     try:
@@ -312,10 +315,19 @@ async def dashboard(request: Request, refresh: bool = False, player_tag: str | N
             collection_in_progress = collecting
 
     context = await _profile_context(collector, player_tag, result)
+    if scope.account_id is not None:
+        try:
+            goals = await asyncio.to_thread(
+                read_prestige_goals, collector.archive_path, player_tag, account_id=scope.account_id,
+            )
+            context["active_goal"] = next((goal for goal in goals if not goal.reached), None)
+        except sqlite3.Error:
+            context["active_goal"] = None
     raw_profile = result.profile if result is not None else None
     # fetched_at peut aussi dater une réponse partielle (profil ou journal seul).
     complete = result is not None and result.complete
     success = result.fetched_at if complete else result.last_success_at if result else None
+    success = success or prior_success
     interval = load_collect_interval()
     context.update(
         config_error=config_error,
@@ -654,7 +666,7 @@ def _trophy_map_filters(
     )
 
 
-async def _trophy_map_context(request: Request, filters: TrophyMapFilters | None) -> dict:
+async def _trophy_map_context(request: Request, filters: TrophyMapFilters, *, index=False) -> dict:
     context = {
         "report": None,
         "config_error": None,
@@ -670,8 +682,8 @@ async def _trophy_map_context(request: Request, filters: TrophyMapFilters | None
     else:
         try:
             path = request.app.state.collector.archive_path
-            if filters is None:
-                context["report"] = await asyncio.to_thread(read_mode_index, path, player_tag)
+            if index:
+                context["report"] = await asyncio.to_thread(read_mode_index, path, player_tag, filters)
                 return context
             report = await asyncio.to_thread(read_trophy_map_report, path, player_tag, filters)
         except sqlite3.Error:
@@ -708,8 +720,10 @@ async def trophy_maps(
 @local_pages.get("/modes", response_class=HTMLResponse, name="local_trophy_modes")
 @player_pages.get("/modes", response_class=HTMLResponse)
 @public_stats.get("/modes", response_class=HTMLResponse, name="public_trophy_modes")
-async def trophy_modes(request: Request):
-    context = await _trophy_map_context(request, None)
+async def trophy_modes(request: Request, period: str = "all", brawler: str = "",
+                       showdown_format: str = Query("", alias="format")):
+    filters = _trophy_map_filters(period, "", brawler, showdown_format)
+    context = await _trophy_map_context(request, filters, index=True)
     return templates.TemplateResponse(
         request=request, name="trophy_modes.html", context=context, headers={"Cache-Control": "no-store"}
     )

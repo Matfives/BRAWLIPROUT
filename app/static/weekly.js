@@ -93,13 +93,14 @@
       const [x,y] = line[line.length-1];
       box(598+x*.4,438+y*.92,24,24,12,color);
     }
+    if (d.span) label(d.span,62,679,27,943,"#bdc4d9",600);
     const metrics = [[d.total,d.kind === "club" ? "PARTICIPATIONS" : "PARTIES"],
-                     [d.middle,d.kind === "club" ? "ACTIFS" : d.kind === "classe" ? "DÉCISIVES" : "PRESTIGE"],[d.rate,"TAUX DE VICTOIRE"]];
+                     [d.middle,d.kind === "club" ? "ACTIFS" : d.kind === "classe" ? "DÉCISIVES" : "PRESTIGE"],[d.rate,"VIC. / "+d.decisive+" DÉCISIVES"]];
     ctx.textAlign = "center";
     metrics.forEach(([value, name], i) => {
       const x = 60 + i*325;
       box(x,704,310,191,28,"#ffffff10");
-      label(value,x+155,800,72,280);
+      label(value,x+155,800,i === 2 && Number(d.decisive)<5 ? 54 : 72,280);
       label(name,x+155,859,31,270,accent);
     });
     ctx.textAlign = "left";

@@ -111,7 +111,7 @@
 
     window.brawlCharts.scrub(plot,cursor,()=>coords,select);
     segment("days",period);
-    period(30);
+    period(7);
     new ResizeObserver(draw).observe(plot);
   }
 
@@ -129,7 +129,7 @@
       find('[data-open="db-mode-table"]').disabled=!rows.length;
       if (count < 3) {
         panel.classList.add("sparse");
-        panel.append(element("p",rows.length ? "Trois modes avec résultats décisifs sont nécessaires au radar." : "Aucune partie archivée sur cette période."));
+        panel.append(element("p",rows.length ? "Il faut trois modes avec au moins cinq résultats décisifs chacun. Tous les modes restent dans Résultats." : "Aucune partie archivée sur cette période."));
         for (const row of available) {
           const label = row.cells[0].cloneNode(true);
           const line = element("div");

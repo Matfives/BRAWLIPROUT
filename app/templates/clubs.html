@@ -20,7 +20,7 @@
     <label class="roster-filter">Tag du club<span class="roster-search-box"><input type="search" name="tag" placeholder="#8PLY09" required maxlength="16"></span></label>
     <button class="refresh-button roster-apply">Rechercher</button>
   </form>
-  <p class="intro-text">La recherche consulte le club. Les favoris créent un raccourci. Active le suivi pour enregistrer les trophées et la composition toutes les {{ interval }} minutes, dans la limite de {{ limit }} clubs par compte.</p>
+  <p class="intro-text">La recherche consulte le club. Les favoris créent un raccourci. Active le suivi pour enregistrer les trophées et la composition sur un cycle indicatif de {{ interval }} minutes, dans la limite de {{ limit }} clubs par compte.</p>
   {% if not signed_in_account %}<a class="brawler-link" href="/connexion">Se connecter pour gérer ses clubs</a>{% endif %}
 </section>
 {% if landing %}
@@ -59,10 +59,12 @@
   {% else %}<a href="/connexion?club={{ key[1:] }}&amp;days={{ days }}" class="ranked-reset">Se connecter pour suivre</a>{% endif %}
   </div>
 </section>
-<dl class="ranked-counts">
+<dl class="ranked-counts club-periods">
   <div><dt>Trophées</dt><dd>{{ club.trophies | format_number }}</dd></div>
   <div><dt>Membres</dt><dd>{{ members|length }} / 30</dd></div>
-  {% for d,label in [(1,'24 h'),(7,'7 jours'),(30,'30 jours')] %}<div><dt>Variation · {{ label }}</dt><dd>{{ delta(changes[d]) }}</dd></div>{% endfor %}
+  {% for d,label in [(1,'24 h'),(7,'7 jours'),(30,'30 jours')] %}<div><dt>Variation · {{ label }}</dt><dd>{{ delta(changes[d]) }}</dd>
+    {% if changes[d] is not none %}<dd class="muted"><small>{{ periods[d].points[0].recorded_at|paris_datetime }} – {{ periods[d].latest.recorded_at|paris_datetime }}</small></dd>{% endif %}
+    {% if periods[d].coverage %}<dd class="muted"><small>{{ periods[d].coverage }}</small></dd>{% endif %}</div>{% endfor %}
 </dl>
 {% if ux_v2 %}
 <nav class="section-jumps" aria-label="Explorer le club">
@@ -92,7 +94,7 @@
   <div class="chart-panel">{% set chart_title = 'Trophées du club' %}{% include 'trophy_chart.html' %}</div>
   <details class="trophy-reports"><summary>Effectif · {{ window[0][0].members|length }} → {{ window[-1][0].members|length }} membres</summary>
   {% for c,t in window|reverse %}<p>{{ t|paris_datetime }} · {{ c.members|length }} membres</p>{% endfor %}</details>
-  {% else %}<p class="muted">Deux relevés sont nécessaires sur la période. Le suivi enregistre une composition toutes les {{ interval }} minutes. Un tiret indique une donnée indisponible.</p>{% endif %}
+  {% else %}<p class="muted">Deux relevés sont nécessaires sur la période. Le suivi enregistre une composition sur un cycle indicatif de {{ interval }} minutes. Un tiret indique une donnée indisponible.</p>{% endif %}
 </section>
 <section class="history"{% if ux_v2 %} id="effectif"{% endif %}>
   <h2>Membres · {{ days }} j</h2>

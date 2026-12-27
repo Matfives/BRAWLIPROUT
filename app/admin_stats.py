@@ -102,7 +102,7 @@ def read_overview(path, now):
         '''))
         return {
             'growth': accounts,
-            'tags': tags,
+            'tags': {tag: n for tag, n in tags.items() if not withdrawn(tag)},
             'archives': archive_stats(db),
             'archived_daily': daily_counts(db, 'battles', 'archived_at', now, days=1),
             'favorite_count': count(db, 'brawliprout_favorites'),

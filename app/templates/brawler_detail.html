@@ -111,6 +111,12 @@
       {% else %}
       <p class="chart-progress"><span>Progression sur la période</span> {{ progress_cell(history.progress, with_unit=true) }}</p>
       {% endif %}
+      {% set valid = history.points|rejectattr('trophies','none')|list %}
+      {% if valid|length > 1 %}
+      <p class="comparison-hint">Du {{ valid[0].recorded_at|paris_datetime }} au {{ valid[-1].recorded_at|paris_datetime }}
+        {% if period != 'all' %} · {{ 'Période partielle' if (history.variation.since if cumulative_view else history.progress.since) else 'Référence à la limite ou antérieure' }}{% endif %}
+      </p>
+      {% endif %}
       {% set chart_title = 'Courbe des trophées' ~ (' cumulés' if cumulative_view else '') ~ ' de ' ~ brawler_name %}
       {% set show_prestige_column = not cumulative_view %}
       {% include 'trophy_chart.html' %}

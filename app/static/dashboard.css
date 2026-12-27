@@ -238,3 +238,40 @@ a.db-club:hover { color:var(--ux-gold) }
 @media (prefers-reduced-motion:no-preference) {
   .db .db-segment button { transition:color .16s ease,background-color .16s ease }
 }
+
+/* Situation, journal, puis analyses */
+.db-heading .tracking-status :is(span,small,time) { font-size: 13px; line-height: 1.5 }
+.db-heading .tracking-status small { display: block; color: var(--ux-soft) }
+.db-shortcuts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -8px 0 8px }
+.db-shortcuts a, .db-goal {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 600;
+}
+.db-shortcuts a:first-child { color: #dec7ff; margin-right: auto }
+.db-shortcuts svg,.db-goal svg { width: 20px; height: 20px; flex: none }
+.db-shortcuts a:hover,.db-welcome a { text-decoration: underline }
+.db .db-recent { margin-bottom: var(--ux-gap) }
+.db .db-recent .history { margin-top: 0 }
+.db-recent .recent-score { color: var(--ux-soft); margin-top: 6px; font-size: 14px }
+.db-recent .recent-score b { color: var(--mint) }
+.db-goal { margin-bottom: 12px; overflow-wrap: anywhere }
+.db .db-wins .db-spark { width: 27% }
+.db .db-coverage a, .db .db-segment button { min-height: 44px }
+.db .db-history .db-row { flex-wrap: wrap }
+.db .db-history #db-range { font-size: 14px; line-height: 1.5; flex: 1 1 230px }
+@media (max-width: 768px) {
+  .db .db-heading .tracking-status { text-align: left; width: 100%; font-size: 13px }
+  .db .db-heading .tracking-status span { display: inline }
+  .db .db-heading .tracking-copy h2, .db .db-coverage > *, .db-club small { font-size: 13px }
+  .db .db-heading .tracking-panel { gap: 3px }
+  .db-shortcuts { gap: 0 12px }
+  .db-shortcuts a { font-size: 13px }
+  .db .db-coverage a { min-height: 32px }
+  .db .db-wins .db-spark { display: none }
+  .db .db-recent .battle-row { row-gap: 8px; padding-block: 12px }
+}

@@ -24,7 +24,7 @@
     <strong class="tracking-error">Collecte indisponible. Réessaie plus tard.</strong>
     {% elif collection_in_progress %}
     <strong>Collecte en cours.</strong>
-    {% elif profile_error and battles_error %}
+    {% elif profile_error and (battles_error or not fetched_at) %}
     <strong class="tracking-error">La dernière collecte a échoué. Réessaie plus tard.</strong>
     {% elif collection_error %}
     <strong class="tracking-error">Dernière collecte incomplète. Réessaie plus tard.</strong>
