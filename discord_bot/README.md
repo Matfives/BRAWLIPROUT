@@ -1,14 +1,14 @@
-# BSTracker sur Discord · V1 locale
+# BSTracker sur Discord · V1.1 communautaire
 
-Bot gratuit en français, indépendant de Supercell. Développement sur la référence `ef8747c607c699d2d58796596b8a38969afbd201`. **Le backend de cette révision ne fournit pas encore l’API proposée.** Les aperçus fonctionnent hors ligne avec des données fictives. La connexion réelle reste réservée à une recette autorisée.
+Bot indépendant et francophone. Douze commandes utilisateur, dont dix avec cartes PNG, et un groupe administratif. La branche locale fournit le bot et un fournisseur fictif. **L’API de lecture FastAPI reste à développer et les interactions réelles restent à tester.** Aucun appel Supercell, accès aux comptes, navigateur ou volume SQLite du site.
 
-[Exemples des neuf commandes](../docs/discord/exemples.md) · [Contrat HTTP](../docs/discord/api.md) · [Exploitation et V2](../docs/discord/exploitation.md)
+[Galerie de démonstration](../docs/discord/exemples.md) · [Contrat HTTP](../docs/discord/api.md) · [Stockage, ressources et mise en service](../docs/discord/exploitation.md)
 
-## Essayer localement
+## Essayer hors ligne
 
-Depuis la racine du worktree, avec Python 3.14. Aucun secret, fichier .env ou service à démarrer. Seule l’installation initiale des dépendances nécessite un accès au registre Python.
+Depuis la racine du worktree, avec Python 3.14. Seule l’installation initiale des dépendances nécessite le registre Python. Aucun jeton. L’aperçu affiche l’embed JSON. L’option `--png` écrit les cartes fictives dans le dossier spécifié, en remplaçant les exemples de même nom. Le mode connecté ne les écrit jamais sur disque.
 
-### PowerShell
+### Windows PowerShell
 
 ```powershell
 Set-Location discord_bot
@@ -16,11 +16,13 @@ python -m venv .venv
 $env:PYTHONUTF8 = '1'
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -W error -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe -m bstracker preview aide
-.\.venv\Scripts\python.exe -m bstracker preview stats '#2abc123'
-.\.venv\Scripts\python.exe -m bstracker preview historique 2ABC123 --page 2
-.\.venv\Scripts\python.exe -m bstracker schema profil
+.\.venv\Scripts\python.exe -m bstracker preview profil-complet '#2abc123' --png .\build
+.\.venv\Scripts\python.exe -m bstracker preview progression 2ABC123 --period 90 --png .\build
+.\.venv\Scripts\python.exe -m bstracker preview brawlers 2ABC123 --sort taux --png .\build
+.\.venv\Scripts\python.exe -m bstracker preview historique 2ABC123 --page 373
+.\.venv\Scripts\python.exe -m bstracker schema profil-complet
 ```
 
 ### Linux
@@ -30,46 +32,65 @@ cd discord_bot
 python3.14 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m pip check
-.venv/bin/python -m unittest discover -s tests -v
-.venv/bin/python -m bstracker preview comparer 2ABC123 8XYZ456
-.venv/bin/python -m bstracker preview classement 2CLUB --page 2
+.venv/bin/python -W error -m unittest discover -s tests -v
+.venv/bin/python -m bstracker preview comparer 2ABC123 8XYZ456 --png build
+.venv/bin/python -m bstracker preview classement 2CLUB --page 2 --png build
 ```
 
-Les arguments du mode `preview` sont positionnels, sans barre oblique. Citer un tag commençant par # dans le terminal. `2ABC123` donne un bilan complet, `8XYZ456` dispose d’une fiche avec historique vide. Les autres tags joueurs renvoient une erreur. `schema` imprime le JSON Schema d’une réponse métier. Les tests utilisent unittest, des interactions simulées et un serveur temporaire sur 127.0.0.1. Les dépendances du site restent séparées.
+Les arguments du mode `preview` sont positionnels. Citer les tags précédés de #. `2ABC123` possède un rapport riche, `8XYZ456` une fiche sans historique, `2CLUB` un club de six membres, `RETIRE` simule une opposition et `PANNE` un service indisponible. `schema` imprime le JSON Schema d’une des onze réponses. Les tests utilisent unittest et un serveur temporaire sur la boucle locale.
 
-### Docker indépendant
+### Conteneur indépendant
 
-Depuis `discord_bot/`, pour une future vérification sur un poste équipé de Docker.
+Depuis `discord_bot/`, sur un poste équipé de Docker. La commande par défaut produit un aperçu puis s’arrête.
 
 ```sh
 docker build -t bstracker-discord:local .
 docker run --rm --network none bstracker-discord:local
-docker run --rm --network none bstracker-discord:local preview club 2CLUB
+docker run --rm --network none bstracker-discord:local preview club 2CLUB --png /tmp
 ```
 
-L’image démarre sur une démonstration qui se termine après affichage de l’aide. Elle tourne sans privilèges, sans port entrant, sans volume SQLite et sans fichier de configuration embarqué.
+L’image utilise un utilisateur non privilégié et contient les ressources graphiques. Pour une future connexion autorisée, monter un volume persistant dédié sur `/state`, accessible à UID/GID 10001, et injecter les variables de [.env.example](.env.example). Voir la [checklist de recette](../docs/discord/exploitation.md). Ne jamais réutiliser le fichier .env ou le volume de données du site.
 
-## Commandes
+## Installer dans un serveur après ouverture de la bêta
 
-| Commande Discord | Contenu et limites |
+1. Un responsable ajoute l’application dédiée via son lien d’installation de serveur, à préparer en recette. Prévoir les portées bot et applications.commands. Aucun droit administrateur ni intent privilégié.
+2. Dans Discord, un membre disposant de **Gérer le serveur** lance `/config ajouter salon:#statistiques`. Répéter pour chaque salon textuel autorisé. Les fils et salons vocaux ne sont pas inclus.
+3. Vérifier `/config voir`, puis tester `/profil tag:2ABC123 prive:Vrai`. Le résultat par défaut est public dans un salon autorisé. Pour un serveur privé, choisir `/config visibilite mode:privee` avant d’ouvrir les salons.
+4. Si nécessaire, associer un club par `/config club tag:2CLUB`. Les commandes club et classement pourront ensuite être utilisées sans tag.
+
+| Sous-commande privée | Action |
 | --- | --- |
-| `/aide` | Guide, exemples et lecture du taux de victoire |
-| `/profil tag:2ABC123` | Pseudo, trophées, record, niveau, victoires 3c3 et club |
-| `/stats tag:2ABC123` | Sept jours glissants, première et dernière parties observées, bilan tous types, brawlers et modes à trophées |
-| `/ranked tag:2ABC123` | Dernier rang et ELO, évolution datée si disponible, bilan classé archivé |
-| `/historique tag:2ABC123` | Jusqu’à 25 parties, cinq par page, mode, carte, brawler, résultat, placement et variation |
-| `/club tag:2CLUB` | Trophées officiels, effectif, seuil et variation à sept jours |
-| `/classement tag_club:2CLUB` | Membres visibles par trophées décroissants, égalités par tag, valeurs absentes en fin de liste |
-| `/comparer tag1:2ABC123 tag2:8XYZ456` | Deux fiches et dates de relevé distinctes dans une seule réponse |
-| `/recap tag:2ABC123` | Dernière semaine terminée à trophées, progression, série et brawler favori |
+| `/config voir` | Lister salons, visibilité et club |
+| `/config ajouter salon` | Autoriser un salon de ce serveur, maximum 25 |
+| `/config retirer salon` | Fermer un salon. Retirer le dernier ferme tous les accès statistiques. |
+| `/config visibilite mode` | Choisir publique ou privee |
+| `/config club [tag]` | Associer ou, sans argument, dissocier le club |
+| `/config reinitialiser confirmer:Vrai` | Supprimer les réglages de ce seul serveur |
 
-Les réponses sont éphémères et réservées à l’auteur sur un serveur. Le titre mène à la page publique et la comparaison contient deux liens individuels. Le bot n’ouvre pas ces pages. Les boutons restent utilisables deux minutes par page et relisent les données à chaque clic. L’ordre peut changer entre deux pages. Un tiret indique une valeur indisponible. Zéro reste visible. Heures de Paris, archives potentiellement incomplètes.
+## Commandes utilisateur
+
+L’option `prive:Vrai` est disponible pour chaque commande statistique. Hors salon autorisé, même une demande privée est bloquée. L’aide et la configuration restent privées. Un tag joueur est requis en V1.1. Les profils peuvent être recherchés avec ou sans dièse.
+
+| Commande | Contenu |
+| --- | --- |
+| `/aide` | Installation, fonctionnement, confidentialité et exemples |
+| `/profil tag` | Carte d’identité, club, niveau, trophées, record, prestige, rang, ELO, brawlers et victoires de carrière disponibles |
+| `/profil-complet tag` | Cinq PNG · identité, courbes, bilan, détails par volume, coéquipiers et parties récentes |
+| `/progression tag periode` | 7 jours par défaut, 30, 90 ou tout le suivi. Trophées, ELO, gains et pertes observés, volume et taux |
+| `/stats tag` | Sept jours glissants tous types, dates réellement observées, brawlers et modes à trophées |
+| `/ranked tag` | Rang, ELO, variation datée, résultats classés et meilleurs brawler, mode et carte éligibles |
+| `/brawlers tag tri` | Six premiers selon trophees, progression, parties ou taux. Au moins dix résultats décisifs pour classer par taux. |
+| `/historique tag page` | Journal texte, cinq entrées par page, accès direct et boutons. Jusqu’à un million de pages. |
+| `/club [tag]` | Effectif, activité, seuil, trophées, évolution et meilleurs membres visibles |
+| `/classement [tag_club]` | Cinq membres par PNG, trophées décroissants, égalités par tag, valeurs manquantes en fin de liste |
+| `/comparer tag1 tag2` | Totaux de carrière comparables, relevé daté pour chacun, liens vers les deux joueurs |
+| `/recap tag` | Dernière semaine terminée à trophées, courbe, écart, série et brawler favori |
+
+Les titres des embeds ouvrent les pages publiques. Le bot n’ouvre pas ces pages. Les boutons sont réservés au demandeur pendant 120 secondes d’inactivité par page. Les relevés sont affichés en heure de Paris. Les archives peuvent être partielles, même sur la période complète. Un tiret indique une valeur indisponible. Zéro reste visible.
 
 ## Organisation
 
-- `commands.py` enregistre les commandes, diffère la réponse avant tout appel métier et isole les boutons par serveur et utilisateur. [discord.py 2.7.1](https://pypi.org/project/discord.py/2.7.1/) fournit directement les [commandes et vues asynchrones](https://discordpy.readthedocs.io/en/stable/interactions/api.html). Cette bibliothèque maintenue permet de tester les callbacks sans ouvrir de session Discord et de réutiliser aiohttp pour le transport.
-- `service.py` normalise les tags, borne les requêtes et conserve uniquement des absences temporaires. `provider.py` réalise les GET et vérifie l’identité de la réponse. `models.py` définit les schémas stricts et le taux de victoire. `demo.py` ne sert qu’au développement.
-- `render.py` rassemble les libellés, formats français et liens. Les embeds utilisent l’accent doré, un repère noir et des champs sur une colonne. Le thème du client contrôle le fond. Les erreurs utilisent un accent noir. Une traduction future devra aussi couvrir les descriptions et erreurs de commande.
-- `config.py` lit uniquement les variables explicitement prévues en mode connecté. `__main__.py` sépare les trois modes. Aucune dépendance vers `app/`, aucune collecte.
-
-Discord demande une [réponse initiale sous trois secondes](https://docs.discord.com/developers/interactions/receiving-and-responding). Le bot diffère dès l’entrée, puis modifie la réponse d’origine. Les tests contrôlent les [limites des embeds](https://docs.discord.com/developers/resources/message#embed-object-embed-limits), y compris avec des caractères Unicode longs. La latence réelle et le rendu sur téléphone restent à contrôler.
+- `commands.py` et `guilds.py` gèrent commandes, boutons, permissions et salons. [discord.py](https://pypi.org/project/discord.py/2.7.1/) fournit les [interactions asynchrones](https://discordpy.readthedocs.io/en/stable/interactions/api.html). L’accusé de réception privé précède la lecture des données pour respecter le [délai initial](https://docs.discord.com/developers/interactions/receiving-and-responding).
+- `service.py` valide les entrées et les quotas. `provider.py` effectue les GET via aiohttp. `models.py` définit les schémas stricts et le taux de victoire. `demo.py` sert uniquement aux essais.
+- `render.py` gère les embeds, `canvas.py` les primitives et les courbes, `cards.py` les compositions et le budget de rendu. Le texte français pourra être extrait pour la traduction.
+- `config.py` et `__main__.py` distinguent les modes preview, schema et connect. Le mode connecté ne bascule jamais sur les données fictives.
