@@ -1,0 +1,74 @@
+"""Transport en lecture seule et validation commune aux deux fournisseurs."""
+
+from typing import Protocol
+
+import aiohttp
+from pydantic import ValidationError
+
+from .models import SCHEMAS, Comparison, Model
+
+
+class Unavailable(Exception):
+    pass
+
+
+class Missing(Exception):
+    pass
+
+
+class Busy(Exception):
+    pass
+
+
+class Source(Protocol):
+    async def read(self, command: str, tags: tuple[str, ...]) -> bytes: ...
+
+
+async def fetch(source: Source, command: str, tags: tuple[str, ...]) -> Model:
+    raw = await source.read(command, tags)
+    try:
+        data = SCHEMAS[command].model_validate_json(raw)
+    except ValidationError:
+        # L'erreur détaillée peut contenir des valeurs privées.
+        raise Unavailable from None
+    received = tuple(p.tag for p in data.players) if isinstance(data, Comparison) else (data.tag,)
+    if received != tags:
+        raise Unavailable
+    return data
+
+
+class InternalAPI:
+    def __init__(self, session: aiohttp.ClientSession, origin: str, token: str):
+        self.session = session
+        self.base = origin + "/internal/discord/v1/"
+        self.headers = {"Authorization": f"Bearer {token}", "Cache-Control": "no-store",
+                        "Accept": "application/json", "Accept-Encoding": "identity"}
+
+    async def read(self, command, tags):
+        if command not in SCHEMAS:
+            raise Unavailable
+        params = {"tag": tags[0][1:]}
+        if len(tags) == 2:
+            params["tag2"] = tags[1][1:]
+        try:
+            async with self.session.get(
+                self.base + command, params=params, headers=self.headers,
+                allow_redirects=False, timeout=aiohttp.ClientTimeout(total=4, connect=2),
+            ) as response:
+                if response.status in (404, 410):
+                    raise Missing
+                if response.status == 429:
+                    raise Busy
+                if (response.status != 200 or response.content_type != "application/json"
+                        or response.headers.get("Content-Encoding", "identity") != "identity"):
+                    raise Unavailable
+                body = bytearray()
+                async for part in response.content.iter_chunked(8192):
+                    body.extend(part)
+                    if len(body) > 65536:
+                        raise Unavailable
+                return bytes(body)
+        except TimeoutError:
+            raise
+        except aiohttp.ClientError:
+            raise Unavailable from None
