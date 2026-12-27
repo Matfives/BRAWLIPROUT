@@ -89,6 +89,9 @@
         const first = samples[0][2], last = samples.at(-1)[2];
         range.replaceChildren(change," · "+first+" – "+last+(chart.coverage ? " · "+chart.coverage : ""));
       }
+      if (samples.some((point, i) => i && point[3] > samples[i-1][3] + 1)) {
+        range.append(" · Jours sans relevé : dernier total prolongé");
+      }
       const body = find("#db-readings tbody");
       body.replaceChildren();
       for (const [,value,date] of samples) {

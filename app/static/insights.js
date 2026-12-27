@@ -38,11 +38,11 @@ window.brawlCharts = (() => {
   function spark(node) {
     const data = JSON.parse(node.dataset.series);
     // Le zéro des mini-courbes d’activité ne participe pas au calcul du taux.
-    const activity = ["games", "wins"].includes(node.dataset.name);
+    const activity = node.dataset.name === "games";
     if (activity && data.every(value => value === null)) return;
     const points = data.map((item, i) => Array.isArray(item) ? [item[0],item[1],item[3]] : [i,activity ? item ?? 0 : item,i]);
     const values = points.map(p=>p[1]).filter(v=>v!==null);
-    if (values.length < 2 || points.at(-1)[0] === points[0][0]) return;
+    if (!values.length || points.at(-1)[0] === points[0][0]) return;
     const min = Math.min(...values), max = Math.max(...values);
     const coords = points.map(([t,v,day])=>[
       3 + 94*(t-points[0][0])/(points.at(-1)[0]-points[0][0]),
@@ -50,7 +50,27 @@ window.brawlCharts = (() => {
     ]);
     node.setAttribute("viewBox","0 0 100 46");
     node.setAttribute("preserveAspectRatio","none");
-    lines(node, coords, 46, "currentColor", "db-spark-"+node.dataset.name);
+    const id = "db-spark-" + node.dataset.name;
+    if (node.dataset.name !== "wins") {
+      lines(node, coords, 46, "currentColor", id);
+      return;
+    }
+    // Une journée sans décision ne relie pas deux taux mesurés.
+    let segment = [];
+    function flush() {
+      if (segment.length === 1) {
+        const [cx, cy] = segment[0];
+        svg(node, "circle", {cx, cy, r: 2, fill: "currentColor"});
+      } else if (segment.length) {
+        lines(node, segment, 46, "currentColor", id + "-" + segment[0][2]);
+      }
+      segment = [];
+    }
+    for (const point of coords) {
+      if (point[1] === null) flush();
+      else segment.push(point);
+    }
+    flush();
   }
 
   document.querySelectorAll(".db-spark").forEach(spark);
