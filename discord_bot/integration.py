@@ -22,7 +22,13 @@ async def run(port, folder):
         store.read.return_value = Policy(guild=1, channels=[2], public=True)
         async with Bot(Service(api), "https://bstracker.fr", store=store) as bot:
             create = bot.renderer.create
-            bot.renderer.create = lambda *a: create(*a, demo=True)
+            async def checked_render(query, data, page):
+                if query.command == "profil-complet":
+                    assert [row.outcome for row in data.recent[::2]] == ["draw", "defeat", "unknown"]
+                    assert data.results.winrate == 100 * data.results.wins / data.results.decisive
+                return await create(query, data, page, demo=True)
+
+            bot.renderer.create = checked_render
             for i, command in enumerate(bot.tree.get_commands()):
                 name = command.name
                 if name == "config":

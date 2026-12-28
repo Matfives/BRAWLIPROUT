@@ -57,6 +57,7 @@ class Bot(discord.Client):
                          max_messages=None)
         self.service = service
         self.store = store or GuildStore()
+        self.stopping = False
         self.renderer = Renderer()
         self.site = site
         self.guild = guild
@@ -67,6 +68,7 @@ class Bot(discord.Client):
         register_config(self)
 
     async def close(self):
+        self.stopping = True
         self.renderer.close()
         await super().close()
 
@@ -112,6 +114,8 @@ class Bot(discord.Client):
         view = None
         try:
             def check_permissions():
+                if self.stopping or self.is_closed():
+                    raise UserError("Bot arrêté.")
                 perms = interaction.app_permissions
                 if not (perms.view_channel and perms.send_messages and perms.embed_links
                         and (query.command in ("aide", "historique") or perms.attach_files)):
@@ -142,6 +146,8 @@ class Bot(discord.Client):
             if count > 1:
                 view = Pager(self, query, guild, user, page, count, public)
         except UserError as exc:
+            if self.stopping or self.is_closed():
+                return
             if public and click:
                 await interaction.edit_original_response(
                     embed=error("Affichage interrompu."), attachments=[], view=None, allowed_mentions=NO_MENTIONS)

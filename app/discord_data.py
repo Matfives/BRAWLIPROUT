@@ -15,6 +15,7 @@ from app.club_stats import roster, tables
 from app.config import withdrawn
 from app.presentation import as_dict, battle_mode, integer_or_none, present_mode
 from app.ranked_stats import RankedFilters, summarize_entries
+from app.showdown_placements import showdown_rank
 from app.trophy_history import (
     TrophyPoint,
     _brawler_period,
@@ -47,7 +48,7 @@ def result(r):
 
 
 def summary(items, tag):
-    return summarize_entries(items, tag, RankedFilters(), comparison_sort="games")
+    return summarize_entries(items, tag, RankedFilters(), comparison_sort="games", trophy_modes=True)
 
 
 def highlights(report):
@@ -80,13 +81,14 @@ def battle_row(at, item, tag):
         brawler_display_name(int(key) if key else None, name) for key, name in brawler_picks(battle, tag)
     ]
     mode = battle_mode(battle, event)
+    showdown = SHOWDOWN_FORMATS.get(trophy_battle_mode(battle, event))
     return {
         "at": at,
         "mode": label(present_mode(mode)) if mode else None,
         "map": label(event.get("map")),
         "brawler": label(" / ".join(names)),
-        "outcome": battle_outcome(battle),
-        "placement": integer_or_none(battle.get("rank")),
+        "outcome": battle_outcome(battle, event),
+        "placement": showdown_rank(battle, showdown) if showdown else integer_or_none(battle.get("rank")),
         "delta": integer_or_none(battle.get("trophyChange")),
     }
 
@@ -339,6 +341,12 @@ def read(db, collector, command, tags, params):
     if "battles" in names:
         checked_matches(db, tag, cutoff)
     rows = db.execute(query + order, (tag, cutoff) if cutoff else (tag,)) if "battles" in names else []
+    if command == "profil-complet":
+        # Même instantané borné pour les courbes et les parties. Libérer SQLite
+        # avant le décodage JSON et les agrégations CPU, sans nouvelle lecture.
+        curves = trend(db, names, tag, cutoff)
+        rows = list(bounded(rows))
+        db.rollback()
     items, dates, trophies, recent = [], [], [], []
     for at, raw in bounded(rows):
         item = json.loads(raw)
@@ -346,8 +354,6 @@ def read(db, collector, command, tags, params):
         if command == "ranked" and battle.get("type") not in RANKED_BATTLE_TYPES:
             continue
         if is_trophy_battle(item):
-            mode = trophy_battle_mode(battle, as_dict(item.get("event")))
-            battle["mode"] = "showdown" if mode in SHOWDOWN_FORMATS else mode
             trophies.append(item)
         if command == "profil-complet" and len(recent) < 5:
             recent.append(battle_row(at, item, tag))
@@ -394,7 +400,8 @@ def read(db, collector, command, tags, params):
         return data
     if command == "brawlers":
         return dict(base, first=first, fighters=fighters(db, names, tag, report))
-    curves = trend(db, names, tag, cutoff)
+    if command != "profil-complet":
+        curves = trend(db, names, tag, cutoff)
     first = min([s[0]["at"] for s in curves.values() if s] + ([first] if first else []), default=None)
     if command == "progression":
         changes = [integer_or_none(item["battle"].get("trophyChange")) for item in trophies]

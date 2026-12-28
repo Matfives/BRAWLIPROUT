@@ -135,6 +135,18 @@ class Community(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(tag, content(output(obj)["embed"]))
             self.assertFalse(output(obj).get("attachments"))
 
+    async def test_shutdown_during_render(self):
+        self.store.change(11, "ajouter", 123)
+
+        async def shutdown(*args):
+            await self.bot.close()
+            return [b"not published"]
+
+        self.bot.renderer.create = shutdown
+        obj = await self.invoke("profil", PLAYER)
+        obj.followup.send.assert_not_awaited()
+        self.assertNotIn("attachments", output(obj))
+
     async def test_withdrawal_during_render(self):
         self.store.change(11, "ajouter", 123)
 
