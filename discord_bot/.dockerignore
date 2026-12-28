@@ -1,0 +1,8 @@
+*
+!requirements.txt
+!bstracker/
+bstracker/*
+!bstracker/*.py
+!bstracker/assets/
+bstracker/__pycache__/
+!bstracker/assets/**

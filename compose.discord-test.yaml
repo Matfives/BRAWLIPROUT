@@ -1,0 +1,21 @@
+# Apply last, in a NEW Compose project only. Never use an existing site database.
+services:
+  app:
+    ports: !reset []
+    command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--lifespan", "off", "--no-access-log"]
+    environment:
+      BRAWL_DB_PATH: /fixture.sqlite3
+      BRAWL_WITHDRAWN_TAGS: RETIRE
+      BRAWL_API_TOKEN: ""
+      BRAWL_PLAYER_TAG: ""
+    volumes: !override
+      - type: bind
+        source: "${DISCORD_FIXTURE:?Use the synthetic archive exported by test_end_to_end}"
+        target: /fixture.sqlite3
+        read_only: true
+        bind:
+          create_host_path: false
+
+networks:
+  default:
+    internal: true

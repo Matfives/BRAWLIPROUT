@@ -35,7 +35,7 @@ jobs:
             tests/test_play_sessions.py docs/product-analytics-v3/qualification.py docs/product-analytics-v3/recette.py
       - name: Suite Python complète
         if: success() || failure()
-        run: python -m pytest -q -rs --junitxml="$RUNNER_TEMP/suite.xml"
+        run: python -m pytest tests -q -rs --junitxml="$RUNNER_TEMP/suite.xml"
       - name: Exiger les quatre cas Linux dans la suite complète
         if: success() || failure()
         run: |

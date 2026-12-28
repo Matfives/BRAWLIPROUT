@@ -1,0 +1,59 @@
+# Explicit local overlay. The base site does not load it automatically.
+services:
+  app:
+    networks: [default, discord_private]
+    environment:
+      BSTRACKER_API_TOKEN_FILE: /run/secrets/discord_api
+    secrets: [discord_api]
+
+  discord:
+    profiles: [discord]
+    build: ./discord_bot
+    command: ["connect"]
+    networks: [discord_private, discord_out]
+    restart: unless-stopped
+    init: true
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 1.5
+    mem_limit: 384m
+    pids_limit: 48
+    volumes:
+      - discord_config:/state
+    secrets: [discord_api, discord_bot]
+    environment:
+      BSTRACKER_PRIVATE_DOCKER: "1"
+      BSTRACKER_API_ORIGIN: http://app:8000
+      BSTRACKER_API_TOKEN_FILE: /run/secrets/discord_api
+      DISCORD_TOKEN_FILE: /run/secrets/discord_bot
+      DISCORD_TEST_GUILD: "${DISCORD_TEST_GUILD:-}"
+      DISCORD_ALLOWED_GUILDS: "${DISCORD_ALLOWED_GUILDS:-}"
+    healthcheck:
+      test: ["CMD", "python", "-m", "bstracker.health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+networks:
+  discord_private:
+    internal: true
+  discord_out: {}
+
+volumes:
+  discord_config: {}
+
+secrets:
+  discord_api:
+    file: "${DISCORD_API_FILE:-/etc/bstracker/discord-api}"
+  discord_bot:
+    file: "${DISCORD_BOT_FILE:-/etc/bstracker/discord-bot}"
