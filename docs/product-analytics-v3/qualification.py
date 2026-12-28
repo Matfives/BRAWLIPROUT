@@ -124,3 +124,60 @@ def test_load(client_factory, archive_path):
 
     asyncio.run(run())
     assert len(calls) == before
+
+
+def test_collector_during_history(client_factory, archive_path):
+    """Mesurer la contention sur la même base sans démarrer le planificateur."""
+    from app.config import Settings
+    from app.sqlite_backup import open_read_only
+    from contextlib import closing
+
+    recent = datetime.now(timezone.utc) - timedelta(hours=2)
+    batch = []
+
+    def fixture(request):
+        if request.url.path.endswith("/battlelog") and batch:
+            return httpx.Response(200, json={"items": batch})
+        return _reply(request)
+
+    client, calls = client_factory(fixture)
+    _enter(client, "Orion")
+    _set_primary(client, MATHIS)
+    start = recent - timedelta(days=270)
+    for begin in range(0, 50000, 1000):
+        save_battles(archive_path, TAG, [sample(start, i) for i in range(begin, begin + 1000)])
+
+    async def collect(index):
+        batch[:] = [sample(recent, index)]
+        begin = time.perf_counter()
+        result = await client.app.state.collector.collect(
+            Settings("synthetic", TAG), "automatique", update_legacy=False)
+        elapsed = round(time.perf_counter() - begin, 3)
+        print("Collector", index, elapsed, result.complete, result.inserted, flush=True)
+        assert result.complete and result.inserted == 1
+        return result.archive_count
+
+    async def run():
+        transport = httpx.ASGITransport(app=client.app, client=("192.0.2.1", 50000))
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver",
+                                     cookies=client.cookies) as http:
+            async def visit(path):
+                begin = time.perf_counter()
+                response = await http.get(path)
+                print("Page", path, response.status_code, round(time.perf_counter()-begin, 3), flush=True)
+                assert response.status_code == 200
+
+            first = await collect(0)
+            history = asyncio.create_task(visit("/sessions-jeu?days=0"))
+            await asyncio.sleep(.15)
+            assert not history.done()
+            second, *_ = await asyncio.gather(collect(1), visit("/"), visit("/tableau-de-bord"), history)
+            assert second == first + 1
+            third = await collect(2)
+            with closing(open_read_only(archive_path)) as db:
+                assert db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+                assert db.execute("SELECT COUNT(*) FROM battles WHERE player_tag=?", (TAG,)).fetchone()[0] == third == first + 2
+
+    before = len(calls)
+    asyncio.run(run())
+    assert len(calls) == before + 6
