@@ -108,8 +108,8 @@ def test_weekly_top_uses_cumulative_gain_and_two_grouped_reads(weekly_archive, m
     ]
     colt, crow, spike, nita, shelly = report.rows
     assert colt.variation.since is None and nita.variation.since == NOW - timedelta(days=4)
-    assert colt.results == BattleResults(victories=3, defeats=1, draws=0, unknown=1)
-    assert colt.results.total == 5 and colt.results.winrate == 75
+    assert colt.results == BattleResults(victories=4, defeats=1, draws=0, unknown=0)
+    assert colt.results.total == 5 and colt.results.winrate == 80
     assert spike.results == BattleResults(victories=1, defeats=1, draws=0, unknown=0)
     assert nita.results.total == 1  # Les matchs couvrent aussi les jours avant son premier relevé.
     assert shelly.results.total == 1 and shelly.results.winrate is None
@@ -132,7 +132,7 @@ def test_home_renders_weekly_gains_from_sqlite_with_only_a_tag(client_factory, w
     assert "Tes meilleurs gains sur 7 jours" in section
     assert 'src="/static/brawler-portraits/16000001.webp"' in section
     assert 'href="/local/brawlers/16000001">Colt</a>' in section
-    assert "+20 trophées" in section and "5 parties · 75 % de victoires" in section
+    assert "+20 trophées" in section and "5 parties · 80 % de victoires" in section
     assert "depuis le 03/12/2026" in section
     assert "1 partie · —" in section
     assert requests == []

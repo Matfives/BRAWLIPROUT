@@ -70,13 +70,14 @@ def test_commands(client_factory, archive_path, tmp_path):
 
 def battle(t, result=None, kind="ranked"):
     return dict(battleTime=datetime.fromtimestamp(t, timezone.utc).isoformat(),
-                battle=dict(type=kind, trophyChange=8, mode="soloShowdown", rank=1, result=result))
+                battle=dict(type=kind, trophyChange=8, mode="brawlBall", result=result))
 
 
 def test_live(client_factory, archive_path, profile):
     start = 1800000000
     now = [start]
-    game = battle(start + 1, "victory")
+    game = battle(start + 1)
+    game["battle"].update(mode="soloShowdown", rank=1)
     items = [battle(start-1, "victory"), game, game, battle(start+2), battle(start+3, "draw"),
              battle(start+4, "defeat", "teamRanked"), battle(start+5, "victory", "soloRanked")]
     profile.update(trophies=52000, rankedSeasonId=3, rankedElo=9312, rankedRankName="Masters I", name="Orion",
