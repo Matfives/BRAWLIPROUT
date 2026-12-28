@@ -218,7 +218,9 @@ def test_primary_and_eligibility(lab):
     u = s.user(1)
     token = u.act("issue").json()["token"]
     u.act("start")
-    assert accounts.save_primary_profile(s.db, u.token, "#OTHER", "Test", expected_tag=u.tag)
+    preview = accounts.replacement_preview(s.db, u.token, accounts.read_account(s.db, u.token), "#OTHER")
+    assert accounts.save_primary_profile(s.db, u.token, "#OTHER", "Test", expected_tag=u.tag,
+                                        stream_confirm=preview["proof"])
     assert state(u.client, token).status_code == 404
     assert u.info()["rows"][0]["reason"] == "revoked"
     u.tag = "#OTHER"

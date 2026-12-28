@@ -32,7 +32,7 @@ async def require_account_scope(request: Request) -> None:
         login = request.url_for("account_login").path + "?retour=profil"
         raise HTTPException(303, headers={**NO_STORE, "Location": login})
     if withdrawn(scope.tag):
-        raise HTTPException(404, "Profil indisponible.", headers=NO_STORE)
+        scope = PlayerScope(None, scope.account_id)
     request.state.player_scope = scope
 
 
@@ -87,7 +87,7 @@ def player_page_context(request: Request) -> dict:
     session = current_session(request)
     scope = getattr(request.state, "player_scope", None)
     return {
-        "signed_in_account": session.account if session else None,
+        "signed_in_account": session.account.visible() if session else None,
         "session_csrf_token": session.csrf_token if session else None,
         "player_scope": scope,
         "public_stats_tag": scope.tag if scope is not None and scope.is_public else None,

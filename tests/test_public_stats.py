@@ -148,7 +148,7 @@ def test_favorite_opens_tagged_modes_and_a_shareable_duo_map(
 
     personal = mathis.get(path.replace(JADE_PROFILE, MATFIVES_PROFILE), params=filters)
     assert personal.context["report"].totals.net_trophies == -6
-    assert 'href="/tableau-de-bord">Mon profil</a>' in modes.text
+    assert 'href="/tableau-de-bord">Tableau de bord</a>' in modes.text
     assert "<h2>Matfives</h2>" in mathis.get("/tableau-de-bord").text
     assert requests == []
 
@@ -249,7 +249,7 @@ def test_trophy_history_stays_on_the_searched_player_while_signed_in(
     assert _link(direct, "Retour au profil") == JADE_PROFILE
     assert 'href="/connexion">Se connecter</a>' in direct.text
 
-    dashboard = mathis.get(_link(prestige, "Mon profil"))
+    dashboard = mathis.get(_link(prestige, "Tableau de bord"))
     assert "<h2>Matfives</h2>" in dashboard.text
     own_link = re.search(r'class="trophy-history-link" href="([^"]+)"', dashboard.text)
     assert own_link is not None and own_link[1] == "/trophees"

@@ -4,8 +4,9 @@
 {% set recap_player = tag if kind is defined and kind != 'club' and tag else none %}
 {% set public = public_stats_tag or searched_tag or archive_tag or (recap_player if recap_player != personal else none) %}
 {% set selected = public or personal %}
+{% set other = public and public != personal %}
 {% set dashboard = player_url('dashboard') if local else '/tableau-de-bord' %}
-{% set profile_link = '/joueurs/' ~ public[1:] if public else dashboard ~ '#profile-title' %}
+{% set profile_link = '/joueurs/' ~ public[1:] if public else '/joueurs/' ~ personal[1:] if personal and not local else dashboard %}
 {% set home = dashboard if local or signed_in_account else '/' %}
 {% set roster = profile_link ~ '/brawlers' if public else player_url('brawler_roster') if personal else '' %}
 {% set club_context = club.tag if club and club.tag else tag if kind == 'club' and tag else none %}
@@ -20,46 +21,54 @@
 {%- endmacro %}
 {% set space = [
   ('grid','Tableau de bord',home),
-  ('user','Retour au profil' if public else 'Mon profil',profile_link if selected else home),
-  ('cup','Ses trophées' if public else 'Mes trophées',stats('account_trophy_history')),
-  ('rank','Son classé' if public else 'Mon classé',stats('ranked_history')),
-  ('club','Son club' if public else 'Mon club',club_link),
-  ('week','Ses récapitulatifs' if public else 'Mes récapitulatifs',recap)
+  ('user','Retour au profil' if other else 'Ma fiche publique',profile_link if selected else home),
+  ('cup','Ses trophées' if other else 'Mes trophées',stats('account_trophy_history')),
+  ('rank','Son classé' if other else 'Mon classé',stats('ranked_history')),
+  ('club','Son club' if other else 'Mon club',club_link),
+  ('week','Ses récapitulatifs' if other else 'Mes récapitulatifs',recap)
 ] %}
-{% set explore = [('team','Joueurs','/'),('club','Clubs','/clubs'),('brawl','Brawlers',roster or home),('map','Modes et cartes',stats('trophy_modes'))] %}
+{% set explore = [('team','Recherche','/'),('club','Clubs','/clubs'),('brawl','Brawlers',roster or home),('map','Modes et cartes',stats('trophy_modes'))] %}
 {% set path = request.url.path %}
 {% macro item(entry,short=none) %}
   {% set symbol,label,url = entry %}
-  {% set active = (symbol == 'grid' and path == dashboard) or (symbol == 'user' and public and path == profile_link)
+  {% set active = (symbol == 'grid' and path == dashboard) or (symbol == 'user' and path == url)
     or (symbol == 'week' and path == '/recaps' and not club_context)
     or (symbol == 'club' and label == 'Clubs' and (path.startswith('/clubs') or club_context))
     or (symbol == 'team' and path == '/') or (symbol == 'brawl' and '/brawlers' in path)
     or (symbol == 'map' and ('/modes' in path or '/cartes' in path))
-    or (symbol in ['cup','rank'] and selected and path == url) %}
-  <a{% if active %} aria-current="page"{% endif %} href="{{ url }}">{{ glyph(symbol) }}{{ short or label }}</a>
+    or (symbol in ['cup','rank'] and selected and path == url) or (symbol == 'target' and path == url) %}
+  <a{% if short and other and symbol in ['cup','rank','week'] %} aria-label="{{ label }} · {{ public }}"{% endif %}{% if active %} aria-current="page"{% endif %} href="{{ url }}">{{ glyph(symbol) }}{{ short or label }}</a>
 {% endmacro %}
 {{ symbols() }}
 <aside class="ux-rail">
   {{ brand() }}
   <nav aria-label="Navigation principale" id="ux-links">
-    <p class="ux-group">{{ 'Joueur · ' ~ public if public else 'Mon espace' }}</p>
-    {% if selected %}
-      {% for entry in space if entry[0] != 'grid' or signed_in_account or local %}{{ item(entry) }}{% endfor %}
-    {% elif signed_in_account %}
-      {{ item(space[0]) }}<a href="/">Choisir un joueur</a>
-    {% else %}
-      <a href="/connexion">{{ glyph('user') }}Connexion</a>
+    {% if signed_in_account or local %}
+    <p class="ux-group">Mon espace</p>
+    {{ item(space[0], 'Tableau de bord' if personal else 'Démarrer le suivi') }}
+    {% if personal %}
+      {% set own_link = '/joueurs/' ~ personal[1:] %}
+      {% if not local and path != own_link %}{{ item(('user','Ma fiche publique',own_link)) }}{% endif %}
+      {% set own_club = cached_club_tag(request, personal) if other else known_club %}
+      {% if own_club and path != '/clubs/' ~ own_club[1:] %}{{ item(('club','Mon club','/clubs/' ~ own_club[1:])) }}{% endif %}
     {% endif %}
-    <a href="/streaming"{% if path == '/streaming' %} aria-current="page"{% endif %}>{{ glyph('live') }}Streaming Studio</a>
+    {% else %}
+    <a href="/connexion">{{ glyph('user') }}Connexion</a>
+    {% endif %}
+    {% if selected %}
+    <p class="ux-group">{{ 'Analyses · ' ~ public if other else 'Mes analyses' }}</p>
+    {% if other and path != profile_link %}{{ item(space[1]) }}{% endif %}
+    {% if other and known_club and path != club_link and known_club != own_club %}{{ item(space[4]) }}{% endif %}
+    {{ item(space[2]) }}{{ item(space[3]) }}
+    {{ item(explore[2]) }}{{ item(explore[3]) }}{{ item(space[5]) }}
+    {% endif %}
     <p class="ux-group">Explorer</p>
-    {% for entry in explore %}
-      {% if selected or loop.index <= 2 %}{{ item(entry) }}
-      {% elif loop.index == 3 %}<a href="/#player-search-tag" data-find-brawler>{{ glyph('brawl') }}Brawlers</a>
-      {% else %}<a href="/#player-search-tag">{{ glyph('map') }}Modes et cartes</a>{% endif %}
-    {% endfor %}
+    {{ item(explore[0]) }}{{ item(explore[1]) }}
     {% if signed_in_account %}<a href="/#favoris">{{ glyph('star') }}Favoris</a>{% endif %}
-    {% if personal and not public %}<div class="ux-goals">{{ glyph('target') }}<a{% if path == player_url('prestige_goals') %} aria-current="page"{% endif %} href="{{ player_url('prestige_goals') }}">Mes objectifs</a></div>{% endif %}
-    {% if not selected %}{{ item(space[5]) }}{% endif %}
+    {% if not selected %}{{ item(space[5],'Récapitulatifs') }}{% endif %}
+    <p class="ux-group">Outils</p>
+    <a href="/streaming"{% if path == '/streaming' %} aria-current="page"{% endif %}>{{ glyph('live') }}Streaming Studio</a>
+    {% if personal %}{{ item(('target','Mes objectifs',player_url('prestige_goals') if local else '/objectifs')) }}{% endif %}
   </nav>
 </aside>
 <header class="ux-bar">
@@ -84,11 +93,11 @@
   {% include 'account_menu.html' %}
 </header>
 <nav class="ux-bottom" aria-label="Accès rapides">
-  {% if signed_in_account or local %}{{ item(space[0],'Accueil') }}{% else %}{{ item(explore[0],'Joueurs') }}{% endif %}
-  {% if selected %}{{ item(space[2],'Trophées') }}{{ item(space[3],'Classé') }}
+  {% if signed_in_account or local %}{{ item(space[0],'Mon suivi' if personal else 'Débuter') }}{% else %}{{ item(explore[0],'Recherche') }}{% endif %}
+  {% if selected %}{{ item(space[2],'Ses trophées' if other else 'Trophées') }}{{ item(space[3],'Son classé' if other else 'Classé') }}
   {% elif signed_in_account %}{{ item(explore[0]) }}{{ item(explore[1]) }}
   {% else %}{{ item(explore[1]) }}{% endif %}
-  {{ item(space[5],'Récaps') }}
+  {{ item(space[5],'Ses récaps' if other else 'Récaps') }}
   <button type="button" data-ux-menu aria-haspopup="dialog">{{ glyph('more') }}Menu</button>
 </nav>
 <dialog class="ux-dialog" id="ux-menu" aria-label="Navigation">
@@ -110,8 +119,8 @@
 <div class="shell ux-back">
   {% if public or roster_url %}<a href="/">Rechercher un joueur</a>{% endif %}
   {% if roster_url %}<a href="{{ roster_url }}">Retour aux brawlers</a>{% endif %}
-  {% if public %}<a href="{{ profile_link }}">Retour au profil</a>
-  {% elif player_scope and path != dashboard %}<a href="{{ dashboard }}">Retour au tableau de bord</a>{% endif %}
+  {% if public and path != profile_link %}<a href="{{ profile_link }}">{{ 'Retour au profil' if other else 'Ma fiche publique' }}</a>
+  {% elif not public and player_scope and path != dashboard %}<a href="{{ dashboard }}">Retour au tableau de bord</a>{% endif %}
   {% if club_context and path == '/recaps' %}<a href="/clubs/{{ club_context[1:] }}">Club {{ club_context }}</a>{% endif %}
 </div>
 {% endif %}

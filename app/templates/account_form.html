@@ -22,6 +22,7 @@
     {% endif %}
     <form class="roster-filters account-form" method="post" action="{{ url_for('account_login').path }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if return_club %}<input type="hidden" name="club" value="{{ return_club[1:] }}"><input type="hidden" name="days" value="{{ club_days }}">{% endif %}
       {% if return_tag %}<input type="hidden" name="joueur" value="{{ return_tag[1:] }}">{% endif %}
       {% if return_dashboard %}<input type="hidden" name="retour" value="profil">{% endif %}
       {% if return_settings %}<input type="hidden" name="retour" value="parametres">{% endif %}

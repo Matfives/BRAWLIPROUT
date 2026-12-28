@@ -33,6 +33,22 @@ def _entry(
     return item
 
 
+def test_complete_ranked_journal_with_filters(archive_path):
+    items = [_entry(NOW - timedelta(minutes=i), "victory" if i % 2 else "defeat",
+                    mode="heist" if i % 3 else "brawlBall") for i in range(251)]
+    save_battles(archive_path, PLAYER, items[::-1])
+    for mode in ("", "heist"):
+        expected = [item for i, item in enumerate(items) if not mode or i % 3]
+        pages = (len(expected) + 19) // 20
+        seen = []
+        for n in range(1, pages + 1):
+            report = read_ranked_report(archive_path, PLAYER, RankedFilters(mode=mode),
+                                        page=n, comparison_sort="wins", now=NOW)
+            assert report.page_count == pages and report.totals.total == len(expected)
+            seen.extend(report.recent)
+        assert seen == expected
+
+
 def test_totals_and_filter_choices_include_entries_beyond_the_twenty_visible_rows(archive_path):
     results = ["defeat"] * 20 + ["victory"] * 6 + ["draw"] * 2 + [None, "inconnu"]
     items = [_entry(NOW - timedelta(minutes=i), result) for i, result in enumerate(results)]
@@ -51,7 +67,7 @@ def test_totals_and_filter_choices_include_entries_beyond_the_twenty_visible_row
     assert report.totals.winrate == pytest.approx(100 * 6 / 26)
     assert report.recent == items[:20]
     assert report.brawlers == {"16000001": "Colt", "16000000": "Shelly"}
-    assert report.modes == {"heist": "Braquage", "brawlBall": "Brawlball"}
+    assert report.modes == {"heist": "Braquage", "brawlBall": "Brawl Ball"}
     assert report.maps == ["Backyard Bowl", "Safe Zone"]
 
 
@@ -77,7 +93,7 @@ def test_combines_all_four_filters_using_the_players_own_brawler(archive_path):
     assert report.totals == RankedTotals(victories=1, defeats=0, draws=1, unknown=0)
     assert report.totals.winrate == 100
     assert report.brawlers == {"16000001": "Colt", "16000000": "Shelly"}
-    assert report.modes == {"heist": "Braquage", "brawlBall": "Brawlball"}
+    assert report.modes == {"heist": "Braquage", "brawlBall": "Brawl Ball"}
     assert report.maps == ["Autre carte", "Backyard Bowl"]
 
 

@@ -106,7 +106,8 @@ def test_membership_and_changes(archive_path):
     data = report(archive_path, second, points + [(second, now)], 7, now)
     assert {e[2] for e in data["events"]} == {"Arrivée", "Départ confirmé", "Changement de rôle"}
     assert data["leaders"][0]["delta"] == data["changes"][1] == 10
-    assert data["measured"] == 2 and data["changes"][7] is None
+    assert data["measured"] == 2 and data["changes"][7] == 10
+    assert data["periods"][7].coverage == "Période partielle"
 
 
 def test_participations_and_coverage(archive_path):

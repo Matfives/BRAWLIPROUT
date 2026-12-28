@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BSTracker · Comparaison du sprint UX V2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101217;color:#fafafa;font:16px/1.5 system-ui,sans-serif}
+main{width:min(96%,1800px);margin:28px auto}h1{font-size:clamp(22px,3vw,34px);line-height:1.2}
+span,a{color:#ffce55}p{color:#bec6d6}header,.tools,section{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+select{display:block;color:white;background:#20232b;border:1px solid #525b6c;border-radius:8px;padding:10px;font:inherit;max-width:100%}
+label{color:#c4cbd7;font-size:15px;max-width:100%}section{align-items:flex-start;justify-content:center;gap:22px}
+figure{margin:0;flex:1;min-width:0}figcaption{padding:10px 0;font-weight:650}img{width:100%;display:block;border:1px solid #393d46;border-radius:10px}
+main:has(option[value="390"]:checked) figure{max-width:390px}
+a:focus-visible,select:focus-visible{outline:3px solid #ffcf52;outline-offset:3px}
+@media(max-width:740px){section{flex-direction:column;align-items:center}figure{width:100%}}
+</style></head>
+<body><main>
+<header><h1><span>BSTracker</span> · Avant et après le sprint</h1>
+<div class="tools"><label>Écran<select id="page"><option value="rich-dashboard">Tableau de bord</option><option value="rich-ranked">Classé</option><option value="home">Accueil public</option><option value="newdash">Choix du profil</option><option value="first">Premier tableau de bord</option><option value="guest">Fiche publique</option><option value="rich-visitor">Autre joueur</option><option value="rich-favorites">Recherche et favoris</option><option value="rich-trophies">Trophées</option><option value="rich-club">Club</option><option value="rich-recap">Récapitulatif</option><option value="rich-modes">Modes</option><option value="rich-roster">Brawlers</option></select></label>
+<label>Largeur<select id="width"><option value="390">390 px</option><option value="1280">1 280 px</option></select></label></div></header>
+<p>Première vue sans défilement, sur données fictives. Ouvre une capture pour la voir à sa taille réelle.</p>
+<section><figure><figcaption>Avant · ef8747c</figcaption><a href="captures/avant-rich-dashboard390.jpg"><img src="captures/avant-rich-dashboard390.jpg" alt="Tableau de bord avant"></a></figure>
+<figure><figcaption>Après · Product UX V2</figcaption><a href="captures/apres-rich-dashboard390.jpg"><img src="captures/apres-rich-dashboard390.jpg" alt="Tableau de bord après"></a></figure></section>
+<p>Cartes de récapitulatif exportées localement · <a href="captures/rich-recap-share.png">Trophées</a> · <a href="captures/rich-rc-share.png">Classé</a> · <a href="captures/rich-team-share.png">Club</a></p>
+</main><script>
+const page=document.querySelector("#page"),width=document.querySelector("#width");
+function render(){
+ document.querySelectorAll("figure img").forEach((img,i)=>{
+  const src="captures/"+(i?"apres":"avant")+"-"+page.value+width.value+".jpg";
+  img.parentElement.href=src;
+  img.src=src;
+  img.alt=page.selectedOptions[0].textContent+(i?" après":" avant");
+ });
+}
+page.onchange=width.onchange=render;
+render();
+</script></body></html>

@@ -33,7 +33,7 @@ from app.settings_pages import settings_router
 from app.analytics import analytics_context, analytics_enabled
 from app.legal import legal_context, legal_router
 from app.retention_state import observe_following
-from app.accounts import AccountScopeExpired, read_favorites, save_primary_profile, set_favorite
+from app.accounts import AccountScopeExpired, read_favorites, replacement_preview, save_primary_profile, set_favorite
 from app.battle_stats import BattleResults, battle_outcome
 from app.battle_archive import (
     BRAWLER_HISTORY_LIMIT,
@@ -144,13 +144,15 @@ async def protect_account_responses(request: Request, call_next):
     if request.scope["path"] == "/static/analytics.js" and not analytics_enabled():
         return Response(status_code=404, headers={"Cache-Control": "no-store"})
     if request.method in ("GET", "HEAD"):
-        path = request.scope["path"]
+        path = request.scope["path"].rstrip("/")
         candidate = None
         if path.startswith("/joueurs/"):
             candidate = path.split("/")[2]
         elif path == "/joueurs" or (path == "/recaps" and request.query_params.get("type_bilan") != "club"):
             candidate = request.query_params.get("tag")
-        if candidate:
+        for candidate in (candidate, request.query_params.get("teammate") if path.endswith("/ranked") else None):
+            if not candidate:
+                continue
             try:
                 normalized = normalize_tag(candidate)
             except ConfigurationError:
@@ -298,6 +300,7 @@ async def dashboard(request: Request, refresh: bool = False, player_tag: str | N
             raise HTTPException(409, "Ton profil principal a changé. Recharge le tableau de bord.", headers=NO_STORE)
     player_tag = scope.tag
     result = collector.latest(player_tag) if player_tag is not None else None
+    prior_success = result.fetched_at if result and result.complete else result.last_success_at if result else None
     config_error = None
     collection_in_progress = False
     try:
@@ -312,14 +315,27 @@ async def dashboard(request: Request, refresh: bool = False, player_tag: str | N
             collection_in_progress = collecting
 
     context = await _profile_context(collector, player_tag, result)
+    if scope.account_id is not None:
+        try:
+            goals = await asyncio.to_thread(
+                read_prestige_goals, collector.archive_path, player_tag, account_id=scope.account_id,
+            )
+            context["active_goal"] = next((goal for goal in goals if not goal.reached), None)
+        except sqlite3.Error:
+            context["active_goal"] = None
     raw_profile = result.profile if result is not None else None
     # fetched_at peut aussi dater une réponse partielle (profil ou journal seul).
     complete = result is not None and result.complete
+    success = result.fetched_at if complete else result.last_success_at if result else None
+    success = success or prior_success
+    interval = load_collect_interval()
     context.update(
         config_error=config_error,
         collection_in_progress=collection_in_progress,
         collection_error=result is not None and not complete,
-        last_success_at=result.fetched_at if complete else None,
+        last_success_at=success,
+        collecting_interval=round(interval / 60, 1),
+        stale=success is not None and (datetime.now(timezone.utc) - success).total_seconds() > 2 * interval,
         player_collection=summarize_player_collection(raw_profile) if raw_profile is not None else PlayerCollection(),
         equipment_totals=read_equipment_totals(),
     )
@@ -361,7 +377,10 @@ def _player_lookup_error(
 
 def _searched_tag(request: Request, raw_tag: str) -> str | HTMLResponse:
     try:
-        return normalize_tag(raw_tag)
+        tag = normalize_tag(raw_tag)
+        if withdrawn(tag):
+            raise HTTPException(404, "Profil indisponible.", headers=NO_STORE)
+        return tag
     except ConfigurationError:
         return _player_lookup_error(
             request, "", "Tag du joueur invalide", "Saisis un tag avec ou sans #, sans espace à l’intérieur.", 400,
@@ -422,6 +441,10 @@ async def searched_player_profile(request: Request, tag: str):
         try:
             favorites = await asyncio.to_thread(read_favorites, collector.archive_path, session.account.id, tag=player_tag)
             context["is_favorite"] = bool(favorites)
+            if session.account.primary_tag != player_tag:
+                context["impact"] = await asyncio.to_thread(
+                    replacement_preview, collector.archive_path, session.token, session.account, player_tag,
+                )
         except sqlite3.Error:
             context["favorites_error"] = True
     return templates.TemplateResponse(
@@ -458,7 +481,7 @@ async def set_primary_profile(request: Request, tag: str):
     current_tag = session.account.primary_tag
     if current_tag == player_tag:
         return RedirectResponse(profile_path, status_code=303, headers=headers)
-    if fields.get("confirm_replace") != current_tag:
+    if fields.get("confirm_replace") != session.account.visible().primary_tag:
         return _player_lookup_error(
             request, player_tag, "Remplacement non confirmé",
             "Ton profil principal reste inchangé. Relance la recherche et vérifie le joueur à remplacer.", 409,
@@ -471,14 +494,14 @@ async def set_primary_profile(request: Request, tag: str):
     try:
         saved = await asyncio.to_thread(
             save_primary_profile, request.app.state.collector.archive_path, session.token, player_tag, name,
-            expected_tag=current_tag,
+            expected_tag=current_tag, stream_confirm=fields.get("stream_confirm", ""),
         )
     except sqlite3.Error:
         raise HTTPException(503, ACCOUNT_UNAVAILABLE, headers=headers) from None
     if not saved:
         return _player_lookup_error(
             request, player_tag, "Choix non enregistré",
-            "Ta session ou ton profil principal a changé. Relance la recherche pour confirmer ton choix.", 409,
+            "Ta session, ton profil principal ou le Streaming a changé. Relance la recherche pour confirmer ton choix.", 409,
         )
     return RedirectResponse(profile_path, status_code=303, headers=headers)
 
@@ -512,6 +535,8 @@ async def update_favorite(request: Request, tag: str):
     except sqlite3.Error:
         raise HTTPException(503, "Tes favoris sont momentanément indisponibles.", headers=NO_STORE) from None
     profile_path = request.url_for("searched_player_profile", tag=player_tag[1:]).path
+    if action == "remove" and fields.get("retour") == "favoris":
+        profile_path = "/#favoris"
     return RedirectResponse(profile_path if saved else login_path, status_code=303, headers=NO_STORE)
 
 
@@ -567,6 +592,11 @@ async def ranked_history(
     teammate: str = "",
     page: int = 1,
 ):
+    try:
+        if withdrawn(teammate):
+            raise HTTPException(404, "Profil indisponible.", headers=NO_STORE)
+    except ConfigurationError:
+        pass  # Le filtre invalide est traité par le rapport.
     filters = RankedFilters(
         period=period if period in RANKED_PERIODS else "all",
         brawler=brawler.strip(),
@@ -599,7 +629,6 @@ async def ranked_history(
                 filters,
                 comparison_sort=comparison_sort,
                 page=page,
-                paginate_all=scope.is_public,
             )
         except sqlite3.Error:
             context["archive_error"] = True
@@ -637,7 +666,7 @@ def _trophy_map_filters(
     )
 
 
-async def _trophy_map_context(request: Request, filters: TrophyMapFilters | None) -> dict:
+async def _trophy_map_context(request: Request, filters: TrophyMapFilters, *, index=False) -> dict:
     context = {
         "report": None,
         "config_error": None,
@@ -653,8 +682,8 @@ async def _trophy_map_context(request: Request, filters: TrophyMapFilters | None
     else:
         try:
             path = request.app.state.collector.archive_path
-            if filters is None:
-                context["report"] = await asyncio.to_thread(read_mode_index, path, player_tag)
+            if index:
+                context["report"] = await asyncio.to_thread(read_mode_index, path, player_tag, filters)
                 return context
             report = await asyncio.to_thread(read_trophy_map_report, path, player_tag, filters)
         except sqlite3.Error:
@@ -691,8 +720,10 @@ async def trophy_maps(
 @local_pages.get("/modes", response_class=HTMLResponse, name="local_trophy_modes")
 @player_pages.get("/modes", response_class=HTMLResponse)
 @public_stats.get("/modes", response_class=HTMLResponse, name="public_trophy_modes")
-async def trophy_modes(request: Request):
-    context = await _trophy_map_context(request, None)
+async def trophy_modes(request: Request, period: str = "all", brawler: str = "",
+                       showdown_format: str = Query("", alias="format")):
+    filters = _trophy_map_filters(period, "", brawler, showdown_format)
+    context = await _trophy_map_context(request, filters, index=True)
     return templates.TemplateResponse(
         request=request, name="trophy_modes.html", context=context, headers={"Cache-Control": "no-store"}
     )
@@ -773,7 +804,7 @@ def skin_catalog_page(request: Request, page: int = 1, filters: dict[str, str] =
     scope = getattr(request.state, "player_scope", None)
     if scope is None:
         account_scope = account_player(request)
-        if account_scope is not None and account_scope.tag is not None:
+        if account_scope is not None and account_scope.tag is not None and not withdrawn(account_scope.tag):
             scope = request.state.player_scope = account_scope
     show_collection = scope is not None
     if show_collection:

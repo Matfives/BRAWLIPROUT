@@ -227,7 +227,7 @@ def _settings_form(
         request=request, name="account_settings.html", status_code=status,
         headers={**_HEADERS, **({"Retry-After": str(retry_after)} if retry_after else {})},
         context={
-            "account": session.account, "form_path": path, "edit": section, "error": error,
+            "account": session.account.visible(), "form_path": path, "edit": section, "error": error,
             "success": success if not (device_notice or deletion_notice) else None,
             "device_success": success if device_notice else None,
             "deletion_success": success if deletion_notice else None,

@@ -15,34 +15,34 @@ window.brawlCharts = (() => {
     const gradient = svg(svg(target, "defs"), "linearGradient", {id, x2:0, y2:1});
     svg(gradient, "stop", {"stop-color":color, "stop-opacity":.32});
     svg(gradient, "stop", {offset:1, "stop-color":color, "stop-opacity":.01});
-    const groups = [];
+    // Une absence de relevé représente une variation visuelle nulle.
+    // Les coordonnées de sélection et les relevés restent ceux du serveur.
+    const trace = [];
     let lastDay;
     for (const [x, y, day] of points) {
-      if (y === null) {
-        lastDay = undefined;
-        continue;
+      const previous = trace.at(-1);
+      if (previous && day > lastDay + 1) {
+        const [px, py] = previous;
+        trace.push([x - (x - px) / (day - lastDay), py]);
       }
-      if (lastDay === undefined || day > lastDay + 1) groups.push([]);
-      groups.at(-1).push([x, y]);
+      if (y !== null || previous) trace.push([x, y ?? previous[1]]);
       lastDay = day;
     }
-    for (const group of groups) {
-      if (group.length === 1) {
-        svg(target, "circle", {cx:group[0][0], cy:group[0][1], r:3, fill:color});
-        continue;
-      }
-      const path = "M" + group.join("L");
-      svg(target, "path", {d:path + "V" + floor + "H" + group[0][0] + "Z", fill:"url(#" + id + ")"});
-      svg(target, "path", {d:path, fill:"none", stroke:color, pathLength:1, class:"db-trace",
-        "stroke-width":id==="db-fill" ? 3 : 2, "stroke-linejoin":"round", "vector-effect":"non-scaling-stroke"});
-    }
+    if (trace.length < 2) return;
+    const path = "M" + trace.join("L");
+    svg(target, "path", {d:path + "V" + floor + "H" + trace[0][0] + "Z", fill:"url(#" + id + ")"});
+    svg(target, "path", {d:path, fill:"none", stroke:color, pathLength:1, class:"db-trace",
+      "stroke-width":id==="db-fill" ? 3 : 2, "stroke-linejoin":"round", "vector-effect":"non-scaling-stroke"});
   }
 
   function spark(node) {
     const data = JSON.parse(node.dataset.series);
-    const points = data.map((item, i) => Array.isArray(item) ? [item[0],item[1],item[3]] : [i,item,i]);
+    // Le zéro des mini-courbes d’activité ne participe pas au calcul du taux.
+    const activity = node.dataset.name === "games";
+    if (activity && data.every(value => value === null)) return;
+    const points = data.map((item, i) => Array.isArray(item) ? [item[0],item[1],item[3]] : [i,activity ? item ?? 0 : item,i]);
     const values = points.map(p=>p[1]).filter(v=>v!==null);
-    if (values.length < 2 || points.at(-1)[0] === points[0][0]) return;
+    if (!values.length || points.at(-1)[0] === points[0][0]) return;
     const min = Math.min(...values), max = Math.max(...values);
     const coords = points.map(([t,v,day])=>[
       3 + 94*(t-points[0][0])/(points.at(-1)[0]-points[0][0]),
@@ -50,7 +50,27 @@ window.brawlCharts = (() => {
     ]);
     node.setAttribute("viewBox","0 0 100 46");
     node.setAttribute("preserveAspectRatio","none");
-    lines(node, coords, 46, "currentColor", "db-spark-"+node.dataset.name);
+    const id = "db-spark-" + node.dataset.name;
+    if (node.dataset.name !== "wins") {
+      lines(node, coords, 46, "currentColor", id);
+      return;
+    }
+    // Une journée sans décision ne relie pas deux taux mesurés.
+    let segment = [];
+    function flush() {
+      if (segment.length === 1) {
+        const [cx, cy] = segment[0];
+        svg(node, "circle", {cx, cy, r: 2, fill: "currentColor"});
+      } else if (segment.length) {
+        lines(node, segment, 46, "currentColor", id + "-" + segment[0][2]);
+      }
+      segment = [];
+    }
+    for (const point of coords) {
+      if (point[1] === null) flush();
+      else segment.push(point);
+    }
+    flush();
   }
 
   document.querySelectorAll(".db-spark").forEach(spark);

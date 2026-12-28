@@ -119,7 +119,8 @@ def read_overlay(path, *, session=None, token=None):
         rights = policy.access(db, session.account.id)
         if rights["reason"]:
             raise HTTPException(403, rights["reason"], headers=HEADERS)
-        return db.execute(query + "account_id=?", (session.account.id,)).fetchone()
+        row = db.execute(query + "account_id=?", (session.account.id,)).fetchone()
+        return row if row and not policy.withdrawn(row[0]) else None
 
 
 COMMANDS = ("start", "stop", "extend", "reset", "refresh")
@@ -131,6 +132,8 @@ def update_overlay(path, session, action, tag, config, generation="", clock=None
         verify_actor(db, session)
         rights = policy.access(db, account, tag)
         live = stream_engine.active(db, account)
+        if live and policy.withdrawn(live["player_tag"]):
+            live = None
         if live and tag and tag != live["player_tag"]:
             raise HTTPException(409, "Termine le live avant de changer de joueur.")
         if rights["reason"]:
@@ -184,6 +187,8 @@ def session_view(path, session, history, tag, now, before):
         verify_actor(db, session)
         rights = policy.access(db, account, tag)
         live = stream_engine.active(db, account)
+        if live and policy.withdrawn(live["player_tag"]):
+            live = None
         if live and tag and tag != live["player_tag"]:
             raise HTTPException(409, "Termine le live avant de changer de joueur.")
         if rights["reason"]:
@@ -212,7 +217,7 @@ def studio_router(templates, headers):
             return templates.TemplateResponse(request=request, name="streaming/discover.html", headers=headers,
                                               context={"rights": rights})
         row = await storage(read_overlay, path, session=session)
-        selected = player_tag(tag) if tag else row[0] if row else session.account.primary_tag
+        selected = player_tag(tag) if tag else row[0] if row else rights["primary"]
         if not rights["admin"]:
             selected = rights["primary"]
         elif selected and (await storage(permissions, path, session.account.id, selected))["reason"]:

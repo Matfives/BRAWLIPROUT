@@ -29,12 +29,13 @@
       <li>Crée ton compte gratuit ou connecte-toi.</li>
       {% endif %}
       <li>Active le suivi automatique sur ta fiche.</li>
-      <li>Retrouve ta progression et tes statistiques dans « Mon profil ».</li>
+      <li>Retrouve ta progression et tes statistiques dans ton tableau de bord.</li>
     </ol>
     {% endif %}
-    {% if favorites %}
+    {% if signed_in_account and not favorites_error %}
     <section class="home-favorites" id="favoris" aria-labelledby="favorites-title">
       <h2 id="favorites-title">Mes favoris</h2>
+      {% if not favorites %}<p class="intro-text">Aucun favori pour le moment. Recherche un ami et choisis « Ajouter aux favoris » sur sa fiche.</p>{% endif %}
       <ul class="favorite-list" role="list">
         {% for favorite in favorites %}
         <li>
@@ -43,6 +44,11 @@
             <strong>{{ favorite.name }}</strong>
             <span class="player-tag">{{ favorite.tag }}</span>
           </a>
+          <form method="post" action="{{ url_for('update_favorite', tag=favorite.tag[1:]).path }}">
+            <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+            <input type="hidden" name="retour" value="favoris">
+            <button type="submit" class="ranked-reset" name="action" value="remove" aria-label="Retirer {{ favorite.name }} des favoris">Retirer</button>
+          </form>
         </li>
         {% endfor %}
       </ul>

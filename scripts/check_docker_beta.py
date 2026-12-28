@@ -165,9 +165,11 @@ def sign_in(url, username):
 
 
 def check_saved_data(url):
-    browser, home = sign_in(url, USERNAME)
+    browser, _ = sign_in(url, USERNAME)
+    status, home = page(browser, url, "/")
     require(
-        'id="favorites-title">Mes favoris' in home
+        status == 200
+        and 'id="favorites-title">Mes favoris' in home
         and f'href="/joueurs/{PLAYER_TAG[1:]}"' in home
         and "<strong>Jade</strong>" in home,
         f"Jade manque dans les favoris du compte de test sur {url}.",

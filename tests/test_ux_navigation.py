@@ -49,10 +49,22 @@ def test_dashboard_and_public_player_have_distinct_destinations(client_factory, 
     assert 'class="ux-metrics"' in home.text and 'href="/clubs/ABC"' in home.text
     assert 'data-roster="/brawlers"' in home.text
     assert 'href="/parametres"' in home.text and 'href="/admin"' not in home.text
+    rail = home.text.split('id="ux-links">')[1].split('</nav>')[0]
+    groups = ["Mon espace", "Mes analyses", "Explorer", "Outils"]
+    assert [rail.index(group) for group in groups] == sorted(rail.index(group) for group in groups)
+    assert 'href="/joueurs/2ABC123"' in rail and 'href="/#favoris"' in rail
+    assert 'href="/objectifs"' in rail and 'href="/streaming"' in rail
+    assert ' / 5</span>' not in home.text
     club = client.get("/clubs/ABC")
     assert 'href="/joueurs/ABC0"' in club.text
     friend = client.get("/joueurs/ABC0")
     assert 'href="/joueurs/ABC0/ranked"' in friend.text
+    assert friend.text.index('class="player-shortcuts"') < friend.text.index('class="tracking-panel')
+    assert 'aria-current="page" href="/joueurs/2ABC123"' not in friend.text
+    bottom = friend.text.split('class="ux-bottom"')[1].split('</nav>')[0]
+    assert 'href="/tableau-de-bord"' in bottom and 'href="/joueurs/ABC0/ranked"' in bottom
+    assert "Son classé" in bottom and "Mon suivi" in bottom
+    assert 'name="confirm_replace" value="#2ABC123"' in friend.text
     before = len(calls)
     ranked = client.get("/joueurs/ABC0/ranked")
     assert 'href="/clubs/ABC"' in ranked.text

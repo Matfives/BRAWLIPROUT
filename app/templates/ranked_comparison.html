@@ -11,6 +11,7 @@
       <a href="{{ ranked_url }}?{{ dict(ranked_query, comparison_sort=key) | urlencode }}#comparaison-brawlers"{% if key == comparison_sort %} aria-current="true"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
+    <span class="comparison-hint" data-local-order role="status"></span>
     {% endif %}
   </div>
   {% if report.comparison %}

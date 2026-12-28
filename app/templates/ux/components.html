@@ -34,5 +34,5 @@
 {%- endmacro %}
 
 {% macro brand() %}
-<a class="ux-brand" href="/" aria-label="{{ site_brand.name }}, accueil">{% include "wordmark.html" %}</a>
+<a class="ux-brand" href="{{ '/tableau-de-bord' if signed_in_account and signed_in_account.primary_tag else '/' }}" aria-label="{{ site_brand.name }}, accueil">{% include "wordmark.html" %}</a>
 {% endmacro %}

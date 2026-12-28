@@ -22,6 +22,8 @@ def dashboard(path, now):
         if policy.exists(db, "stream_settings"):
             for row in db.execute("""SELECT s.*, a.username FROM stream_sessions s JOIN brawliprout_accounts a
                                   ON s.account_id=a.id WHERE active=1 ORDER BY started_at"""):
+                if policy.withdrawn(row["player_tag"]):
+                    continue
                 state = json.loads(row["state_json"])
                 lives.append(dict(id=row["id"], name=row["username"], tag=row["player_tag"],
                                   start=row["started_at"], elapsed=max(0, now-row["started_at"]),

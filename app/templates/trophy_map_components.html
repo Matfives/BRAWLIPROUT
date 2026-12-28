@@ -12,7 +12,7 @@
 
 {% macro winrate(results) -%}
   {% if results.winrate is none %}<span class="muted">—</span>{% else %}
-  <strong>{{ results.winrate | format_percent }} · {{ results.victories | format_number }}/{{ results.decisive | format_number }}</strong>
+  <strong>{{ results.winrate | format_percent }} · {{ results.victories | format_number }}/{{ results.decisive | format_number }}</strong>{% if results.decisive < 5 %}<small>Peu de recul</small>{% endif %}
   {% endif %}
 {%- endmacro %}
 
@@ -37,6 +37,6 @@
     <div><dt>Parties</dt><dd>{{ totals.entries | format_number }}</dd></div>
     <div><dt>Trophées nets</dt><dd>{{ trophy_gain(totals) }}</dd></div>
     {% if show_winrate %}<div><dt>Taux de victoire</dt><dd>{{ winrate(totals.results) }}
-      {% if ux_v2 and totals.results.decisive %}<meter class="win-meter" min="0" max="100" value="{{ totals.results.winrate }}" aria-hidden="true"></meter>{% endif %}</dd></div>{% endif %}
+      {% if ux_v2 and totals.results.decisive >= 5 %}<meter class="win-meter" min="0" max="100" value="{{ totals.results.winrate }}" aria-hidden="true"></meter>{% endif %}</dd></div>{% endif %}
   </dl>
 {%- endmacro %}
