@@ -4,7 +4,7 @@ Les onze opérations GET sont implémentées dans [le routeur privé](../../app/
 
 ## Requêtes
 
-Le préfixe `/internal/discord/v1/` est bloqué dans le Caddyfile local et absent du schéma OpenAPI. Autoriser uniquement GET sur les onze noms ci-dessous. Le transport du bot utilise une origine HTTPS configurée, sans redirection, proxy d’environnement ou cookie. Réserver un jeton Bearer distinct à ce seul périmètre de lecture. Valider côté serveur avant toute recherche. Prévoir rotation et révocation. Interdire la journalisation des requêtes brutes, tags, en-têtes et réponses sur toute la chaîne.
+Le préfixe `/internal/discord/v1/` est bloqué dans le Caddyfile local et absent du schéma OpenAPI. V1.3 ajoute aux onze lectures GET la sonde authentifiée `GET /internal/discord/v1/health` (204 vide, 404 si désactivée, 401 si clé invalide). Elle ne lit pas SQLite et ne consomme pas le quota métier. Voir les [contraintes Docker et le bilan de qualification](qualification.md). Le transport utilise HTTPS par défaut et autorise uniquement `http://app:8000` avec `BSTRACKER_PRIVATE_DOCKER=1` dans le réseau Docker privé, sans redirection, proxy d’environnement ou cookie. Réserver un jeton Bearer distinct à ce seul périmètre de lecture. Valider côté serveur avant toute recherche. Prévoir rotation et révocation. Interdire la journalisation des requêtes brutes, tags, en-têtes et réponses sur toute la chaîne.
 
 ```http
 GET /internal/discord/v1/comparer?tag=2ABC123&tag2=8XYZ456 HTTP/1.1
