@@ -4,12 +4,13 @@
   <h3>{{ org.name }} · {{ 'Publique' if org.visibility == 'public' else 'Privée' }}{% if org.archived_at or not org.owner_id %} · Archivée{% endif %}</h3>
   <p>{{ org.slug }} · {{ org.region }} · Création {{ stamp(org.created_at) }} · Dernière modification {{ stamp(org.updated_at) }}</p>
   <p>{{ org.description }}</p>
+  {% if org.archived_at %}<p>Archivage le {{ stamp(org.archived_at) }}</p>{% endif %}
   <p>Propriétaire · {{ org.username or 'Compte supprimé · organisation gelée' }}</p>
   <p>Administrateurs · {{ admins | map(attribute='username') | join(', ') or 'Aucun' }}</p>
   <p>{{ used }} / {{ limit }} demandes visibles sur 24 h. Les demandes de profils retirés restent comptées dans la limite anti-abus.</p>
   {% for roster in rosters %}
     <h3>{{ roster.name }} · {{ 'Public' if roster.visibility == 'public' else 'Privé' }}{% if roster.archived_at or not org.owner_id %} · Archivé{% endif %}</h3>
-    <p>{{ roster.category }} {{ roster.description }} · Création {{ stamp(roster.created_at) }}</p>
+    <p>{{ roster.category }} {{ roster.description }} · Création {{ stamp(roster.created_at) }}{% if roster.archived_at %} · Archivage le {{ stamp(roster.archived_at) }}{% endif %}</p>
     <div class="admin-table-wrap" role="region" aria-label="Composition de {{ roster.name }}" tabindex="0">
       <table class="admin-table">
         <thead><tr><th>Membre</th><th>Rôle</th><th>Rosters actifs</th><th>Suivi actuel</th><th>Demande</th><th>Collecte</th></tr></thead>
@@ -18,7 +19,13 @@
           <tr><th scope="row">{{ m.staff or m.tag }}{% if m.profile %} · {{ m.profile.name or '' }}{% endif %}</th>
             <td>{{ roles[m.role] }}</td>
             {% if m.tag %}
-              <td>{{ m.memberships }}{% if m.memberships > 1 %} · Multiple{% endif %}</td>
+              <td>{{ m.memberships }}{% if m.memberships > 1 %}
+                <form method="post" action="/admin/esport">
+                  <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+                  <input type="hidden" name="query" value="{{ m.tag }}">
+                  <button class="ranked-reset" aria-label="Voir les organisations de {{ m.tag }}">Multiple · Voir les organisations</button>
+                </form>
+              {% endif %}</td>
               <td>{{ 'Suivi' if m.tracked else 'Non suivi' }}</td>
               <td>{% if m.requested %}{{ stamp(m.requested) }} · {{ 'Archivée' if roster.archived_at or not org.owner_id else 'Déjà couvert' if m.tracked else 'En attente' }}{% else %}—{% endif %}</td>
               <td>{{ stamp(m.profile.fetched if m.profile else none) }}</td>

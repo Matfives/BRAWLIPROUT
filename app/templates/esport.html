@@ -126,7 +126,7 @@
             {{ confirm('revoke','Révoquer l’invitation',key='invite',value=i.id) }}
           {% endfor %}
           <form method="post" action="{{ url }}" class="es-row">
-            {{ fields('invite') }}<label>Pseudo du compte BSTracker<input name="username" required maxlength="32"></label>
+            {{ fields('invite') }}<label>Pseudo du compte {{ site_brand.name }}<input name="username" required maxlength="32"></label>
             <button>Inviter pour 7 jours</button>
           </form>
         </details>
