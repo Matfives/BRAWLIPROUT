@@ -1,6 +1,6 @@
-# BSTracker sur Discord · V1.1 communautaire
+# BSTracker sur Discord · V1.2 · intégration locale
 
-Bot indépendant et francophone. Douze commandes utilisateur, dont dix avec cartes PNG, et un groupe administratif. La branche locale fournit le bot et un fournisseur fictif. **L’API de lecture FastAPI reste à développer et les interactions réelles restent à tester.** Aucun appel Supercell, accès aux comptes, navigateur ou volume SQLite du site.
+Bot indépendant et francophone. Douze commandes utilisateur, dont dix avec cartes PNG, et un groupe administratif. La branche locale fournit le bot et un fournisseur fictif. **Les onze opérations FastAPI ont été raccordées et testées sur des données synthétiques.** Les envois réels restent à tester. [Recette de bout en bout et préparation V1.3](../docs/discord/integration.md). Aucun appel Supercell, accès aux comptes, navigateur ou volume SQLite du site.
 
 [Galerie de démonstration](../docs/discord/exemples.md) · [Contrat HTTP](../docs/discord/api.md) · [Stockage, ressources et mise en service](../docs/discord/exploitation.md)
 
@@ -69,7 +69,7 @@ L’image utilise un utilisateur non privilégié et contient les ressources gra
 
 ## Commandes utilisateur
 
-L’option `prive:Vrai` est disponible pour chaque commande statistique. Hors salon autorisé, même une demande privée est bloquée. L’aide et la configuration restent privées. Un tag joueur est requis en V1.1. Les profils peuvent être recherchés avec ou sans dièse.
+L’option `prive:Vrai` est disponible pour chaque commande statistique. Hors salon autorisé, même une demande privée est bloquée. L’aide et la configuration restent privées. Un tag joueur est requis en V1.2. Les profils peuvent être recherchés avec ou sans dièse.
 
 | Commande | Contenu |
 | --- | --- |
