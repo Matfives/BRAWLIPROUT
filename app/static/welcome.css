@@ -58,3 +58,11 @@
 .welcome-features h2 a:hover, .welcome-more a { text-decoration:underline; text-underline-offset:.2em }
 .welcome-more { padding:0 var(--pad) 1rem }
 .welcome-more a { color:var(--gold) }
+
+/* Aligner les portraits sur le titre, indépendamment de la hauteur de l’aide. */
+@media (max-width: 800px) {
+  .welcome-art { top: 54px; right: 6%; width: min(27%, 140px); height: 68px }
+}
+@media (max-width: 570px) {
+  .welcome-art { top: 48px; right: 5%; width: min(27%, 108px); height: 56px }
+}

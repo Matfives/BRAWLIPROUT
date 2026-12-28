@@ -85,9 +85,6 @@
 .ux-star > .ux-icon { float: left; margin-right: 10px }
 .ux-star > p { min-height: 34px }
 .ux-star > strong { clear: both }
-.ux-goals { position: relative; color: #bdc3cf }
-.ux-goals .ux-icon { position: absolute; top: 13px; left: 14px; pointer-events: none }
-.ux2 .ux-goals a { padding-left: 47px !important }
 .ux-metrics + .profile-card { background: var(--ux-panel); border-color: var(--ux-edge); padding: 22px; min-height: 0 }
 .ux-metrics + .profile-card::after { display: none }
 .ux-metrics + .profile-card .profile-identity > div { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; column-gap: 24px }
@@ -130,3 +127,68 @@
 .db-ring { position:relative; margin:8px auto -28px; width:min(85%,clamp(190px,15vw,238px)); aspect-ratio:1; display:grid; place-items:center }
 .db-ring svg { position:absolute; inset:0; width:100%; height:100% }
 .db-ring .game-icon { width:56%; height:auto; aspect-ratio:1; background:transparent; color:var(--glint); border:0; filter:drop-shadow(0 5px 16px color-mix(in srgb,var(--league) 25%,transparent)) }
+
+/* Navigation et actions communes */
+.ux2 :where(a, button, summary, select, input):focus-visible {
+  outline: 3px solid var(--ux-gold);
+  outline-offset: 3px;
+}
+.ux2 :is([id],a,button,summary) { scroll-margin-block: 84px }
+.ux2 .tag-help { margin-top: 12px; font-size: 15px; color: var(--ux-soft) }
+.ux2 :is(.tag-help,.ranked-options) summary {
+  padding: 12px 0;
+  min-height: 44px;
+  color: var(--ux-gold);
+  font-weight: 600;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.ux2 .tag-help p { margin: 0 0 14px; max-width: 54ch; line-height: 1.55 }
+.ux2 .favorite-list li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.ux2 .favorite-list li a { flex: 1; min-width: 145px }
+.ux2 .stream-warning { padding: 14px; border-left: 3px solid var(--ux-gold); line-height: 1.55 }
+.ux2 .stream-warning label { display: block; min-height: 44px; padding-block: 10px; cursor: pointer }
+.ux2 .stream-warning input { width: 20px; height: 20px; vertical-align: middle }
+.ux2 .ux-stat small { display: block; font-size: 13px; color: var(--ux-soft); overflow-wrap: anywhere }
+.ux2 :is(.section-jumps a,.period-picker a,.ranked-reset,.week-nav a,.detail-action) {
+  display: inline-flex; align-items: center; min-height: 44px
+}
+.ux2 .ranked-options { margin: 14px 0; border-block: 1px solid var(--ux-edge) }
+.ux2 .ranked-options summary { line-height: 1.5; font-size: 15px }
+.ux2 .ranked-options form { margin: 0 0 14px }
+.ux2 [data-local-order]:empty { display: none }
+.ux2 .comparison-rate small { display: block; font-size: 13px; color: var(--ux-soft) }
+@media (max-width: 768px) {
+  .ux2 :is(.comparison-hint,.archive-count,.sort-label,.history-meta,.intro-text,.roster-period,.rank-current small) { font-size: 14px; line-height: 1.5 }
+  .ux2 .section-jumps a { padding-inline: 10px }
+  .ux2 .ux-bottom :is(button,a) { font-size: 12px }
+  .ux2 .rank-current { margin-top: 12px; padding: 12px }
+  .ux2 .rank-current .db-ring { width: 72px }
+  .ux2 .ranked-options select { min-height: 44px; font-size: 16px }
+}
+
+.ux2 .club-periods dd.muted { margin-top: 5px; line-height: 1.3 }
+.ux2 .club-periods dd.muted small { font-size: 13px; font-weight: 400; letter-spacing: normal }
+@media (max-width: 800px) {
+  .ux2 [data-view] .club-periods > div:nth-child(n+3) {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    column-gap: 12px;
+    align-items: center;
+    text-align: left;
+    padding: 10px 14px;
+  }
+  .ux2 .club-periods dd:first-of-type { justify-self: end; margin: 0 }
+  .ux2 .club-periods dd.muted { grid-column: 1/-1; font-size: 14px }
+}
+
+.ux2 :is(.ux-rail,.ux-dialog) nav .ux-group { margin:16px 14px 6px; font-size:12px }
+.ux2 .ux-rail nav a { min-height:40px; margin-block:1px }
+.ux2 .ux-dialog nav a { min-height:44px; margin-block:2px }
+.ux2 .ux-bottom :is(button,a) { min-width:0; overflow-wrap:anywhere; text-align:center }
+@media(max-width:1090px) {
+  .ux2 .site-footer a { display:inline-flex; align-items:center; min-height:44px }
+  .ux2 .ux-bottom a[aria-label] { color:#dec7ff; line-height:1.15; text-wrap:balance }
+  .ux2 .ux-bottom:has(a[aria-label]) :is(button,a) { justify-content:flex-start; padding-top:9px }
+}

@@ -9,11 +9,11 @@ from app.battle_archive import RANKED_BATTLE_TYPES
 from app.battle_stats import BattleResults, battle_outcome, brawler_picks
 from app.accounts import read_primary_tags
 from app.clubs import preferences, utcnow
-from app.config import ConfigurationError, load_automatic_config
+from app.config import withdrawn, ConfigurationError, load_automatic_config
 from app.presentation import as_dict, battle_mode, present_mode, text_or
 from app.sqlite_backup import open_read_only
 from app.trophy_chart import present_trophy_chart
-from app.trophy_history import AccountTrophyHistory, TrophyPoint
+from app.trophy_history import TrophyPoint, select_account_trophy_period
 
 
 def tables(db):
@@ -28,7 +28,7 @@ def individual_tags(path):
         legacy = None
     if legacy:
         tags.add(legacy)
-    return tags
+    return {tag for tag in tags if not withdrawn(tag)}
 
 
 def club_admin(path):
@@ -41,7 +41,7 @@ def club_admin(path):
                 (SELECT tag,max(observed) FROM club_snapshots GROUP BY tag)
             """):
                 if tag in tags:
-                    unique.update(m["tag"] for m in json.loads(payload)["members"])
+                    unique.update(roster(json.loads(payload)))
     return len(tags), len(unique), len(unique & individual_tags(path))
 
 
@@ -57,7 +57,7 @@ def observations(path, tag):
 
 
 def roster(club):
-    return {m["tag"]: m for m in club["members"]}
+    return {m["tag"]: m for m in club["members"] if not withdrawn(m["tag"])}
 
 
 def membership(points, *, limit=30):
@@ -141,12 +141,12 @@ def report(path, club, points, days, now=None):
     tracked = individual_tags(path)
     members = {tag: dict(m, tracked=tag in tracked, games=0, results=Counter(), rank="", elo=None,
                          prestige=None, delta=None, dates=seen.get(tag)) for tag, m in roster(club).items()}
-    changes = {}
-    for duration in (1, 7, 30):
-        cutoff = now - timedelta(days=duration)
-        ref = next((c for c, t in reversed(points) if t <= cutoff), None)
-        changes[duration] = points[-1][0]["trophies"] - ref["trophies"] if ref and points[-1][1] > cutoff else None
-    window = [(c, t) for c, t in points if start <= t <= now]
+    samples = tuple(TrophyPoint(t, c["trophies"]) for c, t in points)
+    periods = {n: select_account_trophy_period(samples, days=n, now=now) for n in (1, 7, 30)}
+    changes = {n: period.variation.delta for n, period in periods.items()}
+    history = periods[days]
+    window = [(dict(c, members=list(roster(c).values())), t) for c, t in points
+              if history.points and history.points[0].recorded_at <= t <= now]
     if len(window) >= 2:
         first, last = roster(window[0][0]), roster(window[-1][0])
         for tag in first.keys() & last.keys() & members.keys():
@@ -154,12 +154,12 @@ def report(path, club, points, days, now=None):
     totals, groups = player_data(path, members, start, now)
     rows = list(members.values())
     for row in rows:
-        row["rate"] = BattleResults.from_counts(row.pop("results")).winrate
+        results = BattleResults.from_counts(row.pop("results"))
+        row.update(rate=results.winrate, decisive=results.decisive)
     measured = sorted((m for m in rows if m["delta"] is not None), key=lambda m: -m["delta"])
-    history = AccountTrophyHistory(tuple(TrophyPoint(t, c["trophies"]) for c, t in window))
     return dict(members=rows, totals=totals, groups=groups, changes=changes, events=events,
                 ranks=Counter(m["rank"] for m in rows if m["rank"]), tracked=sum(m["tracked"] for m in rows),
                 active=sum(m["games"] > 0 for m in rows), games=sum(m["games"] for m in rows),
                 leaders=[m for m in measured if m["delta"] > 0], down=sum(m["delta"] < 0 for m in measured),
                 measured=len(measured), history=history, chart=present_trophy_chart(history.points),
-                window=window, seen=seen)
+                window=window, seen=seen, periods=periods)

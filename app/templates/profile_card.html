@@ -1,4 +1,5 @@
 <section class="profile-card" aria-labelledby="profile-title">
+  {% if searched_tag %}<div class="profile-overview">{% endif %}
   <div class="profile-identity">
     {{ game_icon(avatar_url, profile.name if profile and profile.name else "Joueur", 68) }}
     <div>
@@ -15,6 +16,13 @@
       <p class="player-tag">{{ searched_tag or (profile.tag if profile else (player_tag or 'Ton tag apparaîtra ici')) }}</p>
     </div>
   </div>
+  {% if searched_tag %}
+    <nav class="player-shortcuts" aria-label="Statistiques de {{ profile.name }}">
+      <a class="ranked-reset searched-brawlers-link" href="{{ url_for('searched_brawler_roster', tag=searched_tag[1:]).path }}">{{ 'Mes brawlers' if signed_in_account and signed_in_account.primary_tag == searched_tag else 'Ses brawlers' }}</a>
+      {{ public_stats_links(searched_tag) }}
+    </nav>
+  </div>
+  {% endif %}
   {% set history_url = url_for('public_account_trophy_history', tag=searched_tag[1:]).path
       if searched_tag else player_url('account_trophy_history') %}
   {% if overview is defined %}

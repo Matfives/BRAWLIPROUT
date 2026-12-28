@@ -1,6 +1,14 @@
 # BSTracker — Project context
 
-> Document de transmission pour les développeurs et assistants IA (Codex, ChatGPT). Mise à jour locale du 26 décembre 2026. Ce document synthétise l'historique du projet ; le code, les tests et la configuration réellement présents dans le dépôt restent la source de vérité. Les éléments non vérifiés ne doivent pas être considérés comme implémentés.
+> Document de transmission pour les développeurs et assistants IA (Codex, ChatGPT). Mise à jour locale du 27 décembre 2026. Ce document synthétise l'historique du projet ; le code, les tests et la configuration réellement présents dans le dépôt restent la source de vérité. Les éléments non vérifiés ne doivent pas être considérés comme implémentés.
+
+## Product UX V2 · 27 décembre 2026 · Branche locale
+
+- Worktree indépendant `bstracker-product-ux-v2`, branche `feature/product-ux-v2` depuis `ef8747c`. [Rapport, inventaire et recette](docs/product-ux-v2/README.md) · [Comparaison des écrans](docs/product-ux-v2/galerie.html). Aucun changement déployé.
+- Recherche et favoris sur `/`, identité publique sur `/joueurs/{tag}` et suivi personnel sur `/tableau-de-bord`. Le journal personnel Classé est paginé sur toutes les entrées. Les variations utilisent les dates réelles et le dernier succès complet reste en mémoire.
+- Retrait contrôlé au moment de la présentation des données individuelles, y compris les membres et partenaires. Préserver `BRAWL_WITHDRAWN_TAGS` à chaque restauration. Ne jamais transmettre de données brutes au bot. Le rapport détaille les contrôles à répéter avant toute diffusion.
+- Un remplacement de profil vérifie en transaction le profil courant, la session Streaming et la source OBS. Les formulaires nécessitant un consentement supplémentaire utilisent une preuve liée à cet état.
+- Pas de migration, de changement de fréquence, d’activation Umami ou d’API Discord.
 
 ## BSTracker · Candidat local avant lancement
 

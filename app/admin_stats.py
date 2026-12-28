@@ -7,6 +7,7 @@ from contextlib import closing, contextmanager
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
+from app.config import withdrawn
 from app.battle_archive import _is_ranked_battle
 from app.battle_types import is_trophy_battle
 from app.presentation import PARIS, as_dict, battle_mode
@@ -101,7 +102,7 @@ def read_overview(path, now):
         '''))
         return {
             'growth': accounts,
-            'tags': tags,
+            'tags': {tag: n for tag, n in tags.items() if not withdrawn(tag)},
             'archives': archive_stats(db),
             'archived_daily': daily_counts(db, 'battles', 'archived_at', now, days=1),
             'favorite_count': count(db, 'brawliprout_favorites'),
@@ -110,6 +111,7 @@ def read_overview(path, now):
 
 def read_accounts(path, query, verification, tracking, order, page, now):
     with snapshot(path) as db:
+        db.create_function('withdrawn', 1, withdrawn)
         db.create_function('casefold', 1, str.casefold, deterministic=True)
         fields = columns(db, 'brawliprout_accounts')
         email = 'a.email' if 'email' in fields else 'NULL'
@@ -118,8 +120,8 @@ def read_accounts(path, query, verification, tracking, order, page, now):
         conditions, params = [], {'now': int(now.timestamp())}
         if query:
             conditions.append(f'''(instr(casefold(COALESCE({email}, '')), :query) > 0
-                OR instr(casefold(COALESCE(a.primary_name, '')), :query) > 0
-                OR instr(lower(COALESCE(a.primary_tag, '')), :query) > 0
+                OR NOT withdrawn(a.primary_tag) AND instr(casefold(COALESCE(a.primary_name, '')), :query) > 0
+                OR NOT withdrawn(a.primary_tag) AND instr(lower(COALESCE(a.primary_tag, '')), :query) > 0
                 OR instr(lower(a.username), :query) > 0)''')
             params['query'] = query.casefold()
         if verification != 'all':
@@ -143,7 +145,8 @@ def read_accounts(path, query, verification, tracking, order, page, now):
         order_by = 'activity' if order == 'activity' else 'registered_at'
         rows = db.execute(f'''
             SELECT a.id, a.username, {email} AS email, ({verified}) AS verified,
-                   {created} AS registered_at, a.primary_tag, a.primary_name,
+                   {created} AS registered_at, CASE WHEN NOT withdrawn(a.primary_tag) THEN a.primary_tag END AS primary_tag,
+                   CASE WHEN NOT withdrawn(a.primary_tag) THEN a.primary_name END AS primary_name,
                    s.activity, s.login, {favorites} AS favorites
             FROM brawliprout_accounts a {join} {where}
             ORDER BY {order_by} DESC NULLS LAST, a.id ASC LIMIT :limit OFFSET :offset

@@ -86,8 +86,11 @@
       else {
         const change = element("strong",(delta>0?"+":"")+number(delta));
         change.className = delta<0 ? "loss" : delta===0 ? "flat" : "";
-        const first = samples[0][2].slice(0,5), last = samples.at(-1)[2].slice(0,5);
-        range.replaceChildren(change," · "+first+" – "+last);
+        const first = samples[0][2], last = samples.at(-1)[2];
+        range.replaceChildren(change," · "+first+" – "+last+(chart.coverage ? " · "+chart.coverage : ""));
+      }
+      if (samples.some((point, i) => i && point[3] > samples[i-1][3] + 1)) {
+        range.append(" · Jours sans relevé : dernier total prolongé");
       }
       const body = find("#db-readings tbody");
       body.replaceChildren();
@@ -111,7 +114,7 @@
 
     window.brawlCharts.scrub(plot,cursor,()=>coords,select);
     segment("days",period);
-    period(30);
+    period(7);
     new ResizeObserver(draw).observe(plot);
   }
 
@@ -129,7 +132,7 @@
       find('[data-open="db-mode-table"]').disabled=!rows.length;
       if (count < 3) {
         panel.classList.add("sparse");
-        panel.append(element("p",rows.length ? "Trois modes avec résultats décisifs sont nécessaires au radar." : "Aucune partie archivée sur cette période."));
+        panel.append(element("p",rows.length ? "Il faut trois modes avec au moins cinq résultats décisifs chacun. Tous les modes restent dans Résultats." : "Aucune partie archivée sur cette période."));
         for (const row of available) {
           const label = row.cells[0].cloneNode(true);
           const line = element("div");

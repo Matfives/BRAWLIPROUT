@@ -27,7 +27,7 @@
       </thead>
       <tbody role="rowgroup">
         {% for row in rows %}
-        {% set query = dict(ranked_query, mode=row.mode, map=row.name) if is_map else dict(ranked_query, mode=row.mode) %}
+        {% set query = dict(ranked_query, mode=row.mode, map=row.name) if is_map else dict(ranked_query, mode=row.mode, map=filters.map_name if filters.mode == row.mode else '') %}
         <tr role="row">
           <th scope="row" role="rowheader" {{ sort_key(row.name) }}>
             <div class="ranked-location">

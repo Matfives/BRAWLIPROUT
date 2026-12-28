@@ -26,7 +26,7 @@ def test_real_page_with_mock_api(client_factory, caplog):
     assert "MORTIS" not in response.text
     assert "05/12/2026" in response.text
     assert "15:52" in response.text  # UTC + 1 en décembre.
-    for label in ("Brawlball", "Backyard Bowl", "Victoire", "Défaite", "Égalité", "3e place", "1re place", "+8", "-7", "+0"):
+    for label in ("Brawl Ball", "Backyard Bowl", "Victoire", "Défaite", "Égalité", "3e place", "1re place", "+8", "-7", "+0"):
         assert label in response.text
     assert 'method="get" action="/local/tableau-de-bord"' in response.text
     assert "Actualiser" in response.text

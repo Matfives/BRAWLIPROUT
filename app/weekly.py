@@ -14,6 +14,7 @@ from app.club_stats import individual_tags, membership, player_data, roster, tab
 from app.presentation import as_dict, integer_or_none, text_or
 from app.ranked_stats import RankedFilters, summarize_entries
 from app.sqlite_backup import open_read_only
+from app.trophy_history import TrophyPoint, select_account_trophy_period
 
 PARIS = ZoneInfo("Europe/Paris")
 UTC = timezone.utc
@@ -57,7 +58,7 @@ def week_options(db, names, tag, kind):
 
 
 def local(stamp):
-    return stamp.astimezone(PARIS).strftime("%d/%m à %Hh%M")
+    return stamp.astimezone(PARIS).strftime("%d/%m/%Y à %Hh%M")
 
 
 def series(points, start, stop):
@@ -77,6 +78,15 @@ def series(points, start, stop):
         lines[-1].append([round(x, 1), round(y, 1)])
     return dict(first=a[1], last=b[1], delta=b[1]-a[1] if b[0] > a[0] else None,
                 span=span, lines=[line for line in lines if line])
+
+
+def trophy_series(points, start, stop):
+    """Le lundi borne les matchs. La référence garde sa date, même avant le lundi."""
+    history = select_account_trophy_period(tuple(TrophyPoint(t, v) for t, v in points), cutoff=start)
+    samples = [(point.recorded_at, point.trophies) for point in history.points]
+    result = series(samples, min(start, samples[0][0]) if samples else start, stop)
+    result.update(delta=history.variation.delta, coverage=history.coverage)
+    return result
 
 
 def best(rows, minimum):
@@ -151,14 +161,21 @@ def player_week(db, names, tag, kind, start, stop, minimum):
         def readings(table):
             if table not in names:
                 return []
-            return [(datetime.fromisoformat(t), v) for t, v in db.execute(f"""
+            samples = [(datetime.fromisoformat(t), v) for t, v in db.execute(f"""
                 SELECT recorded_at,trophies FROM {table} WHERE player_tag=?
                 AND recorded_at>=? AND recorded_at<? ORDER BY recorded_at""", params)]
+            if any(v is not None for _, v in samples) and not any(t == start and v is not None for t, v in samples):
+                previous = db.execute(f"""SELECT recorded_at,trophies FROM {table}
+                    WHERE player_tag=? AND recorded_at<? AND trophies IS NOT NULL
+                    ORDER BY recorded_at DESC,rowid DESC LIMIT 1""", (tag, lo)).fetchone()
+                if previous:
+                    samples.insert(0, (datetime.fromisoformat(previous[0]), previous[1]))
+            return samples
         points = readings(TROPHIES)
         prestige = readings(PRESTIGE)
-        result.update(prestige=series(prestige, start, stop), **trophy_highlights(items, tag))
+        result.update(prestige=trophy_series(prestige, start, stop), **trophy_highlights(items, tag))
         result["observed"] = bool(prestige)
-    curve = series(points, start, stop)
+    curve = (series if kind == "classe" else trophy_series)(points, start, stop)
     if result.get("reset"):
         curve.update(delta=None, lines=[])
     result.update(curve=curve, available=bool(items or points or result.get("observed")))
@@ -178,6 +195,8 @@ def club_week(db, names, path, tag, start, stop, minimum):
     prior = [(json.loads(raw), datetime.fromisoformat(t)) for t, raw in reversed(previous)]
     _, events = membership(prior + points, limit=None)
     changes = Counter(label for t, _, label in events if t >= start)
+    if prior and points[0][1] > start:
+        points.insert(0, prior[-1])
     club = points[-1][0]
     first, last = roster(points[0][0]), roster(club)
     members = {k: dict(games=0, results=Counter()) for k in last}
@@ -188,7 +207,7 @@ def club_week(db, names, path, tag, start, stop, minimum):
                    - sum(first[k]["trophies"] for k in first.keys() - last.keys()))
     badge = club.get("badgeId")
     return dict(available=True, name=club["name"], badge=badge, count=len(last),
-                curve=series([(t, c["trophies"]) for c, t in points], start, stop),
+                curve=trophy_series([(t, c["trophies"]) for c, t in points], start, stop),
                 active=sum(m["games"] > 0 for m in members.values()),
                 tracked=len(individual_tags(path) & last.keys()), totals=totals,
                 joined=changes["Arrivée"], left=changes["Départ confirmé"],
@@ -199,6 +218,9 @@ def club_week(db, names, path, tag, start, stop, minimum):
 
 
 def recap(path, tag, kind, day, now, minimum=5):
+    from app.config import withdrawn
+    if kind != "club" and withdrawn(tag):
+        return {}
     current = monday(now)
     start, stop = bounds(day)
     stop = min(stop, now.astimezone(UTC) + timedelta(microseconds=1))

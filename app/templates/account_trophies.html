@@ -42,6 +42,8 @@
     <div>
       <dt>Variation sur la période</dt>
       <dd>{{ trophy_variation(history.variation) }}</dd>
+      {% if history.variation.delta is not none %}<dd class="account-trophy-date">Du {{ history.points[0].recorded_at | paris_datetime }} au {{ latest.recorded_at | paris_datetime }}</dd>{% endif %}
+      {% if history.coverage %}<dd class="account-trophy-date">{{ history.coverage }}</dd>{% endif %}
     </div>
     {% if ux_v2 %}
     {% set peak = history.points | rejectattr('trophies','none') | max(attribute='trophies') %}

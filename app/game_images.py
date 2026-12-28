@@ -5,7 +5,7 @@ import re
 import sqlite3
 from contextlib import closing
 
-from app.config import ConfigurationError, normalize_tag
+from app.config import withdrawn, ConfigurationError, normalize_tag
 from app.presentation import as_dict
 from app.sqlite_backup import open_read_only
 
@@ -72,6 +72,8 @@ def cached_icon(request, tag):
 
 
 def member_icon(collector, tag):
+    if withdrawn(tag):
+        return None
     return game_image("profile-icons", collector.clubs.member_icons.get(tag))
 
 

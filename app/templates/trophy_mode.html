@@ -13,7 +13,7 @@
   {% endif %}
   <nav class="mode-breadcrumb" aria-label="Fil d’Ariane">
     <ol role="list">
-      <li><a class="brawler-link" href="{{ player_url('trophy_modes') }}">Modes</a></li>
+      <li><a class="brawler-link" href="{{ player_url('trophy_modes') }}{% if mode_label and (filters.period != 'all' or filters.brawler or filters.showdown_format) %}?{{ params|urlencode }}{% endif %}">Modes</a></li>
       {% if map_detail and mode_label %}
       <li><span aria-hidden="true">›</span><a class="brawler-link" href="{{ mode_url }}?{{ params | urlencode }}">{{ mode_label }}</a></li>
       {% endif %}

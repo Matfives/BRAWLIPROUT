@@ -74,6 +74,7 @@ class TrophyVariation:
 class AccountTrophyHistory:
     points: tuple[TrophyPoint, ...] = ()
     variation: TrophyVariation = TrophyVariation()
+    coverage: str = ""
 
     @property
     def latest(self) -> TrophyPoint | None:
@@ -200,26 +201,38 @@ def _cutoff(days: int, now: datetime | None) -> str:
 
 
 def select_account_trophy_period(
-    points: tuple[TrophyPoint, ...], *, days: int | None = 7, now: datetime | None = None
+    points: tuple[TrophyPoint, ...], *, days: int | None = 7, now: datetime | None = None,
+    cutoff: datetime | None = None,
 ) -> AccountTrophyHistory:
+    if now is not None:
+        points = tuple(point for point in points if point.recorded_at <= now)
     complete = [index for index, point in enumerate(points) if point.trophies is not None]
     if not complete:
         return AccountTrophyHistory()
 
     reference = None
-    if days is not None:
+    if cutoff is None and days is not None:
         cutoff = (now or datetime.now(timezone.utc)).astimezone(timezone.utc) - timedelta(days=days)
+    if cutoff is not None:
         reference = next((i for i in reversed(complete) if points[i].recorded_at <= cutoff), None)
     start = reference if reference is not None else complete[0]
     end = complete[-1]
     variation = TrophyVariation(first_reading=len(complete) == 1)
     first, last = points[start], points[end]
-    if start < end and first.trophies is not None and last.trophies is not None:
+    if first.recorded_at < last.recorded_at and first.trophies is not None and last.trophies is not None:
         variation = TrophyVariation(
             delta=last.trophies - first.trophies,
             since=first.recorded_at if reference is None else None,
         )
-    return AccountTrophyHistory(points[start:], variation)
+    coverage = ""
+    if cutoff is not None:
+        if last.recorded_at < cutoff:
+            coverage = "Aucun relevé complet sur la période"
+        elif first.recorded_at > cutoff:
+            coverage = "Période partielle"
+        elif first.recorded_at < cutoff:
+            coverage = "Référence antérieure à la période"
+    return AccountTrophyHistory(points[start:], variation, coverage)
 
 
 def read_account_trophy_history(

@@ -13,7 +13,7 @@ from time import monotonic, time
 
 from app.accounts import _digest
 from app.brawl_api import BrawlAPIError, BrawlClient
-from app.config import ConfigurationError, Settings, normalize_tag, _read_local_env
+from app.config import withdrawn, ConfigurationError, Settings, normalize_tag, _read_local_env
 from app.sqlite_backup import CLUB_SCHEMA, open_read_only
 
 
@@ -179,7 +179,7 @@ class ClubService:
             for member in raw["members"]:
                 icon = member.get("icon")
                 ident = icon.get("id") if isinstance(icon, dict) else None
-                if type(ident) is int and ident > 0:
+                if type(ident) is int and ident > 0 and not withdrawn(member["tag"]):
                     self.member_icons[member["tag"]] = ident
                     self.member_icons.move_to_end(member["tag"])
                     if len(self.member_icons) > 256 * 30:

@@ -15,7 +15,7 @@ from app.account_pages import current_session, read_account_form, require_csrf
 from app.club_stats import club_admin
 from app.admin_access import is_admin
 from app.admin_stats import database_sizes, read_accounts, read_data, read_overview
-from app.config import ConfigurationError, load_player_tag
+from app.config import ConfigurationError, load_player_tag, withdrawn
 from app.presentation import PARIS, present_mode
 from app.streaming import studio_router
 
@@ -71,6 +71,8 @@ def _scheduled_tags(tags):
     try:
         legacy = load_player_tag()
     except ConfigurationError:
+        legacy = None
+    if withdrawn(legacy):
         legacy = None
     scheduled = set(tags)
     if legacy:
