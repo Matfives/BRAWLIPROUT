@@ -1,4 +1,5 @@
 import argparse
+import contextlib
 import asyncio
 import json
 from pathlib import Path
@@ -34,11 +35,30 @@ async def preview(command, tags, page, period, sort, output):
     print(json.dumps(embed.to_dict(), ensure_ascii=False, indent=2))
 
 
+async def heartbeat(bot, api):
+    while True:
+        marker = Path("/tmp/bstracker-ready")
+        if bot.is_ready() and await api.ready():
+            marker.touch()
+        else:
+            marker.unlink(missing_ok=True)
+        await asyncio.sleep(10)
+
+
 async def connect(settings):
     async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar(), auto_decompress=False) as session:
         api = InternalAPI(session, settings.origin, settings.api_token)
-        async with Bot(Service(api), settings.site, settings.guild) as bot:
-            await bot.start(settings.discord_token)
+        if not await api.ready():
+            raise RuntimeError("API indisponible")
+        async with Bot(Service(api), settings.site, settings.guild, allowed=settings.allowed) as bot:
+            task = asyncio.create_task(heartbeat(bot, api)) if settings.origin == "http://app:8000" else None
+            try:
+                await bot.start(settings.discord_token)
+            finally:
+                if task:
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await task
 
 
 def main():

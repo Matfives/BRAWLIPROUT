@@ -5,6 +5,7 @@ import re
 import secrets
 from collections import deque
 from contextlib import closing
+from pathlib import Path
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 
@@ -67,18 +68,24 @@ def valid(command, params):
 
 @router.get("/internal/discord/v1/{command}", include_in_schema=False)
 def discord_read(command: str, request: Request):
-    key = os.environ.get("BSTRACKER_API_TOKEN", "")
+    path = os.getenv("BSTRACKER_API_TOKEN_FILE")
+    try:
+        key = Path(path).read_text(encoding="ascii").strip() if path else os.getenv("BSTRACKER_API_TOKEN", "")
+    except (OSError, UnicodeError):
+        return Response(status_code=404, headers=HEADERS)
     if (
         len(key) < 32
         or not key.isascii()
         or not key.isprintable()
         or request.headers.get("x-bstracker-internal") != "discord-v1"
-        or command not in COMMANDS
+        or (command != "health" and command not in COMMANDS)
     ):
         return Response(status_code=404, headers=HEADERS)
     auth = request.headers.getlist("authorization")
     if len(auth) != 1 or not secrets.compare_digest(auth[0].encode(), ("Bearer " + key).encode()):
         return Response(status_code=401, headers=HEADERS)
+    if command == "health":
+        return Response(status_code=204, headers=HEADERS)
     params = request.query_params
     if not valid(command, params):
         return Response(status_code=400, headers=HEADERS)

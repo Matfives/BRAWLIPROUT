@@ -25,8 +25,23 @@ class SettingsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Settings.load()
 
+    def test_private_origin_and_servers(self):
+        env = dict(BSTRACKER_API_ORIGIN="http://app:8000", BSTRACKER_API_TOKEN="sample-b" * 5,
+                   DISCORD_TOKEN="sample-d", DISCORD_ALLOWED_GUILDS="12,13,12")
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaises(ValueError):
+                Settings.load()
+            os.environ["BSTRACKER_PRIVATE_DOCKER"] = "1"
+            self.assertEqual(Settings.load().allowed, (12, 13))
+            for key, value in (("DISCORD_ALLOWED_GUILDS", ""), ("DISCORD_ALLOWED_GUILDS", "0"),
+                               ("DISCORD_TEST_GUILD", "11"), ("BSTRACKER_API_TOKEN", "short"),
+                               ("BSTRACKER_API_ORIGIN", "http://app:8000.example.invalid"),
+                               ("BSTRACKER_API_ORIGIN", "http://localhost:8000")):
+                with patch.dict(os.environ, {key: value}), self.assertRaises(ValueError):
+                    Settings.load()
+
     def test_explicit_config(self):
-        env = dict(BSTRACKER_API_ORIGIN="https://internal.invalid:8443/", BSTRACKER_API_TOKEN="sample-b",
+        env = dict(BSTRACKER_API_ORIGIN="https://internal.invalid:8443/", BSTRACKER_API_TOKEN="sample-b" * 5,
                    DISCORD_TOKEN="sample-d", DISCORD_TEST_GUILD="123", BSTRACKER_SITE="https://brawliprout.fr")
         with patch.dict(os.environ, env, clear=True):
             cfg = Settings.load()
@@ -66,6 +81,14 @@ class HTTP(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.session.close()
         await self.server.close()
+
+    async def test_health(self):
+        self.payload = b""
+        for code in (204, 401, 404, 302, 503):
+            self.status = code
+            self.assertEqual(await self.api.ready(), code == 204)
+        self.assertEqual(len(self.calls), 5)
+        self.assertTrue(all(call[1] == "/internal/discord/v1/health" for call in self.calls))
 
     async def test_get_only_one_call_for_both_players(self):
         self.payload = await Demo().read("comparer", (PLAYER, OTHER))

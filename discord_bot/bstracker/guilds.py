@@ -95,7 +95,7 @@ def register_config(bot):
     async def perform(interaction, action, value=None):
         try:
             guild = interaction.guild_id
-            if (not guild or (bot.guild and guild != bot.guild) or not interaction.permissions.manage_guild):
+            if (not bot.permits(guild) or not interaction.permissions.manage_guild):
                 raise UserError("La permission Gérer le serveur est nécessaire.")
             if action in ("ajouter", "retirer"):
                 if value.guild_id != guild or value.type != discord.ChannelType.text:

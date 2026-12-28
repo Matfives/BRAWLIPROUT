@@ -52,7 +52,7 @@ class Pager(discord.ui.View):
 
 
 class Bot(discord.Client):
-    def __init__(self, service: Service, site: str, guild=None, store=None):
+    def __init__(self, service: Service, site: str, guild=None, store=None, allowed=()):
         super().__init__(intents=discord.Intents.none(), allowed_mentions=NO_MENTIONS,
                          max_messages=None)
         self.service = service
@@ -60,6 +60,7 @@ class Bot(discord.Client):
         self.renderer = Renderer()
         self.site = site
         self.guild = guild
+        self.allowed = allowed
         self.tree = app_commands.CommandTree(self, allowed_contexts=app_commands.AppCommandContext(
             guild=True, dm_channel=False, private_channel=False))
         self.register()
@@ -71,14 +72,17 @@ class Bot(discord.Client):
 
     async def setup_hook(self):
         # Aucune publication globale automatique.
-        if self.guild:
-            target = discord.Object(id=self.guild)
+        for server in ((self.guild,) if self.guild else self.allowed):
+            target = discord.Object(id=server)
             self.tree.copy_global_to(guild=target)
             await self.tree.sync(guild=target)
 
+    def permits(self, guild):
+        return bool(guild and (guild == self.guild if self.guild else not self.allowed or guild in self.allowed))
+
     def policy(self, interaction):
         guild = interaction.guild_id
-        if not guild or (self.guild and self.guild != guild):
+        if not self.permits(guild):
             raise UserError("Commande indisponible ici.")
         return self.store.read(guild)
 
@@ -86,6 +90,8 @@ class Bot(discord.Client):
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             public = False
+            if not self.permits(interaction.guild_id):
+                raise UserError("Commande indisponible ici.")
             if command != "aide":
                 policy = self.policy(interaction)
                 public = policy.allows_public(interaction.channel_id, private)
@@ -105,6 +111,13 @@ class Bot(discord.Client):
         guild, user = interaction.guild_id, interaction.user.id
         view = None
         try:
+            def check_permissions():
+                perms = interaction.app_permissions
+                if not (perms.view_channel and perms.send_messages and perms.embed_links
+                        and (query.command in ("aide", "historique") or perms.attach_files)):
+                    raise UserError("Permissions du bot insuffisantes.")
+
+            check_permissions()
             if query.command != "aide":
                 allowed = self.policy(interaction).allows_public(interaction.channel_id, not public)
                 if public and not allowed:
@@ -116,6 +129,8 @@ class Bot(discord.Client):
             embed = render(query.command, data, self.site, page)
             images = []
             if query.command not in ("aide", "historique"):
+                if self.policy(interaction).allows_public(interaction.channel_id, not public) != public:
+                    raise UserError("La visibilité du salon a changé.")
                 images = await self.renderer.create(query, data, page)
                 # Courte fenêtre de rendu. Refuser toute modification ou tout retrait.
                 if data != await self.service.execute(guild, user, query, index, recheck=True):
@@ -123,6 +138,7 @@ class Bot(discord.Client):
             if query.command != "aide":
                 if self.policy(interaction).allows_public(interaction.channel_id, not public) != public:
                     raise UserError("La visibilité du salon a changé.")
+            check_permissions()
             if count > 1:
                 view = Pager(self, query, guild, user, page, count, public)
         except UserError as exc:

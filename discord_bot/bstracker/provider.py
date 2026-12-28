@@ -57,6 +57,16 @@ class InternalAPI:
         self.headers = {"X-BSTracker-Internal": "discord-v1", "Authorization": f"Bearer {token}", "Cache-Control": "no-store",
                         "Accept": "application/json", "Accept-Encoding": "identity"}
 
+    async def ready(self):
+        try:
+            async with self.session.get(
+                self.base + "health", headers=self.headers, allow_redirects=False,
+                timeout=aiohttp.ClientTimeout(total=3),
+            ) as response:
+                return response.status == 204
+        except (TimeoutError, aiohttp.ClientError):
+            return False
+
     async def read(self, command, tags, **options):
         if command not in SCHEMAS:
             raise Unavailable

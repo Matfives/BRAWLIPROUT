@@ -35,6 +35,25 @@ class Community(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(obj.response.send_message.await_args.kwargs["ephemeral"])
         return obj.response.send_message.await_args.args[0]
 
+    async def test_beta_servers(self):
+        self.bot.allowed = (12, 13)
+        self.bot.tree.sync = AsyncMock()
+        await self.bot.setup_hook()
+        self.assertEqual([call.kwargs["guild"].id for call in self.bot.tree.sync.await_args_list], [12, 13])
+        self.assertIn("permission", await self.admin("voir"))
+        for cmd, args in [("aide", ()), ("profil", (PLAYER,))]:
+            self.assertIn("indisponible", output(await self.invoke(cmd, *args))["embed"].description)
+
+    async def test_missing_image_permission(self):
+        self.store.change(11, "ajouter", 123)
+        obj = interaction()
+        obj.app_permissions = discord.Permissions(view_channel=True, send_messages=True, embed_links=True)
+        self.bot.renderer.create = AsyncMock()
+        await self.invoke("profil", PLAYER, obj=obj)
+        self.bot.renderer.create.assert_not_awaited()
+        obj.followup.send.assert_not_awaited()
+        self.assertIn("Permissions", output(obj)["embed"].description)
+
     async def test_admin_permissions_and_persistence(self):
         target = Mock(guild_id=11, id=123, type=discord.ChannelType.text)
         self.assertIn("permission", await self.admin("ajouter", target, allow=False))
