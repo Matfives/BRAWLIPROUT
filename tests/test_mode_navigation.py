@@ -65,7 +65,8 @@ def test_modes_group_all_showdown_formats_and_count_only_distinct_played_maps(cl
 
     showdown = client.get("/local/modes/showdown").context["report"]
     assert (showdown.totals.entries, showdown.totals.net_trophies) == (5, 21)
-    assert showdown.totals.results.winrate is None
+    assert showdown.totals.results == survivor.results
+    assert survivor.results.winrate == 75 and survivor.results.draws == 1
     assert [(row.name, row.totals.entries, row.map_ids) for row in showdown.maps] == [
         ("Skull Creek", 4, (15000944, 15000945, 15000946)),
         ("Double Trouble", 1, (15000965,)),
@@ -142,7 +143,7 @@ def test_mode_links_and_breadcrumb_restore_period_brawler_and_format(client_fact
     params = {"period": "7", "brawler": str(COLT["id"]), "format": "duo"}
     mode = client.get("/local/modes/showdown", params=params)
     assert 'src="/cartes/apercu/15000945.webp"' in mode.text
-    assert "Taux de victoire" not in mode.text
+    assert "Taux de victoire" in mode.text and "100 % · 1/1" in mode.text
     assert "Bilan du mode" in mode.text and "Cartes jouées" in mode.text
     links = _map_links(mode.text)
     assert list(links) == ["Skull Creek"]

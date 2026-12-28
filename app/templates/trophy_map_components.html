@@ -32,11 +32,11 @@
   {% endif %}
 {%- endmacro %}
 
-{% macro map_metrics(totals, show_winrate) -%}
+{% macro map_metrics(totals) -%}
   <dl class="map-metrics">
     <div><dt>Parties</dt><dd>{{ totals.entries | format_number }}</dd></div>
     <div><dt>Trophées nets</dt><dd>{{ trophy_gain(totals) }}</dd></div>
-    {% if show_winrate %}<div><dt>Taux de victoire</dt><dd>{{ winrate(totals.results) }}
-      {% if ux_v2 and totals.results.decisive >= 5 %}<meter class="win-meter" min="0" max="100" value="{{ totals.results.winrate }}" aria-hidden="true"></meter>{% endif %}</dd></div>{% endif %}
+    <div><dt>Taux de victoire</dt><dd>{{ winrate(totals.results) }}
+      {% if ux_v2 and totals.results.decisive >= 5 %}<meter class="win-meter" min="0" max="100" value="{{ totals.results.winrate }}" aria-hidden="true"></meter>{% endif %}</dd></div>
   </dl>
 {%- endmacro %}

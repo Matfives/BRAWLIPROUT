@@ -118,7 +118,7 @@ def player_data(path, members, start, end, *, profiles=True):
                     members[tag]["games"] += 1
                     if battle.get("type") not in RANKED_BATTLE_TYPES:
                         continue
-                    outcome = battle_outcome(battle)
+                    outcome = battle_outcome(battle, event)
                     members[tag]["results"][outcome] += 1
                     total[outcome] += 1
                     for name in {name or ident for ident, name in brawler_picks(battle, tag)}:

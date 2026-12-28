@@ -38,7 +38,7 @@ def test_calendar():
 def test_results(archive_path):
     games = [game(START + timedelta(minutes=i)) for i in range(4)]
     unknown = game(START + timedelta(hours=1), result=None)
-    unknown["battle"].update(mode="soloShowdown", rank=1)
+    unknown["battle"].update(mode="soloShowdown")
     unknown["event"]["mode"] = "soloShowdown"
     save_battles(archive_path, TAG, games + [unknown, game(END), game(START-timedelta(seconds=1))])
     data = recap(archive_path, TAG, "trophees", DAY, END)
@@ -169,12 +169,13 @@ def test_partial_results_and_survivor(client_factory, archive_path):
     for i, outcome in enumerate(["victory"]*24 + ["defeat"]*13 + ["draw"] + [None]*152):
         item = game(START + timedelta(minutes=i), result=outcome)
         if outcome is None:
-            item["battle"].update(mode="soloShowdown", rank=1)
             item["event"]["mode"] = "soloShowdown"
+            if i == 38:
+                item["battle"]["rank"] = 1
         games.append(item)
     save_battles(archive_path, TAG, games)
     client, calls = client_factory()
     page = client.get(f"/recaps?tag=2ABC123&semaine={DAY}")
-    assert "38 sur 190" in page.text and "37 sur 190" in page.text
-    assert "64,9 %" in page.text and 'data-middle="—"' in page.text
-    assert page.context["totals"].unknown == 152 and not calls
+    assert "39 sur 190" in page.text and "38 sur 190" in page.text
+    assert 'data-rate="65,8 %" data-decisive="38"' in page.text and 'data-middle="—"' in page.text
+    assert page.context["totals"].unknown == 151 and not calls

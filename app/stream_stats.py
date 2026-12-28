@@ -38,7 +38,7 @@ def matches(db, tag, start, now):
             mode = "trophies"
         else:
             continue
-        yield key, mode, battle_outcome(battle)
+        yield key, mode, battle_outcome(battle, item.get("event"))
 
 
 def summarize(rows, mode, cursor, emit):

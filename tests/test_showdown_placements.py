@@ -53,7 +53,7 @@ def test_solo_example_counts_missing_ranks_in_volume_and_keeps_empty_places(arch
     assert (solo.format, solo.entries, solo.known) == ("solo", 5, 4)
     assert solo.counts == (2, 0, 0, 1, 0, 0, 0, 0, 0, 1)
     assert (solo.top_one, solo.top_four) == (2, 3)
-    assert solo.trio_wins is None and solo.trio_losses is None
+    assert solo.outcomes == {"victory": 3, "draw": 0, "defeat": 1}
 
 
 def test_keeps_the_map_total_and_distributes_team_ranks_by_format(archive_path):
@@ -73,8 +73,8 @@ def test_keeps_the_map_total_and_distributes_team_ranks_by_format(archive_path):
     assert solo_stats.counts[-1] == duo_stats.counts[-1] == 1
     assert duo_stats.counts == (0, 0, 0, 0, 1)
     assert trio_stats.counts == (1, 0, 1, 1)
-    assert (trio_stats.trio_wins, trio_stats.trio_losses, trio_stats.known) == (2, 1, 3)
-    assert duo_stats.trio_wins is None
+    assert trio_stats.outcomes == {"victory": 1, "draw": 1, "defeat": 1}
+    assert duo_stats.outcomes == {"victory": 0, "draw": 0, "defeat": 1}
 
     filtered = read_trophy_map_report(archive_path, PLAYER, TrophyMapFilters(showdown_format="duo"), now=NOW)
     assert [row.format for row in filtered.showdown_placements] == ["duo"]
@@ -114,7 +114,8 @@ def test_keeps_unknown_formats_and_nonstandard_trio_out_of_the_percentages(archi
     trio, = report.showdown_placements
     assert report.maps[0].totals.entries == 3
     assert report.showdown_unknown_format == 1
-    assert (trio.entries, trio.known, trio.trio_wins, trio.trio_losses) == (2, 0, 0, 0)
+    assert (trio.entries, trio.known) == (2, 0)
+    assert report.totals.results.unknown == 3
 
 
 def test_maps_page_renders_the_examples_after_opening_a_map(client_factory, archive_path):
@@ -142,7 +143,7 @@ def test_maps_page_renders_the_examples_after_opening_a_map(client_factory, arch
     assert "<dt>Top 4</dt><dd>3/4</dd>" in solo
     assert re.findall(r'<th scope="row">(\d+)\w+</th>', solo) == [str(rank) for rank in range(1, 11)]
     assert 'max="4" value="0"' in solo and "<td>0 %</td>" in solo and "<td>50 %</td>" in solo
-    assert "Victoires selon ta règle" not in solo
+    assert "Victoires · places 1 et 2" not in solo
 
     duo = client.get("/local/cartes", params={"map": "Skull Creek", "format": "duo"})
     assert 'src="/cartes/apercu/15000945.webp"' in duo.text
@@ -150,8 +151,9 @@ def test_maps_page_renders_the_examples_after_opening_a_map(client_factory, arch
 
     trio = client.get("/local/cartes", params={"map": "Skull Creek", "format": "trio"})
     assert 'id="placements-trio-title"' in trio.text and 'id="placements-duo-title"' not in trio.text
-    assert "Victoires selon ta règle : places 1 à 3</dt><dd>2/3</dd>" in trio.text
-    assert "Défaites selon ta règle : 4e place</dt><dd>1/3</dd>" in trio.text
+    assert "Victoires · places 1 et 2</dt><dd>1/3</dd>" in trio.text
+    assert "Égalités · 3e place</dt><dd>1/3</dd>" in trio.text
+    assert "Défaites · 4e place</dt><dd>1/3</dd>" in trio.text
     assert requests == []
 
 
