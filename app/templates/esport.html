@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% from "ux/components.html" import glyph %}
+{% from "game_icon.html" import game_icon %}
+{% block title %}Esport · {{ site_brand.name }}{% endblock %}
+{% block page_scripts %}<link rel="stylesheet" href="/static/esport.css">{% endblock %}
+{% block content %}
+{% set url = '/esport/o/' ~ org.slug if org else '/esport' %}
+{% macro fields(action, member=none) %}
+  <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+  <input type="hidden" name="action" value="{{ action }}">
+  {% if roster %}<input type="hidden" name="roster" value="{{ roster.id }}">{% endif %}
+  {% if member %}<input type="hidden" name="member" value="{{ member.id }}">{% endif %}
+{% endmacro %}
+{% macro confirm(action, label, member=none, key=none, value=none) %}
+  <form method="post" action="{{ url }}" class="es-row">
+    {{ fields(action, member) }}
+    {% if key %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}
+    <label class="es-confirm"><input type="checkbox" name="confirm" value="yes" required> Je confirme</label>
+    <button class="es-secondary">{{ label }}</button>
+  </form>
+{% endmacro %}
+{% macro editor(action, label, current=none, team=false) %}
+  <form class="es-form" method="post" action="{{ url }}">
+    {{ fields(action) }}
+    <label>Nom<input name="name" maxlength="64" required value="{{ current.name if current else '' }}"></label>
+    <label>Visibilité<select name="visibility">
+      <option value="private">Privée</option>
+      <option value="public"{% if current and current.visibility == 'public' %} selected{% endif %}>Publique</option>
+    </select></label>
+    {% if team %}
+      <label>Catégorie<input name="category" maxlength="40" placeholder="Académie, équipe principale…" value="{{ current.category if current else '' }}"></label>
+    {% else %}
+      <label>Pays ou région<input name="region" maxlength="48" value="{{ current.region if current else '' }}"></label>
+      <label class="es-wide">Réseaux sociaux · 4 liens HTTPS maximum, un par ligne<textarea rows="3" name="links" maxlength="700">{{ current.links if current else '' }}</textarea></label>
+    {% endif %}
+    <label class="es-wide">Description<textarea name="description" rows="3" maxlength="500">{{ current.description if current else '' }}</textarea></label>
+    <p class="es-wide">Un roster est visible de tous si son organisation et le roster sont publics. Ne publie aucune donnée personnelle.</p>
+    <button>{{ label }}</button>
+  </form>
+{% endmacro %}
+{% macro role_picker(value='starter') %}
+  <label>Rôle sportif<select name="role">
+    {% for key, label in roles.items() %}<option value="{{ key }}"{% if key == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select></label>
+{% endmacro %}
+{% macro badge(item) %}
+  <span class="es-status">{{ 'Archivé' if item.archived_at else 'Public' if item.visibility == 'public' else 'Privé' }}</span>
+{% endmacro %}
+<section class="esport">
+  <nav class="es-row" aria-label="Esport">
+    <a href="/esport">Esport</a>
+    {% if signed_in_account %}
+      <a href="/esport/mes-organisations">Mes organisations</a>
+      <a class="es-action" href="/esport/creer">Créer une organisation</a>
+    {% else %}<a href="/connexion">Se connecter pour gérer une équipe</a>{% endif %}
+  </nav>
+
+  {% if view == 'error' %}
+    <h1>Esport</h1><p role="alert">{{ error }}</p>
+    <p>Reviens à la page précédente pour corriger le formulaire.</p>
+  {% elif view == 'create' %}
+    <h1>Créer une organisation</h1>
+    <div class="es-panel">{{ editor('create','Créer mon organisation') }}</div>
+  {% elif view == 'directory' %}
+    <header class="es-hero">
+      <div><small>ESPORT / {{ 'GESTION' if mine else 'ANNUAIRE' }}</small>
+        <h1>{{ 'Mes organisations' if mine else 'Organisations esport' }}</h1>
+        <p>{{ 'Gère tes équipes et retrouve tes invitations.' if mine else 'Explore les équipes et leurs rosters publics. Les compositions sont déclarées par les organisations.' }}</p>
+      </div>
+      {{ glyph('rank') }}
+    </header>
+    {% if invites %}
+      <h2>Invitations à administrer</h2>
+      {% for i in invites %}
+        <article class="es-panel">
+          <h3>{{ i.name }}</h3>
+          <p>Invitation de {{ i.username }} valable jusqu’au {{ i.expires_at | local_timestamp }}. Tu pourras gérer les rosters et leurs membres.</p>
+          {{ confirm('accept','Accepter l’invitation',key='invite',value=i.id) }}
+        </article>
+      {% endfor %}
+    {% endif %}
+    <div class="es-grid">
+      {% for item in organizations %}
+        <article class="es-panel">
+          <div class="es-row">{{ glyph('rank') }}{{ badge(item) }} {{ item.region }}</div>
+          <h2><a href="/esport/o/{{ item.slug }}">{{ item.name }}</a></h2>
+          {% if mine %}<small>{{ 'Propriétaire' if item.owned else 'Administrateur' }}</small>{% endif %}
+          <p>{{ item.description | truncate(140) }}</p>
+        </article>
+      {% else %}<p>{{ 'Tu ne gères aucune organisation pour le moment.' if mine else 'Aucune organisation publique pour le moment.' }}</p>{% endfor %}
+    </div>
+    <nav class="es-row" aria-label="Pages">
+      {% if page > 1 %}<a href="?page={{ page-1 }}">← Précédente</a>{% endif %}
+      {% if more %}<a href="?page={{ page+1 }}">Suivante →</a>{% endif %}
+    </nav>
+  {% elif view == 'organization' %}
+    <header class="es-hero"><div>
+      <small>ORGANISATION · {{ 'Propriétaire' if owner else 'Administrateur' if manager else 'Consultation' }}</small>
+      <h1>{{ org.name }}</h1>
+      {{ badge(org) }} {{ org.region }} · Création le {{ org.created_at | local_timestamp }}
+      <p>{{ org.description }}</p>
+      <div class="es-row">{% for link in links %}<a href="{{ link }}" rel="nofollow noopener noreferrer">{{ link }}</a>{% endfor %}</div>
+    </div>{{ glyph('rank') }}</header>
+    <h2>Rosters</h2>
+    <div class="es-grid">
+      {% for r in rosters %}
+        <article class="es-panel">
+          {{ badge(r) }} {{ r.category }}
+          <h3><a href="{{ url }}/rosters/{{ r.id }}">{{ r.name }}</a></h3>
+          <p>{{ r.description }}</p>
+        </article>
+      {% else %}<p>Aucun roster visible.</p>{% endfor %}
+    </div>
+    {% if editable %}
+      <h2>Gestion</h2>
+      <details class="es-panel"><summary>Ajouter un roster</summary>{{ editor('create_roster','Créer le roster',team=true) }}</details>
+      {% if owner %}
+        <details class="es-panel"><summary>Modifier l’organisation</summary>{{ editor('edit','Enregistrer',org) }}</details>
+        <details class="es-panel"><summary>Administrateurs et invitations</summary>
+          <p>Un administrateur peut gérer tous les rosters, y compris les rosters privés.</p>
+          {% for a in admins %}
+            <h3>{{ a.username }}</h3>{{ confirm('demote','Retirer les droits',key='account',value=a.id) }}
+          {% else %}<p>Aucun administrateur délégué.</p>{% endfor %}
+          {% for i in invites %}
+            <h3>{{ i.username }} · En attente jusqu’au {{ i.expires_at | local_timestamp }}</h3>
+            {{ confirm('revoke','Révoquer l’invitation',key='invite',value=i.id) }}
+          {% endfor %}
+          <form method="post" action="{{ url }}" class="es-row">
+            {{ fields('invite') }}<label>Pseudo du compte BSTracker<input name="username" required maxlength="32"></label>
+            <button>Inviter pour 7 jours</button>
+          </form>
+        </details>
+        <details class="es-panel"><summary>Archiver l’organisation</summary>
+          <p>Tous les rosters seront archivés et les invitations révoquées. La gestion sera bloquée.</p>
+          {{ confirm('archive','Archiver l’organisation') }}
+        </details>
+      {% endif %}
+    {% endif %}
+  {% elif view == 'roster' %}
+    <a href="{{ url }}">← {{ org.name }}</a>
+    <header class="es-hero"><div>
+      <small>ROSTER · {{ roster.category }}</small><h1>{{ roster.name }}</h1>
+      {{ badge(roster) }} · Création le {{ roster.created_at | local_timestamp }}
+      <p>{{ roster.description }}</p>
+    </div>{{ glyph('team') }}</header>
+    <h2>Composition</h2>
+    <p>Un tag ne prouve ni l’identité ni l’appartenance à l’équipe. Les rôles sportifs ne donnent aucun droit de gestion.</p>
+    {% for m in members %}
+      <article class="es-panel">
+        <div class="es-row">
+          {% if m.tag %}{{ game_icon(cached_icon(request,m.tag), m.profile.name if m.profile and m.profile.name else m.tag) }}{% endif %}
+          <h3>{{ m.staff or (m.profile.name if m.profile else '') or '' }}
+            {% if m.tag %}<a href="/joueurs/{{ m.tag[1:] }}">{{ m.tag }}</a>{% endif %}
+          </h3>
+          <span class="es-status">{{ roles[m.role] }}</span>
+        </div>
+        {% if m.tag %}
+          {% if m.profile %}
+            <div class="es-row">
+              {% if m.profile.trophies is not none %}<span>{{ m.profile.trophies | format_number }} trophées</span>{% endif %}
+              {% if m.profile.prestige is not none %}<span>Prestige {{ m.profile.prestige }}</span>{% endif %}
+              {% if m.profile.rank %}<span>Classé · {{ rank_info(m.profile.rank)[0] }}</span>{% endif %}
+              {% if m.profile.fetched %}<span>Collecte du {{ m.profile.fetched | paris_datetime }}</span>{% endif %}
+            </div>
+          {% else %}<p>Données indisponibles</p>{% endif %}
+          {% if manager %}<p>{{ 'Déjà suivi' if m.tracked else 'Demande en attente' if m.requested else 'Non suivi' }}</p>{% endif %}
+        {% endif %}
+        {% if editable %}
+          <details><summary>Gérer ce membre</summary>
+            {% if m.tag %}
+              <form method="post" action="{{ url }}" class="es-row">{{ fields('role',m) }}{{ role_picker(m.role) }}<button>Modifier le rôle</button></form>
+              {% if not m.tracked and not m.requested %}
+                <p>La demande reste en attente. Elle ne démarre aucune collecte.</p>
+                {{ confirm('request','Demander le suivi',m) }}
+              {% endif %}
+            {% endif %}
+            {{ confirm('remove','Retirer du roster',m) }}
+          </details>
+        {% endif %}
+      </article>
+    {% else %}<p>Aucun membre visible.</p>{% endfor %}
+    {% if editable %}
+      <h2>Gestion du roster</h2>
+      <details class="es-panel"><summary>Ajouter un membre</summary>
+        <form method="post" action="{{ url }}" class="es-form">
+          {{ fields('add') }}{{ role_picker() }}
+          <label>Tag Brawl Stars<input name="tag" placeholder="#TAG" maxlength="32"></label>
+          <label>Ou pseudo d’un coach sans tag<input name="staff" maxlength="48"></label>
+          <button>Ajouter</button>
+        </form>
+      </details>
+      <details class="es-panel"><summary>Modifier le roster</summary>{{ editor('edit_roster','Enregistrer',roster,true) }}</details>
+      <details class="es-panel"><summary>Archiver le roster</summary>
+        <p>La composition sera figée et ne sera plus publique.</p>{{ confirm('archive_roster','Archiver le roster') }}
+      </details>
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}
