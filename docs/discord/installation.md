@@ -1,6 +1,6 @@
-# BSTracker Discord V1.3 · Installation et bêta privée
+# BSTracker Discord V1.4 · Installation et bêta privée
 
-**Procédure future soumise à autorisation.** Attendre le feu vert Linux puis l'accord explicite du propriétaire pour créer une application et connecter la recette. Utiliser uniquement des identités fictives. [Résultats et conditions de passage](qualification.md).
+**Procédure future soumise à autorisation.** Exiger une qualification Linux verte sur la révision retenue et l'accord explicite du propriétaire pour créer une application et connecter la recette. Utiliser uniquement des identités fictives. [Bilan V1.4 et conditions de passage](qualification-v14.md).
 
 ## Préparer une recette indépendante
 
@@ -44,6 +44,30 @@ dc+=(--profile discord)
 
 Le bot teste la clé API avant toute connexion, puis synchronise uniquement la guilde choisie. Une liste absente, invalide ou simultanée avec le mode recette interrompt le démarrage. Contrôler l'état avec `"${dc[@]}" ps`. Si le service boucle ou reste unhealthy, le stopper. Vérifier chemins, UID, horloge, DNS privé, accès à la passerelle et droits sans imprimer les secrets. Ne jamais synchroniser globalement.
 
+## Contrôles d'exploitation
+
+Garder le projet de recette indépendant et les chemins de fichiers dans le même shell. Vérifier la révision à déployer localement avec git rev-parse HEAD et le SHA vert dans GitHub Actions. Ne jamais utiliser un fichier .env ou un volume du site. Les commandes suivantes s'appliquent seulement après autorisation de la connexion.
+
+~~~bash
+"${dc[@]}" ps
+"${dc[@]}" logs --since 10m --tail 100 --no-color discord
+"${dc[@]}" exec -T discord python -m bstracker.health
+"${dc[@]}" stop discord
+"${dc[@]}" ps app
+"${dc[@]}" up -d --no-deps --wait --wait-timeout 150 discord
+~~~
+
+Lire les logs dans une console privée. Vérifier les redémarrages et les erreurs génériques. En cas de secret ou donnée de joueur visible, suspendre le service, restreindre le journal et révoquer les clés concernées. Ne pas copier les logs bruts. La sonde attend à la fois la passerelle et la clé interne. Ne jamais activer les traces HTTP détaillées. Le profil Compose explicite ou le ciblage direct de discord peut enclencher une connexion.
+
+Avant une mise à jour autorisée, conserver l'image locale et son ID dans le projet de recette. Exemple avec le nom généré par Compose pour le projet indiqué plus haut.
+
+~~~bash
+docker image tag bstdiscordrecette-discord:latest bstdiscordrecette-discord:repli
+docker image inspect --format '{{.Id}}' bstdiscordrecette-discord:repli
+~~~
+
+Après arrêt, la commande de repli est `docker image tag bstdiscordrecette-discord:repli bstdiscordrecette-discord:latest` suivie du démarrage avec --no-build indiqué en fin de guide. Ne supprimer aucun volume.
+
 ## Feuille de recette
 
 - Avec deux utilisateurs, vérifier que /aide reste privée et que /profil est fermé au départ. Seul un responsable disposant de Gérer le serveur peut exécuter /config. Tester un membre ordinaire et les refus sur un autre serveur.
@@ -51,6 +75,17 @@ Le bot teste la clé API avant toute connexion, puis synchronise uniquement la g
 - Sur ordinateur puis mobile, tester /profil, /stats, /ranked, /recap, /progression (7, 30, 90 et tout), /brawlers (quatre tris), /historique (pages et boutons), /profil-complet (cinq PNG), avec 2ABC123. Comparer à AUTRE via /comparer. Tester /club et /classement avec 2CLUB puis sans argument. Vérifier la lisibilité, les données manquantes à froid, les dates, les pièces jointes, le refus de RETIRE et son absence des résultats collectifs. Ne pas suivre les liens externes de profil pendant la recette.
 - Passer à /config visibilite mode:publique dans le salon fermé aux tiers. Vérifier avec le second compte la visibilité des PNG, l'absence de mentions, les boutons réservés à l'auteur et le caractère privé de prive:true, des erreurs et de /aide. Révoquer le salon pendant un rendu avec /config retirer, vérifier l'absence de publication. Retirer Joindre des fichiers et refaire le test. Les permissions fournies par Discord sont celles de l'interaction initiale. Vérifier en réel les refus à l'envoi après un changement de rôle.
 - Réactiver le salon en privé, recréer seulement discord et contrôler /config voir. Supprimer les messages de test, dissocier le club, exécuter /config reinitialiser confirmer:true et vérifier la fermeture. Consigner plateforme, commande, résultat, durée et anomalie sans identifiant joueur ni capture personnelle.
+
+### Checklist de décision
+
+- [ ] Révision Linux verte, serveur unique privé et aucune interaction globale.
+- [ ] Clés montées hors Git, permissions minimales, aucun intent privilégié.
+- [ ] Un seul salon de recette et réponses privées vérifiées avec un second compte.
+- [ ] Douze commandes et six sous-commandes /config testées sur mobile et ordinateur.
+- [ ] Pour 2ABC123, vérifier les parties récentes de Survivant trio aux rangs 3, 4 et 0. Elles doivent donner égalité, défaite et résultat inconnu. Les trophées ne modifient pas ce résultat.
+- [ ] Interrompre un rendu, tester les changements de configuration et confirmer l'absence de nouveau message après arrêt. Contrôler les messages déjà en transit.
+- [ ] Tester le retrait en public, la suppression par un responsable, le redémarrage, la conservation de la configuration et le repli.
+- [ ] Accord explicite du propriétaire avant toute extension.
 
 ## Bêta, retrait et retour arrière
 
