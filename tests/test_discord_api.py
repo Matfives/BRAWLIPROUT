@@ -42,7 +42,12 @@ def api(archive_path, monkeypatch, request):
     main.app.state.collector = collector
     request.addfinalizer(lambda: setattr(main.app.state, "collector", original))
     now = datetime.now(UTC).replace(microsecond=0)
-    for tag, name in [(TAG, "Nova"), ("#AUTRE", "Orion"), ("#NEUF", "Débutant"), ("#RETIRE", "Invisible")]:
+    for tag, name in [
+        (TAG, "Nova"),
+        ("#AUTRE", "Orion"),
+        ("#NEUF", "Débutant"),
+        ("#RETIRE", "Invisible"),
+    ]:
         profile = {"tag": tag, "name": name, "email": "hidden@example.invalid"}
         if tag != "#NEUF":
             profile.update(
@@ -75,12 +80,15 @@ def api(archive_path, monkeypatch, request):
             "result": ["victory", "defeat", "victory", "draw", "defeat"][i % 5],
             "teams": [team, []],
         }
+        if request.node.name == "test_end_to_end" and i in (0, 2, 4):
+            battle.update(mode="trioShowdown", rank={0: 3, 2: 4, 4: 0}[i])
         if i % 2 == 0:
             battle["trophyChange"] = [8, -6, 8, 0, -6][i % 5]
+        event_mode = "showdown" if battle["mode"] == "trioShowdown" else "brawlBall"
         return {
             "battleTime": when.strftime("%Y%m%dT%H%M%S.000Z"),
             "battle": battle,
-            "event": {"id": 15000015, "mode": "brawlBall", "map": "Stade"},
+            "event": {"id": 15000015, "mode": event_mode, "map": "Stade"},
         }
 
     count = getattr(request, "param", 3200 if request.node.name == "test_end_to_end" else 48)
@@ -93,7 +101,11 @@ def api(archive_path, monkeypatch, request):
         db.execute("CREATE TABLE club_snapshots(tag,observed,payload)")
         members = [
             {"tag": t, "name": n, "trophies": v}
-            for t, n, v in [(TAG, "Nova", 45600), ("#AUTRE", "Orion", 38700), ("#RETIRE", "Invisible", 30000)]
+            for t, n, v in [
+                (TAG, "Nova", 45600),
+                ("#AUTRE", "Orion", 38700),
+                ("#RETIRE", "Invisible", 30000),
+            ]
         ]
         for i in range(134):
             at = (now - timedelta(days=133 - i)).isoformat(timespec="microseconds")
@@ -101,7 +113,10 @@ def api(archive_path, monkeypatch, request):
                 "INSERT INTO account_trophy_points(player_tag,recorded_at,trophies) VALUES(?,?,?)",
                 (TAG, at, 45600 - (133 - i) * 21 + (i % 7) * 12),
             )
-            db.execute("INSERT INTO account_prestige_trophy_points_v2 VALUES(?,?,?)", (TAG, at, 900 + i * 3))
+            db.execute(
+                "INSERT INTO account_prestige_trophy_points_v2 VALUES(?,?,?)",
+                (TAG, at, 900 + i * 3),
+            )
             for brawler_id, name, trophies in ROSTER:
                 db.execute(
                     "INSERT INTO brawler_trophy_points VALUES(NULL,?,?,?,?,?,?)",
@@ -114,7 +129,10 @@ def api(archive_path, monkeypatch, request):
                 "trophies": 114300,
                 "requiredTrophies": 25000,
             }
-            db.execute("INSERT INTO club_snapshots VALUES(?,?,?)", ("#2CLUB", at, json.dumps(club)))
+            db.execute(
+                "INSERT INTO club_snapshots VALUES(?,?,?)",
+                ("#2CLUB", at, json.dumps(club)),
+            )
     for i in range(31):
         save_ranked_profile(
             archive_path,
@@ -136,7 +154,12 @@ def test_secret_file(api, monkeypatch, tmp_path):
     path = tmp_path / "key"
     monkeypatch.setenv("BSTRACKER_API_TOKEN_FILE", str(path))
     url = BASE + "health"
-    for value in (None, "short", os.environ["BSTRACKER_API_TOKEN"], secrets.token_urlsafe(36)):
+    for value in (
+        None,
+        "short",
+        os.environ["BSTRACKER_API_TOKEN"],
+        secrets.token_urlsafe(36),
+    ):
         if value is not None:
             path.write_text(value, encoding="ascii")
         response = api.get(url)
@@ -184,7 +207,11 @@ def test_archive_load(api, archive_path, request):
         mid = time.perf_counter()
         with closing(sqlite3.connect(archive_path)) as db, db:
             db.execute("INSERT INTO simulated_write VALUES (1)")
-        return response.status_code, round(1000 * (mid - start), 1), round(1000 * (time.perf_counter() - mid), 1)
+        return (
+            response.status_code,
+            round(1000 * (mid - start), 1),
+            round(1000 * (time.perf_counter() - mid), 1),
+        )
 
     probe()
     baseline = probe()
@@ -199,21 +226,106 @@ def test_archive_load(api, archive_path, request):
                 time.sleep(0.005)
             elapsed = time.perf_counter() - start
             results = [job.result().status_code for job in jobs]
-            print(n, concurrency, results, "ms/cpu", round(elapsed * 1000), round(1000 * (time.process_time() - cpu)),
-                  "MiB", round(rss / 2**20), round(peak / 2**20), "base/load", baseline, busy.result())
+            print(
+                n,
+                concurrency,
+                results,
+                "ms/cpu",
+                round(elapsed * 1000),
+                round(1000 * (time.process_time() - cpu)),
+                "MiB",
+                round(rss / 2**20),
+                round(peak / 2**20),
+                "base/load",
+                baseline,
+                busy.result(),
+            )
             assert all(code in {200, 503} for code in results)
             if n > 15000:
                 assert set(results) == {503}
     main.app.state.collector = Collector(archive_path)
-    print("cold", n, [api.get(BASE + path + "?tag=2ABC123").status_code
-                      for path in ("profil", "stats", "profil-complet")])
+    print(
+        "cold",
+        n,
+        [api.get(BASE + path + "?tag=2ABC123").status_code for path in ("profil", "stats", "profil-complet")],
+    )
+
+
+@pytest.mark.skipif(os.getenv("BSTRACKER_BENCH") != "1", reason="Mesure volontaire")
+@pytest.mark.parametrize("api", [10000], indirect=True)
+def test_combined_load(api, client_factory, archive_path):
+    from test_account_pages import MATHIS, _enter, _reply, _set_primary
+    from test_play_sessions import battle
+
+    web, calls = client_factory(_reply)
+    _enter(web, "Orion")
+    _set_primary(web, MATHIS)
+    initial = save_battles(archive_path, "#MATHIS", [battle(i) for i in range(1000)])
+    before = len(calls)
+    url = BASE + "profil-complet?tag=2ABC123"
+    snapshot = api.get(url)
+    assert snapshot.status_code == 200
+    python = ROOT / "discord_bot" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    with subprocess.Popen(
+        [str(python), "-B", "bench_png.py", "--snapshot"],
+        cwd=ROOT / "discord_bot",
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    ) as bot:
+        try:
+            bot.stdin.write(snapshot.content + b"\n")
+            bot.stdin.flush()
+            assert bot.stdout.readline().strip() == b"ready"
+
+            def visit(client, route):
+                start = time.perf_counter()
+                response = client.get(route, follow_redirects=False)
+                assert response.status_code == 200, (route, response.status_code)
+                return round(1000 * (time.perf_counter() - start))
+
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                jobs = [
+                    pool.submit(visit, client, route)
+                    for client, route in (
+                        (web, "/sessions-jeu?days=0"),
+                        (web, "/"),
+                        (api, url),
+                    )
+                ]
+                bot.stdin.write(b"go\n")
+                bot.stdin.flush()
+                time.sleep(0.025)
+                start = time.perf_counter()
+                assert save_battles(archive_path, "#MATHIS", [battle(1001)]) == initial + 1
+                write = round(1000 * (time.perf_counter() - start))
+                print(
+                    "mixed ms analytics/home/api",
+                    [job.result() for job in jobs],
+                    "write",
+                    write,
+                )
+            stdout, _ = bot.communicate(timeout=20)
+            assert bot.returncode == 0 and b"[5, 5]" in stdout
+            print(stdout.decode())
+        finally:
+            if bot.poll() is None:
+                bot.kill()
+    assert len(calls) == before
 
 
 def test_privacy(api, monkeypatch, archive_path):
     before = archive_path.read_bytes()
-    for path in ["profil?tag=RETIRE", "comparer?tag=AUTRE&tag2=RETIRE", "profil-complet?tag=INCONNU"]:
+    for path in [
+        "profil?tag=RETIRE",
+        "comparer?tag=AUTRE&tag2=RETIRE",
+        "profil-complet?tag=INCONNU",
+    ]:
         assert api.get(BASE + path).status_code == 404
-    for path in ["club?tag=2CLUB", "classement?tag=2CLUB", "profil-complet?tag=2ABC123"]:
+    for path in [
+        "club?tag=2CLUB",
+        "classement?tag=2CLUB",
+        "profil-complet?tag=2ABC123",
+    ]:
         response = api.get(BASE + path)
         assert response.status_code == 200, path
         assert "no-store" in response.headers["cache-control"]
@@ -233,6 +345,60 @@ def test_pagination_and_period(api):
     curve = api.get(BASE + "progression?tag=2ABC123&period=all").json()["trend"]
     assert len(curve["trophies"]) == 134
     assert sum(bool(p.get("break_before")) for p in curve["elo"]) == 1
+
+
+def test_showdown_discord(api, archive_path):
+    from app.discord_data import result
+
+    start, stop = weekly.bounds(weekly.monday(datetime.now(UTC)) - weekly.WEEK)
+    items = []
+    for mode, last in (("soloShowdown", 10), ("duoShowdown", 5), ("trioShowdown", 4)):
+        for place in [*range(1, last + 1), None, last + 1]:
+            battle = {
+                "type": "ranked",
+                "trophyChange": 8,
+                "result": "victory",
+                "players": [{"tag": "#SURV", "brawler": {"id": 16000007, "name": "Jessie"}}],
+            }
+            if place is not None:
+                battle["rank"] = place
+            event = {"id": 15000001, "map": "Arena", "mode": "showdown"}
+            if mode == "duoShowdown":
+                event["mode"] = mode
+            else:
+                battle["mode"] = mode
+            items.append(
+                {
+                    "battleTime": (start + timedelta(minutes=len(items) + 1)).isoformat(),
+                    "battle": battle,
+                    "event": event,
+                }
+            )
+    save_battles(archive_path, "#SURV", items)
+    with closing(sqlite3.connect(archive_path)) as db:
+        week = weekly.player_week(db, weekly.tables(db), "#SURV", "trophees", start, stop, 5)
+    expected = result(week["totals"])
+    assert expected == {"wins": 8, "losses": 8, "draws": 3, "unknown": 6}
+    for command in ("profil-complet", "recap", "progression", "stats"):
+        suffix = "&period=all" if command == "progression" else ""
+        response = api.get(BASE + command + "?tag=SURV" + suffix)
+        assert response.status_code == 200, command
+        data = response.json()
+        assert data["results"] == expected
+        if command == "profil-complet":
+            for key in ("fighters", "maps", "modes"):
+                assert data["top"][key][0]["results"] == expected
+            assert [r["outcome"] for r in data["recent"]] == [
+                "unknown",
+                "unknown",
+                "defeat",
+                "draw",
+                "victory",
+            ]
+            assert data["recent"][0]["placement"] is None
+            history = api.get(BASE + "historique?tag=SURV&page=1&limit=5").json()
+            assert data["recent"] == history["battles"]
+    assert api.get(BASE + "brawlers?tag=SURV").json()["fighters"][0]["results"] == expected
 
 
 def test_web_parity(api, archive_path):

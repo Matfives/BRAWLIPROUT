@@ -38,6 +38,7 @@ def test_startup_collects_without_a_page_visit(collector_factory, archive_path, 
         collector, requests = collector_factory()
         async with asyncio.timeout(3):
             async with main.app.router.lifespan_context(main.app):
+                assert sum(task.get_name() == "brawl-collect-schedule" for task in asyncio.all_tasks()) == 1
                 while collector.latest("#2ABC123") is None:
                     await asyncio.sleep(0.01)
 
