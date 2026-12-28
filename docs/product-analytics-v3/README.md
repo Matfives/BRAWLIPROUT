@@ -1,5 +1,9 @@
 # BSTracker · Sessions de jeu
 
+[Galerie HTML locale](galerie.html) · [Qualification finale](qualification.md) · [Intégration et repli](livraison.md)
+
+Les mesures et tests ci-dessous décrivent la première livraison locale. La qualification finale couvre aussi les protections de concurrence et le changement de profil pendant un export.
+
 Travail local sur `feature/product-analytics-v3`, depuis `b3d1de5a8937ef5b56dc6e2260839acf46536a50` (main, PR #68). Tous les exemples et mesures proviennent de données fictives.
 
 ## Parcours joueur
