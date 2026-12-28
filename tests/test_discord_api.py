@@ -83,7 +83,7 @@ def api(archive_path, monkeypatch, request):
             "event": {"id": 15000015, "mode": "brawlBall", "map": "Stade"},
         }
 
-    count = 3200 if request.node.name == "test_end_to_end" else 48
+    count = getattr(request, "param", 3200 if request.node.name == "test_end_to_end" else 48)
     save_battles(archive_path, TAG, [match(i) for i in range(count)])
     save_battles(archive_path, "#AUTRE", [match(1)])
     with closing(sqlite3.connect(archive_path)) as db, db:
@@ -132,6 +132,25 @@ def api(archive_path, monkeypatch, request):
     client.close()
 
 
+def test_secret_file(api, monkeypatch, tmp_path):
+    path = tmp_path / "key"
+    monkeypatch.setenv("BSTRACKER_API_TOKEN_FILE", str(path))
+    url = BASE + "health"
+    for value in (None, "short", os.environ["BSTRACKER_API_TOKEN"], secrets.token_urlsafe(36)):
+        if value is not None:
+            path.write_text(value, encoding="ascii")
+        response = api.get(url)
+        assert not response.content
+        if not value or len(value) < 32:
+            assert response.status_code == 404
+        elif value == os.environ["BSTRACKER_API_TOKEN"]:
+            assert response.status_code == 204
+        else:
+            assert response.status_code == 401
+    api.headers["Authorization"] = "Bearer " + value
+    assert api.get(url).status_code == 204
+
+
 def test_auth(api, monkeypatch):
     url = BASE + "profil?tag=2ABC123"
     assert api.get(url, headers={"X-BSTracker-Internal": "no"}).status_code == 404
@@ -139,8 +158,55 @@ def test_auth(api, monkeypatch):
     assert response.status_code == 401 and not response.content
     assert api.get(url + "&tag=AUTRE").status_code == 400
     assert api.get(url + "&email=x").status_code == 400
+    replacement = secrets.token_urlsafe(36)
+    monkeypatch.setenv("BSTRACKER_API_TOKEN", replacement)
+    assert api.get(url).status_code == 401
+    api.headers["Authorization"] = "Bearer " + replacement
+    assert api.get(url).status_code == 200
     monkeypatch.delenv("BSTRACKER_API_TOKEN")
     assert api.get(url).status_code == 404
+
+
+@pytest.mark.skipif(os.getenv("BSTRACKER_BENCH") != "1", reason="Mesure volontaire")
+@pytest.mark.parametrize("api", [1000, 10000, 15000, 50000], indirect=True)
+def test_archive_load(api, archive_path, request):
+    import psutil
+
+    process = psutil.Process()
+    n = request.node.callspec.params["api"]
+    url = BASE + "profil-complet?tag=2ABC123"
+    with closing(sqlite3.connect(archive_path)) as db:
+        db.execute("CREATE TABLE simulated_write(i INTEGER)")
+
+    def probe():
+        start = time.perf_counter()
+        response = api.get("/robots.txt")
+        mid = time.perf_counter()
+        with closing(sqlite3.connect(archive_path)) as db, db:
+            db.execute("INSERT INTO simulated_write VALUES (1)")
+        return response.status_code, round(1000 * (mid - start), 1), round(1000 * (time.perf_counter() - mid), 1)
+
+    probe()
+    baseline = probe()
+    for concurrency in (1, 2):
+        rss = peak = process.memory_info().rss
+        start, cpu = time.perf_counter(), time.process_time()
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            jobs = [pool.submit(api.get, url) for _ in range(concurrency)]
+            busy = pool.submit(probe)
+            while not all(job.done() for job in jobs):
+                peak = max(peak, process.memory_info().rss)
+                time.sleep(0.005)
+            elapsed = time.perf_counter() - start
+            results = [job.result().status_code for job in jobs]
+            print(n, concurrency, results, "ms/cpu", round(elapsed * 1000), round(1000 * (time.process_time() - cpu)),
+                  "MiB", round(rss / 2**20), round(peak / 2**20), "base/load", baseline, busy.result())
+            assert all(code in {200, 503} for code in results)
+            if n > 15000:
+                assert set(results) == {503}
+    main.app.state.collector = Collector(archive_path)
+    print("cold", n, [api.get(BASE + path + "?tag=2ABC123").status_code
+                      for path in ("profil", "stats", "profil-complet")])
 
 
 def test_privacy(api, monkeypatch, archive_path):
@@ -222,7 +288,7 @@ def test_no_retired_member_in_aggregate(api, monkeypatch):
     assert data["members"] == 3 and data["trophies"] == 114300 and data["delta_7d"] == 0
 
 
-def test_end_to_end(api, tmp_path, monkeypatch):
+def test_end_to_end(api, tmp_path, monkeypatch, archive_path):
     monkeypatch.setenv("DISCORD_INTEGRATION_KEY", os.environ["BSTRACKER_API_TOKEN"])
     python = ROOT / "discord_bot" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if not python.is_file():
@@ -248,6 +314,9 @@ def test_end_to_end(api, tmp_path, monkeypatch):
                 timeout=100,
             )
             assert len(list(folder.glob("*.png"))) == 14
+            if destination := os.getenv("DISCORD_FIXTURE_EXPORT"):
+                with Path(destination).open("xb") as output:
+                    output.write(archive_path.read_bytes())
         finally:
             server.should_exit = True
             worker.join(5)
