@@ -10,6 +10,7 @@ from app.battle_participants import player_teammates, visible_entry
 from app.battle_stats import BattleResults as RankedTotals
 from app.battle_stats import battle_outcome, brawler_choices, brawler_key, brawler_picks, selected_brawler_key
 from app.battle_time import parse_battle_time
+from app.battle_types import grouped_trophy_mode
 from app.brawler_catalog import brawler_name_key
 from app.config import withdrawn, ConfigurationError, normalize_tag
 from app.ranked_history import RankedHistory, read_ranked_history
@@ -103,7 +104,7 @@ def read_ranked_report(
 def summarize_entries(
     items: list[dict], player_tag: str, filters: RankedFilters, *,
     comparison_sort: str = "volume", page: int = 1,
-    now: datetime | None = None, history_path: Path | None = None,
+    now: datetime | None = None, history_path: Path | None = None, trophy_modes: bool = False,
 ) -> RankedReport:
     """Agrège aussi une sélection calendaire déjà bornée, sans relire le journal."""
     modes: dict[str, str] = {}
@@ -113,7 +114,7 @@ def summarize_entries(
     for item in items:
         battle, event = as_dict(item.get("battle")), as_dict(item.get("event"))
         picks = brawler_picks(battle, player_tag)
-        mode = battle_mode(battle, event)
+        mode = grouped_trophy_mode(battle, event) if trophy_modes else battle_mode(battle, event)
         map_name = text_or(event.get("map"), "")
         entries.append((item, picks, mode, map_name))
         if mode and mode not in modes:
@@ -154,7 +155,7 @@ def summarize_entries(
             if date is None or not cutoff <= date <= now_utc:
                 continue
         battle = as_dict(item.get("battle"))
-        outcome = battle_outcome(battle)
+        outcome = battle_outcome(battle, item.get("event"))
         allies = player_teammates(battle, player_tag)
         matches_teammate = not selected_teammate or selected_teammate in allies
         keys = {brawler_key(brawler_id, name, aliases) for brawler_id, name in picks}

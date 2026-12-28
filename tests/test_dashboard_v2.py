@@ -4,8 +4,6 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
-import pytest
-
 from app import dashboard, main
 from app.account_prestige_trophies import save_account_prestige_trophies
 from app.battle_archive import save_battles
@@ -44,15 +42,15 @@ def test_decisive_coverage_and_periods_are_scoped(archive_path):
     ])
     save_battles(archive_path, "#OTHER", [game(DAY, "victory")])
     board, _ = read(archive_path)
-    assert board.results == BattleResults(2, 1, 1, 1)
-    assert board.results.winrate == pytest.approx(200/3)
+    assert board.results == BattleResults(3, 1, 1, 0)
+    assert board.results.winrate == 75
     assert board.previous == BattleResults(0, 2, 0, 0)
-    assert board.games_delta == 3 and board.rate_delta == 66.7
+    assert board.games_delta == 3 and board.rate_delta == 75
     assert board.games == [1, None, None, 1, 1, 1, 1]
-    assert board.rates[-3:] == [None, None, 100]
+    assert board.rates[-3:] == [100, None, 100]
     assert board.modes["classe", 7][0]["results"] == BattleResults(1, 1, 0, 0)
     by_mode = {row["key"]: row["results"] for row in board.modes["trophees", 7]}
-    assert by_mode["showdown"].winrate is None
+    assert by_mode["showdown"].winrate == 100
     assert by_mode["bounty"] == BattleResults(1, 0, 1, 0)
     assert board.modes["trophees", 30][0]["results"] == BattleResults(2, 2, 1, 0)
 
@@ -62,7 +60,9 @@ def test_absences_do_not_create_values_or_files(archive_path):
     assert not archive_path.exists()
     assert board.results.winrate is board.games_delta is board.rate_delta is None
     assert board.rank.elo is None and not board.charts[90]["points"]
-    save_battles(archive_path, TAG, [game(DAY, mode="duoShowdown"), game(2*DAY, "draw")])
+    missing = game(DAY, mode="duoShowdown")
+    del missing["battle"]["rank"]
+    save_battles(archive_path, TAG, [missing, game(2*DAY, "draw")])
     board, _ = read(archive_path)
     assert board.results.total == 2 and board.results.decisive == 0
     assert board.rate_delta is None and board.games_delta is None

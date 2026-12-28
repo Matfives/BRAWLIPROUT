@@ -49,7 +49,7 @@ def match_at(time, raw, tag, details):
     kind = "rank" if battle.get("type") in RANKED_BATTLE_TYPES else (
         "trophy" if is_trophy_battle(item) else "other")
     delta = integer_or_none(battle.get("trophyChange")) if kind == "trophy" else None
-    match = Match(time, kind, battle_outcome(battle), delta)
+    match = Match(time, kind, battle_outcome(battle, event), delta)
     if details:
         match.brawlers = tuple(dict.fromkeys(
             brawler_display_name(int(key) if key else None, name or "Brawler " + key)

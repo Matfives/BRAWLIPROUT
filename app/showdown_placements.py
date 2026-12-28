@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass
 
-from app.presentation import integer_or_none
+from app.api_values import integer_or_none
 
+SHOWDOWN_DRAW_RANK = {"solo": 5, "duo": 3, "trio": 3}
 SHOWDOWN_PLACEMENT_LIMITS = {"solo": 10, "duo": 5, "trio": 4}
 
 
@@ -26,12 +27,19 @@ class ShowdownPlacements:
         return sum(self.counts[:4])
 
     @property
-    def trio_wins(self) -> int | None:
-        return sum(self.counts[:3]) if self.format == "trio" else None
+    def outcomes(self) -> dict[str, int]:
+        totals = {"victory": 0, "draw": 0, "defeat": 0}
+        for rank, count in enumerate(self.counts, start=1):
+            totals[placement_outcome(self.format, rank)] += count
+        return totals
 
-    @property
-    def trio_losses(self) -> int | None:
-        return self.counts[3] if self.format == "trio" else None
+
+def placement_outcome(showdown_format: str, rank: int) -> str:
+    """Résultat d’une place déjà validée, dans le journal comme dans les distributions."""
+    draw = SHOWDOWN_DRAW_RANK[showdown_format]
+    if rank == draw:
+        return "draw"
+    return "victory" if rank < draw else "defeat"
 
 
 def showdown_rank(battle: dict, showdown_format: str) -> int | None:

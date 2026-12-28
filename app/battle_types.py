@@ -1,6 +1,6 @@
 """Indices du journal permettant de reconnaître les parties à trophées."""
 
-from app.presentation import as_dict, integer_or_none, text_or
+from app.api_values import as_dict, integer_or_none, text_or
 
 SHOWDOWN_FORMATS = {"soloShowdown": "solo", "duoShowdown": "duo", "trioShowdown": "trio"}
 TROPHY_MODES = {
@@ -19,6 +19,12 @@ def trophy_battle_mode(battle: dict, event: dict) -> str:
     if event_mode in {"", "unknown"} or (event_mode == "showdown" and battle_mode in SHOWDOWN_FORMATS):
         event_mode = battle_mode
     return "duels" if event_mode == "tagTeam" else event_mode
+
+
+def grouped_trophy_mode(battle: dict, event: dict) -> str:
+    """Regrouper les formats pour l’affichage sans perdre le mode source du résultat."""
+    mode = trophy_battle_mode(battle, event)
+    return "showdown" if mode in SHOWDOWN_FORMATS else mode
 
 
 def is_trophy_battle(item: dict) -> bool:

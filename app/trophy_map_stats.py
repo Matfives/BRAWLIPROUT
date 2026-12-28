@@ -68,8 +68,7 @@ class TrophyMapTotals:
 
     def add(self, battle: _TrophyBattle, *, attribute_trophies: bool = True) -> None:
         self.entries += 1
-        if battle.mode != "showdown":
-            self._outcomes[battle.outcome] += 1
+        self._outcomes[battle.outcome] += 1
         if attribute_trophies and battle.change is not None:
             self.known_changes += 1
             self._change_sum += battle.change
@@ -139,7 +138,7 @@ def _trophy_battles(path: Path, player_tag: str, *, index_only=False) -> Iterato
             showdown_format,
             None if index_only else parse_battle_time(item.get("battleTime")),
             integer_or_none(battle.get("trophyChange")),
-            battle_outcome(battle),
+            battle_outcome(battle, event),
             [] if index_only else brawler_picks(battle, player_tag),
             showdown_rank(battle, showdown_format),
         )

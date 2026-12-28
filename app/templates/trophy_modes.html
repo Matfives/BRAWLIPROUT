@@ -31,7 +31,7 @@
           <span>Visuel indisponible</span>
           {% endif %}
         </span>
-        {% if ux_v2 and row.results.decisive and row.key != "showdown" %}
+        {% if ux_v2 and row.results.decisive %}
         <span class="mode-rate">{{ row.results.winrate | format_percent }} de victoires · {{ row.results.decisive }} décisives
           {% if row.results.decisive < 5 %} · Peu de recul{% else %}<meter class="win-meter" min="0" max="100" value="{{ row.results.winrate }}" aria-hidden="true"></meter>{% endif %}
         </span>
@@ -41,12 +41,11 @@
           <span class="mode-record">
             {% if row.key == 'showdown' %}
             <span>Top 1 <b>{{ row.first_places | format_number }}</b></span>
-            {% else %}
+            {% endif %}
             <abbr class="positive" title="Victoires">V <b>{{ row.results.victories | format_number }}</b></abbr>
             <abbr class="negative" title="Défaites">D <b>{{ row.results.defeats | format_number }}</b></abbr>
             {% if row.results.draws %}<abbr title="Égalités">N <b>{{ row.results.draws | format_number }}</b></abbr>{% endif %}
             {% if row.results.unknown %}<abbr title="Résultats inconnus">? <b>{{ row.results.unknown | format_number }}</b></abbr>{% endif %}
-            {% endif %}
           </span>
         </span>
       </a></li>

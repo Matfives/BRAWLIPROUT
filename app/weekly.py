@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from app.battle_archive import RANKED_BATTLE_TYPES
 from app.battle_stats import battle_outcome, brawler_choices, brawler_key, brawler_picks
-from app.battle_types import SHOWDOWN_FORMATS, is_trophy_battle, trophy_battle_mode
+from app.battle_types import is_trophy_battle
 from app.brawler_catalog import brawler_portrait_path
 from app.club_stats import individual_tags, membership, player_data, roster, tables
 from app.presentation import as_dict, integer_or_none, text_or
@@ -102,7 +102,7 @@ def trophy_highlights(items, tag):
     longest = streak = 0
     for item, picks in zip(items, selections):
         battle = item["battle"]
-        streak = streak + 1 if battle_outcome(battle) == "victory" else 0
+        streak = streak + 1 if battle_outcome(battle, item.get("event")) == "victory" else 0
         longest = max(streak, longest)
         keys = {brawler_key(i, n, aliases) for i, n in picks}
         change = integer_or_none(battle.get("trophyChange"))
@@ -132,10 +132,8 @@ def player_week(db, names, tag, kind, start, stop, minimum):
                 if battle.get("type") in RANKED_BATTLE_TYPES:
                     items.append(item)
             elif is_trophy_battle(item):
-                mode = trophy_battle_mode(battle, as_dict(item.get("event")))
-                battle["mode"] = "showdown" if mode in SHOWDOWN_FORMATS else mode
                 items.append(item)
-    report = summarize_entries(items, tag, RankedFilters(), comparison_sort="games")
+    report = summarize_entries(items, tag, RankedFilters(), comparison_sort="games", trophy_modes=kind == "trophees")
     pick = next(iter(report.comparison), None)
     portrait = brawler_portrait_path(int(pick.key)) if pick and pick.key.isdigit() else None
     result = dict(name=nickname, totals=report.totals, pick=pick, portrait=portrait,

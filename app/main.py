@@ -1281,8 +1281,9 @@ async def _brawler_detail_response(
         context={
             **context,
             "brawler": brawler,
-            "recent": BattleResults.from_counts(Counter(battle_outcome(item["battle"]) for item in items))
-            if templates.env.globals["ux_v2"] else None,
+            "recent": BattleResults.from_counts(Counter(
+                battle_outcome(item["battle"], item.get("event")) for item in items
+            )) if templates.env.globals["ux_v2"] else None,
             "loadouts": brawler_equipment(profile) if templates.env.globals["ux_v2"] else {},
             "brawler_name": brawler_display_name(selected_id, brawler["name"]),
             "period": period,

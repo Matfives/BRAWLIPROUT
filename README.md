@@ -10,7 +10,7 @@ Tracker personnel Brawl Stars en **Python / FastAPI**, avec une page HTML/CSS en
 À l’adresse **http://127.0.0.1:8000/**, recherche un joueur par tag pour consulter son profil et ses brawlers. Pour suivre ta progression, connecte-toi puis clique sur **Activer le suivi automatique** sur ta fiche. Retrouve tes trophées, ton historique et tes cinq dernières parties dans **Tableau de bord**.
 
 Chaque partie présente sa date et son heure, son mode, sa carte, ton brawler, le résultat
-ou le classement en Showdown, et la variation de trophées si l’API la fournit.
+et le classement valide en Showdown, et la variation de trophées si l’API la fournit.
 Le serveur récupère le profil et l’historique auprès de l’API officielle. Il collecte les profils principaux des comptes et le tag historique éventuel dès le démarrage, puis à intervalle régulier.
 Le bouton **Actualiser** permet de demander une collecte à tout moment.
 Les heures sont converties en **Europe/Paris**, avec le changement d’heure été/hiver.
@@ -559,7 +559,7 @@ Le taux de victoire divise les victoires par les victoires plus les défaites. S
 
 La page Modes classe les modes du joueur par nombre de parties archivées. Chaque carte affiche le symbole du mode, le volume joué et les résultats connus. En Survivant, le compteur Top 1 indique les premières places observées en Solo, Duo et Trio. [Source des icônes de mode](https://github.com/Brawlify/CDN/tree/b97ef0c5e578bf10750f2f39255703143b869af0/game-modes/regular)
 
-Les distributions Survivant utilisent `battle.rank` pour le joueur en Solo et pour son équipe en Duo ou Trio. Les places valides vont de 1 à 10 en Solo, de 1 à 5 en Duo et de 1 à 4 en Trio standard. Une place manquante ou invalide compte dans le volume, et seuls les classements exploitables entrent dans les fractions et les pourcentages. Le Trio standard applique ta règle des places 1 à 3 comme victoires et de la 4e place comme défaite.
+Les distributions Survivant utilisent `battle.rank` pour le joueur en Solo et pour son équipe en Duo ou Trio. Les places valides vont de 1 à 10 en Solo, de 1 à 5 en Duo et de 1 à 4 en Trio standard. Une place manquante ou invalide compte dans le volume, et seuls les classements exploitables entrent dans les fractions et les pourcentages. En solo, les places 1 à 4 donnent une victoire et la 5e une égalité. En duo et trio, les places 1 et 2 donnent une victoire et la 3e une égalité. Les places valides suivantes donnent une défaite. Voir la [règle commune et son utilisation future dans Discord](docs/product-analytics-v3/survivant.md).
 [Modes Survivant de Supercell](https://support.supercell.com/brawl-stars/fr/articles/game-modes-13.html) · [Exemple d’une partie Trio à quatre équipes](https://brawlify.com/player/R0G2YLUL8/battles)
 
 « Mes classements en Survivant » utilise les filtres et la carte ouverte. Sur le bilan global sans carte ouverte, le bilan des places couvre toutes les cartes qui correspondent aux filtres. Un format non renseigné est signalé séparément.
