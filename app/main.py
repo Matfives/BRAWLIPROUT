@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.brand import site_brand
+from app.discord_api import router as discord_router
 from app.domain_migration import public_redirect
 from app.seo import PUBLIC_PAGES, public_page, seo_router, structured_data
 from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
@@ -1305,6 +1306,7 @@ async def _brawler_detail_response(
     )
 
 
+app.include_router(discord_router)
 app.include_router(local_pages)
 app.include_router(player_pages)
 app.include_router(public_stats)

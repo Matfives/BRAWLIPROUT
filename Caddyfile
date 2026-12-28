@@ -6,6 +6,7 @@
 # En clair, refuser les sources privées et les soumissions au lieu de les rejouer.
 :80 {
 	route {
+		respond /internal/* 404
 		@source path /overlay /overlay/*
 		respond @source 403
 		@upgrade {
@@ -19,5 +20,10 @@
 }
 
 https://{$BRAWL_HOSTNAME} {$BRAWL_CADDY_ALIASES} {
-	reverse_proxy app:8000
+	route {
+		respond /internal/* 404
+		reverse_proxy app:8000 {
+			header_up -X-BSTracker-Internal
+		}
+	}
 }

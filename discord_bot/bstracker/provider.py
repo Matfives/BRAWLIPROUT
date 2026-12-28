@@ -54,7 +54,7 @@ class InternalAPI:
     def __init__(self, session: aiohttp.ClientSession, origin: str, token: str):
         self.session = session
         self.base = origin + "/internal/discord/v1/"
-        self.headers = {"Authorization": f"Bearer {token}", "Cache-Control": "no-store",
+        self.headers = {"X-BSTracker-Internal": "discord-v1", "Authorization": f"Bearer {token}", "Cache-Control": "no-store",
                         "Accept": "application/json", "Accept-Encoding": "identity"}
 
     async def read(self, command, tags, **options):
