@@ -1,0 +1,78 @@
+<h2>Esport · Lecture seule</h2>
+{% if org is defined %}
+  <a class="ranked-reset" href="/admin/esport">← Organisations</a>
+  <h3>{{ org.name }} · {{ 'Publique' if org.visibility == 'public' else 'Privée' }}{% if org.archived_at or not org.owner_id %} · Archivée{% endif %}</h3>
+  <p>{{ org.slug }} · {{ org.region }} · Création {{ stamp(org.created_at) }} · Dernière modification {{ stamp(org.updated_at) }}</p>
+  <p>{{ org.description }}</p>
+  <p>Propriétaire · {{ org.username or 'Compte supprimé · organisation gelée' }}</p>
+  <p>Administrateurs · {{ admins | map(attribute='username') | join(', ') or 'Aucun' }}</p>
+  <p>{{ used }} / {{ limit }} demandes visibles sur 24 h. Les demandes de profils retirés restent comptées dans la limite anti-abus.</p>
+  {% for roster in rosters %}
+    <h3>{{ roster.name }} · {{ 'Public' if roster.visibility == 'public' else 'Privé' }}{% if roster.archived_at or not org.owner_id %} · Archivé{% endif %}</h3>
+    <p>{{ roster.category }} {{ roster.description }} · Création {{ stamp(roster.created_at) }}</p>
+    <div class="admin-table-wrap" role="region" aria-label="Composition de {{ roster.name }}" tabindex="0">
+      <table class="admin-table">
+        <thead><tr><th>Membre</th><th>Rôle</th><th>Rosters actifs</th><th>Suivi actuel</th><th>Demande</th><th>Collecte</th></tr></thead>
+        <tbody>
+        {% for m in roster.composition %}
+          <tr><th scope="row">{{ m.staff or m.tag }}{% if m.profile %} · {{ m.profile.name or '' }}{% endif %}</th>
+            <td>{{ roles[m.role] }}</td>
+            {% if m.tag %}
+              <td>{{ m.memberships }}{% if m.memberships > 1 %} · Multiple{% endif %}</td>
+              <td>{{ 'Suivi' if m.tracked else 'Non suivi' }}</td>
+              <td>{% if m.requested %}{{ stamp(m.requested) }} · {{ 'Archivée' if roster.archived_at or not org.owner_id else 'Déjà couvert' if m.tracked else 'En attente' }}{% else %}—{% endif %}</td>
+              <td>{{ stamp(m.profile.fetched if m.profile else none) }}</td>
+            {% else %}<td colspan="4">Staff sans tag</td>{% endif %}
+          </tr>
+        {% else %}<tr><td colspan="6">Aucun membre visible.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}<p>Aucun roster.</p>{% endfor %}
+{% else %}
+  <dl class="admin-metrics">
+    {{ metric('Organisations', totals.organizations) }}{{ metric('Inactives', totals.inactive) }}
+    {{ metric('Archivées', totals.archives) }}{{ metric('À vérifier', totals.anomalies) }}
+    {{ metric('Rosters, archives comprises', totals.rosters) }}
+    {{ metric('Joueurs uniques actifs', unique) }}{{ metric('Dans plusieurs rosters actifs', multiple) }}
+    {{ metric('Demandes en attente', totals.pending) }}{{ metric('Tags planifiés globalement', scheduled_count) }}
+    {{ metric('Tags supplémentaires potentiels', extra) }}
+  </dl>
+  <p>Joueurs comptés par tag dans les rosters actifs. Le collecteur ne réserve aucun quota pour ces demandes.
+     Si toutes étaient acceptées, le total passerait à {{ scheduled_count + extra }} tags distincts,
+     soit jusqu’à {{ extra * 2 }} appels supplémentaires par cycle pour les profils et journaux, hors reprises.
+     Aucun plafond global de tags n’est configuré.</p>
+  <p>Inactivité après 30 jours sans modification. À vérifier en cas de propriétaire absent ou d’organisation ouverte sans roster actif ou sans joueur visible.</p>
+  <form class="admin-filters" method="post" action="/admin/esport">
+    <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+    <label>Nom, identifiant, propriétaire ou #TAG exact
+      <input type="search" name="query" value="{{ query }}" maxlength="80" autocomplete="off">
+    </label>
+    {% for name,label,options,selected in [('state','État',states,state),('visibility','Visibilité',visibilities,visibility)] %}
+      <label>{{ label }}<select name="{{ name }}">
+        {% for key,value in options.items() %}<option value="{{ key }}"{% if key == selected %} selected{% endif %}>{{ value }}</option>{% endfor %}
+      </select></label>
+    {% endfor %}
+    <button class="refresh-button roster-apply" name="page" value="1">Appliquer</button>
+    <div class="admin-table-wrap" role="region" aria-label="Organisations Esport" tabindex="0">
+      <table class="admin-table">
+        <thead><tr><th>Organisation</th><th>Propriétaire</th><th>Visibilité</th><th>État</th><th>Rosters</th><th>Demandes en attente</th><th>Modification</th></tr></thead>
+        <tbody>
+        {% for item in organizations %}
+          <tr><th scope="row"><a href="/admin/esport/{{ item.id }}">{{ item.name }}</a><br>{{ item.slug }}</th>
+            <td>{{ item.username or 'Compte supprimé' }}</td><td>{{ visibilities[item.visibility] }}</td>
+            <td>{{ 'Archivée' if item.archived else 'Inactive' if item.inactive else 'Active' }}
+              {% if item.anomaly %} · {{ 'Sans propriétaire' if item.orphan else 'Sans roster actif' if not item.running else 'Sans joueur visible' }}{% endif %}</td>
+            <td>{{ item.rosters }}</td><td>{{ item.pending }}</td><td>{{ stamp(item.updated_at) }}</td>
+          </tr>
+        {% else %}<tr><td colspan="7">Aucune organisation correspondante.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <nav class="admin-pagination" aria-label="Pages des organisations">
+      {% if page > 1 %}<button class="ranked-reset" name="page" value="{{ page - 1 }}">← Précédente</button>{% endif %}
+      <span>Page {{ page }} sur {{ pages }} · {{ total }} organisations</span>
+      {% if page < pages %}<button class="ranked-reset" name="page" value="{{ page + 1 }}">Suivante →</button>{% endif %}
+    </nav>
+  </form>
+{% endif %}

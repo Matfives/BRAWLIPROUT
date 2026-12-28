@@ -16,14 +16,18 @@ CREATE TABLE IF NOT EXISTS brawliprout_admins (
 """
 
 
+def admin_granted(db: sqlite3.Connection, account_id: int) -> bool:
+    return db.execute(
+        'SELECT 1 FROM brawliprout_admins WHERE account_id = ?', (account_id,),
+    ).fetchone() is not None
+
+
 def is_admin(path: Path, account_id: int) -> bool:
     if not path.is_file():
         return False
     try:
         with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
-            return db.execute(
-                'SELECT 1 FROM brawliprout_admins WHERE account_id = ?', (account_id,),
-            ).fetchone() is not None
+            return admin_granted(db, account_id)
     except sqlite3.Error:
         return False
 
