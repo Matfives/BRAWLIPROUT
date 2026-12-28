@@ -159,7 +159,7 @@
 </section>
 {% if details|length == 1 %}
 <section class="ps-panel"><h2>Récapitulatif privé</h2><p>Le PNG contient la date, le type et les statistiques, sans noms ni tags. Enregistré sur ton appareil, il ne crée aucun lien public.</p>
-<button class="ps-button gold" id="ps-export" data-source="/sessions-jeu/{{ s.key }}/resume">Télécharger le PNG</button><span role="status" id="ps-status"></span></section>
+<button class="ps-button gold" id="ps-export" data-profile="{{ player_scope.tag }}" data-source="/sessions-jeu/{{ s.key }}/resume">Télécharger le PNG</button><span role="status" id="ps-status"></span></section>
 {% endif %}
 </article>
 {% endfor %}

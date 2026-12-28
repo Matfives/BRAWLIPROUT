@@ -66,7 +66,7 @@
     button.disabled = true;
     status.textContent = "Préparation…";
     try {
-      const response = await fetch(button.dataset.source, {cache:"no-store",redirect:"error",mode:"same-origin"});
+      const response = await fetch(button.dataset.source, {headers:{"X-BST-Profile":button.dataset.profile},cache:"no-store",redirect:"error",mode:"same-origin"});
       if (!response.ok) throw new Error();
       const blob = await render(await response.json());
       const a = document.createElement("a");

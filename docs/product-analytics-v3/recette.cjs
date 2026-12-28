@@ -23,6 +23,8 @@ const assert=require("node:assert/strict");
 for(const w of [320,390,430,768,1280,1920]){
  const p=await start(w);
  let current, refused=false, downloads=0;
+ const profiles=[];
+ p.on("request",r=>{if(r.url().endsWith("/resume"))profiles.push(r.headers()["x-bst-profile"])});
  p.on("download",()=>downloads++);
  await p.route("**/sessions-jeu/*/resume",r=>refused ? r.fulfill({status:403}) : r.fulfill({path:path.join(root,current+".json"),contentType:"application/json"}));
  const errors=[];
@@ -48,6 +50,7 @@ for(const w of [320,390,430,768,1280,1920]){
        await p.locator('#ps-export').click();
        await p.getByText('Export indisponible.',{exact:false}).waitFor();
        assert.equal(downloads,count);
+       assert.deepEqual(profiles.splice(0),["#MATHIS","#MATHIS"]);
        refused=false;
        await go(p,name);
      }

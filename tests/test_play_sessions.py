@@ -131,3 +131,30 @@ def test_private_pages_and_export(client_factory, archive_path, monkeypatch):
     monkeypatch.setenv("BRAWL_WITHDRAWN_TAGS", TAG)
     assert client.get(detail+"/resume", follow_redirects=False).status_code == 303
     assert len(calls) == before
+
+
+def test_load_limits_recover_and_no_partial_response(client_factory, archive_path, monkeypatch):
+    from app import play_session_pages as pages
+
+    client, _ = client_factory(_reply)
+    _enter(client, "Orion")
+    _set_primary(client, "/joueurs/MATHIS")
+    url = "/sessions-jeu?days=0"
+    with pages._FULL:
+        busy = client.get(url)
+        assert busy.status_code == 503 and busy.headers["retry-after"] == "5"
+        assert client.get("/sessions-jeu").status_code == 200
+    with pages._READS, pages._READS:
+        assert client.get("/sessions-jeu").status_code == 503
+    save_battles(archive_path, TAG, [battle(i) for i in range(500)])
+    with monkeypatch.context() as patch:
+        patch.setattr(pages, "READ_SECONDS", 0)
+        interrupted = client.get(url)
+        assert interrupted.status_code == 503 and "no-store" in interrupted.headers["cache-control"]
+    assert client.get(url).status_code == 200
+    key = START.strftime(KEY)
+    page = client.get("/sessions-jeu/" + key)
+    assert 'data-profile="#MATHIS"' in page.text
+    export = "/sessions-jeu/" + key + "/resume"
+    assert client.get(export, headers={"X-BST-Profile": "#8JADE"}).status_code == 409
+    assert client.get(export, headers={"X-BST-Profile": TAG}).status_code == 200

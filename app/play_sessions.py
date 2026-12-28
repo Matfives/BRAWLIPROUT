@@ -1,5 +1,6 @@
 """Analyse à la demande du journal privé. Aucune écriture ni dépendance HTTP."""
 import json
+from time import monotonic
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from contextlib import closing
@@ -216,7 +217,7 @@ def _detail_group(db, tag, now, key):
     raise LookupError
 
 
-def report(path, tag, *, days=30, kind="", page=1, keys=(), now=None):
+def report(path, tag, *, days=30, kind="", page=1, keys=(), now=None, deadline=None):
     """Le serveur appelant doit autoriser le tag. Même instantané pour les comparaisons."""
     tag = normalize_tag(tag)
     if withdrawn(tag) or len(keys) > 2 or len(set(keys)) != len(keys):
@@ -227,6 +228,10 @@ def report(path, tag, *, days=30, kind="", page=1, keys=(), now=None):
     missing = 0
     if path.exists():
         with closing(open_read_only(path)) as db:
+            if deadline is not None:
+                # SQLite reprend la main entre les lignes décodées par Python.
+                # Une interruption annule le rapport entier, sans statistiques tronquées.
+                db.set_progress_handler(lambda: int(monotonic() >= deadline), 1000)
             db.execute("BEGIN")
             schema = tables(db)
             if "battles" in schema:
