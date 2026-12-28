@@ -45,6 +45,7 @@
   <nav class="db-shortcuts" aria-label="Dans mon tableau de bord">
     <a href="{{ player_url('ranked_history') }}">{{ glyph('rank') }} Classé{% if board.rank_name %} · {{ board.rank_name }}{% endif %}{% if board.rank.elo is not none %} · {{ board.rank.elo | format_number }} ELO{% endif %}</a>
     <a href="#history-title">Dernières parties</a>
+    {% if player_scope.account_id is not none %}<a href="/sessions-jeu">Sessions</a>{% endif %}
     <a href="#progression">Progression</a>
   </nav>
   {% if board.charts[90].points|length < 2 and not weekly_gains_error and not profile_error and not config_error %}

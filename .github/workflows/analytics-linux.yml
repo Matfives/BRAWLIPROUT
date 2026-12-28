@@ -1,0 +1,56 @@
+name: Qualification Linux Analytics V3
+on:
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  analytics-linux:
+    name: Python, JavaScript et charge Analytics
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Préparer les dépendances de test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age
+          python3 -m venv "$RUNNER_TEMP/analytics"
+          "$RUNNER_TEMP/analytics/bin/python" -m pip install -r requirements-dev.txt
+          echo "$RUNNER_TEMP/analytics/bin" >> "$GITHUB_PATH"
+      - name: JavaScript
+        run: |
+          node --version
+          node --check app/static/play-sessions.js
+          node --test tests/test_insights.cjs tests/test_analytics_script.cjs
+      - name: Sessions, confidentialité et charge sur SQLite fictif
+        if: success() || failure()
+        run: |
+          python --version
+          PYTHONPATH=tests V3_OUT="$RUNNER_TEMP/vues" python -m pytest -p conftest -q -s \
+            tests/test_play_sessions.py docs/product-analytics-v3/qualification.py docs/product-analytics-v3/recette.py
+      - name: Suite Python complète
+        if: success() || failure()
+        run: python -m pytest -q -rs --junitxml="$RUNNER_TEMP/suite.xml"
+      - name: Exiger les quatre cas Linux dans la suite complète
+        if: success() || failure()
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          suite = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "suite.xml"))
+          cases = {case.attrib["name"]: case for case in suite.iter("testcase")}
+          for name in (
+              "test_invalid_local_archives_never_reach_s3[symlink]",
+              "test_systemd_credential_acl_requires_read_only_manager_mount",
+              "test_reader_group_can_see_old_and_new_ciphertext_only",
+              "test_download_refuses_a_link_as_its_target",
+          ):
+              if name not in cases or any(c.tag in ("skipped", "failure", "error") for c in cases[name]):
+                  raise SystemExit(f"Échec ou absence de {name}")
+              print("PASS", name)
+          PY

@@ -292,3 +292,8 @@ a.db-club:hover { color:var(--ux-gold) }
   .db-shortcuts a:first-child { grid-column:auto }
   .db-shortcuts a:first-child svg { display:none }
 }
+
+@media (max-width: 760px) {
+  .db .db-shortcuts:has([href="/sessions-jeu"]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .db .db-shortcuts:has([href="/sessions-jeu"]) a { grid-column:auto; min-width:0; margin:0 }
+}
