@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from itertools import accumulate
 from statistics import median
 
 from app.battle_archive import RANKED_BATTLE_TYPES
@@ -155,7 +156,9 @@ def breakdown(group):
             leaders[name] = max(candidates, key=lambda row: (row[1].winrate, row[1].decisive))
     half = len(group) // 2
     halves = [score(group[:half]), score(group[-half:])] if half else []
-    return dict(matches=group, line=line, streak=best, tables=tables_out, leaders=leaders,
+    changes = [m.change for m in group if m.kind == "trophy"]
+    trophy_line = list(accumulate(changes)) if None not in changes else []
+    return dict(trophy_line=trophy_line, matches=group, line=line, streak=best, tables=tables_out, leaders=leaders,
                 halves=halves if halves and min(r.decisive for r in halves) >= 3 else [],
                 intervals=list(zip(("0 à < 15 min", "15 à < 30 min", "30 min et +"), map(score, bins))))
 
@@ -176,13 +179,16 @@ def trends(sessions):
                 typical=median(rates) if len(rates) >= 3 else None,
                 periods=periods if len(sessions) >= 10 and min(r.decisive for r in periods) >= 10 else [])
 
+
 def _matches(db, tag, now, details=False, start=None):
     order = "ASC" if details else "DESC"
     lower = (start - GAP).isoformat(timespec="microseconds") if start else ""
+    # Depuis la création de l'archive, time:<UTC à six décimales> est la clé des
+    # parties datées. La clé primaire permet de lire dans les deux sens sans tri des JSON.
     rows = db.execute(f"""SELECT battle_time, payload FROM battles
-                          WHERE player_tag=? AND battle_time BETWEEN ? AND ?
-                          ORDER BY battle_time {order}""",
-                      (tag, lower, now.isoformat(timespec="microseconds")))
+                          WHERE player_tag=? AND battle_key BETWEEN ? AND ?
+                          ORDER BY battle_key {order}""",
+                      (tag, "time:" + lower, "time:" + now.isoformat(timespec="microseconds")))
     for stamp, raw in rows:
         t = parse_battle_time(stamp)
         if t and t <= now:

@@ -18,6 +18,7 @@ from fastapi.templating import Jinja2Templates
 from app.brand import site_brand
 from app.domain_migration import public_redirect
 from app.seo import PUBLIC_PAGES, public_page, seo_router, structured_data
+from app.play_session_pages import play_session_router
 from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
 from app.account_prestige_trophies import (
     AccountPrestigeTrophyHistory, prestige_trophy_total, read_account_prestige_trophy_history,
@@ -1306,6 +1307,7 @@ async def _brawler_detail_response(
 
 
 app.include_router(local_pages)
+player_pages.include_router(play_session_router(templates))
 app.include_router(player_pages)
 app.include_router(public_stats)
 app.include_router(seo_router(templates))

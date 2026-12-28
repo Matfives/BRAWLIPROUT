@@ -1,13 +1,14 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from test_account_pages import _enter, _reply, _set_primary
 
 from app.battle_archive import save_battles
 from app.play_sessions import Match, report, segment, KEY
 from app.ranked_history import save_ranked_profile
 
 START = datetime(2026, 6, 5, 21, 45, tzinfo=timezone.utc)
-TAG = "#2ABC123"
+TAG = "#MATHIS"
 
 
 def battle(minutes, result="victory", rank=False, delta=8):
@@ -39,6 +40,7 @@ def test_cross_midnight_unknown_partial_and_private(archive_path, monkeypatch):
     assert first["trophies"] is None and (first["known"], first["expected"]) == (2, 3)
     keys = [first["key"], second["key"]]
     detail = report(archive_path, TAG, keys=keys, **options)["details"][0]
+    assert detail["trophy_line"] == []
     assert detail["line"] == [1, 1, 1, 0]
     assert detail["tables"]["Coéquipiers"][0][1].total == 4
     monkeypatch.setenv("BRAWL_WITHDRAWN_TAGS", "#8JADE")
@@ -71,7 +73,49 @@ def test_limits_filters_trends_and_streaks(archive_path):
     assert [r.decisive for r in data["trends"]["periods"]] == [30, 30]
     assert not report(archive_path, TAG, kind="rank", **opts)["sessions"]
     s = report(archive_path, TAG, keys=[START.strftime(KEY)], **opts)["details"][0]
+    assert s["trophy_line"] == [8, 16, 24, 32, 40, 48]
     assert s["streak"]["victory"] == 6 and s["trophies"] == 48
     assert s["leaders"]["Modes"][1].decisive == 6 and len(s["halves"]) == 2
     with pytest.raises(LookupError):
         report(archive_path, TAG, keys=[(START + timedelta(minutes=1)).strftime(KEY)], **opts)
+
+
+def test_isolated_and_inconclusive_results(archive_path):
+    save_battles(archive_path, TAG, [battle(0, None, delta=0), battle(30, "draw", delta=0)])
+    opts = dict(now=START + timedelta(minutes=30))
+    s = report(archive_path, TAG, **opts)
+    assert len(s["sessions"]) == 2 and s["trends"]["total"].winrate is None
+    assert s["trends"]["spread"] is None and not s["trends"]["periods"]
+    first = report(archive_path, TAG, keys=[START.strftime(KEY)], **opts)["details"][0]
+    assert first["trophy_line"] == [0] and not first["halves"] and not first["leaders"]
+    assert all(r.winrate is None for _, r in first["intervals"])
+
+
+def test_private_pages_and_export(client_factory, archive_path, monkeypatch):
+    client, calls = client_factory(_reply)
+    url = "/sessions-jeu"
+    key = START.strftime(KEY)
+    detail = url + "/" + key
+    for target in [url, detail, detail + "/resume"]:
+        assert client.get(target, follow_redirects=False).status_code == 303
+    _enter(client, "Orion")
+    assert client.get(url, follow_redirects=False).status_code == 303
+    _set_primary(client, "/joueurs/MATHIS")
+    save_battles(archive_path, TAG, [battle(0), battle(5), battle(55, "defeat")])
+    before = len(calls)
+    listing = client.get(url + "?days=0")
+    assert listing.status_code == 200 and detail in listing.text
+    assert "no-store" in listing.headers["cache-control"]
+    assert "Jade" in client.get(detail).text
+    other = (START + timedelta(minutes=55)).strftime(KEY)
+    assert "Face à face" in client.get(detail+"?compare="+other).text
+    assert client.get(detail+"?compare="+key).status_code == 404
+    assert client.get(url+"/invalide").status_code == 404
+    summary = client.get(detail+"/resume")
+    assert summary.json()["wins"] == 2 and "no-store" in summary.headers["cache-control"]
+    assert not any(value in summary.text for value in ("Jade", TAG, "#8JADE", "Orion"))
+    monkeypatch.setenv("BRAWL_WITHDRAWN_TAGS", "#8JADE")
+    assert "Jade" not in client.get(detail).text
+    monkeypatch.setenv("BRAWL_WITHDRAWN_TAGS", TAG)
+    assert client.get(detail+"/resume", follow_redirects=False).status_code == 303
+    assert len(calls) == before
