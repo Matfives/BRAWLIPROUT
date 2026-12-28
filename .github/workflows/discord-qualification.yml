@@ -1,0 +1,176 @@
+name: Discord V1.4 offline
+on:
+  push:
+    branches: [feature/discord-bot-v1]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'discord_bot/**'
+      - 'compose.discord.yaml'
+      - 'app/discord_*.py'
+      - 'tests/test_discord_*.py'
+      - 'Caddyfile'
+      - '.github/workflows/discord-qualification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Python and local Caddy
+        run: |
+          python -m pip install -r requirements-dev.txt psutil
+          python -m venv discord_bot/.venv
+          discord_bot/.venv/bin/python -m pip install -r discord_bot/requirements.txt psutil
+          container=$(docker create caddy:2.11-alpine)
+          docker cp "$container:/usr/bin/caddy" "$RUNNER_TEMP/caddy"
+          docker rm "$container"
+          export CADDY_BIN="$RUNNER_TEMP/caddy"
+          "$CADDY_BIN" version
+          export DISCORD_FIXTURE_EXPORT="$RUNNER_TEMP/fixture.sqlite3"
+          BSTRACKER_BENCH=1 python -m pytest -qs tests/test_discord_api.py tests/test_discord_caddy.py tests/test_auto_collect.py
+          cd discord_bot
+          .venv/bin/python -W error -m unittest discover -s tests
+          .venv/bin/python bench_png.py
+      - name: Isolated Compose with simulated gateway and no scheduler
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DISCORD_API_FILE="$RUNNER_TEMP/key" DISCORD_BOT_FILE="$RUNNER_TEMP/dummy"
+          export DISCORD_TEST_GUILD=123 DISCORD_FIXTURE="$RUNNER_TEMP/fixture.sqlite3"
+          chmod 444 "$DISCORD_FIXTURE"
+          openssl rand -hex 36 > "$DISCORD_API_FILE"
+          openssl rand -hex 36 > "$DISCORD_BOT_FILE"
+          chmod 444 "$DISCORD_API_FILE" "$DISCORD_BOT_FILE"
+          test "$(docker compose -f compose.yaml config --services)" = app
+          cat > "$RUNNER_TEMP/check.yaml" <<'EOF'
+          services:
+            discord:
+              entrypoint: ["python", "-c"]
+              command:
+                - |
+                  import asyncio, aiohttp
+                  from unittest.mock import Mock
+                  from bstracker.__main__ import heartbeat
+                  from bstracker.config import Settings
+                  from bstracker.provider import InternalAPI
+                  async def run():
+                      cfg = Settings.load()
+                      assert cfg.guild == 123
+                      async with aiohttp.ClientSession() as session:
+                          api = InternalAPI(session, cfg.origin, cfg.api_token)
+                          await heartbeat(Mock(is_ready=lambda: True), api)
+                  asyncio.run(run())
+              healthcheck:
+                interval: 3s
+                start_period: 25s
+          networks:
+            default:
+              internal: true
+            discord_out:
+              internal: true
+          EOF
+          dc=(docker compose -p discordoffline -f compose.yaml -f compose.discord.yaml -f compose.discord-test.yaml -f "$RUNNER_TEMP/check.yaml")
+          test "$("${dc[@]}" config --services)" = app
+          dc+=(--profile discord)
+          trap '"${dc[@]}" stop' EXIT
+          "${dc[@]}" up -d --build --wait --wait-timeout 90
+          bot=$("${dc[@]}" ps -q discord)
+          test "$("${dc[@]}" ps -q app | wc -l)" = 1
+          test "$(docker network inspect discordoffline_discord_private -f '{{.Internal}}')" = true
+          test "$(docker network inspect discordoffline_discord_out -f '{{.Internal}}')" = true
+          docker inspect "$bot" | python -c '
+          import sys,json
+          x=json.load(sys.stdin)[0]
+          h=x["HostConfig"]
+          assert set(x["NetworkSettings"]["Networks"]) == {"discordoffline_discord_private","discordoffline_discord_out"}
+          assert not any(e.startswith(("DISCORD_TOKEN=", "BSTRACKER_API_TOKEN=", "BRAWL_API_TOKEN=")) for e in x["Config"]["Env"])
+          assert not h["PortBindings"] and h["ReadonlyRootfs"] and h["Memory"] and h["NanoCpus"]
+          assert h["RestartPolicy"]["Name"]=="unless-stopped" and h["LogConfig"]["Config"]["max-file"]=="3"
+          assert {m["Destination"] for m in x["Mounts"]} <= {"/state","/run/secrets/discord_api","/run/secrets/discord_bot","/tmp"}
+          '
+          "${dc[@]}" exec -T discord python -c 'from bstracker.guilds import GuildStore; import os; assert os.getuid()==10001; GuildStore().change(123,"ajouter",456)'
+          "${dc[@]}" exec -T discord python - <<'PY'
+          import asyncio, aiohttp
+          from bstracker.config import Settings
+          from bstracker.provider import InternalAPI, fetch, Missing
+          async def run():
+              cfg = Settings.load()
+              async with aiohttp.ClientSession() as session:
+                  api = InternalAPI(session, cfg.origin, cfg.api_token)
+                  data = await fetch(api, "profil-complet", ("#2ABC123",))
+                  assert "Invisible" not in data.model_dump_json()
+                  try:
+                      await fetch(api, "profil", ("#RETIRE",))
+                  except Missing:
+                      return
+                  raise AssertionError("withdrawn profile")
+          asyncio.run(run())
+          PY
+          "${dc[@]}" exec -T discord python -m bstracker preview profil-complet 2ABC123 --png /tmp >/dev/null
+          "${dc[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 60 discord
+          "${dc[@]}" exec -T discord python -c 'from bstracker.guilds import GuildStore; assert GuildStore().read(123).channels==[456]'
+          app=$("${dc[@]}" ps -q app)
+          "${dc[@]}" logs --no-color > "$RUNNER_TEMP/offline.log"
+          if grep -Fq -f "$DISCORD_API_FILE" -f "$DISCORD_BOT_FILE" "$RUNNER_TEMP/offline.log"; then exit 1; fi
+          "${dc[@]}" stop discord
+          test "$("${dc[@]}" ps -q app)" = "$app"
+          "${dc[@]}" exec -T app python -c 'import http.client; c=http.client.HTTPConnection("localhost",8000); c.request("GET","/robots.txt"); assert c.getresponse().status==200'
+
+  analytics-linux:
+    if: github.event_name != 'pull_request'
+    name: Python, JavaScript et charge Analytics
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Préparer les dépendances de test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age
+          python3 -m venv "$RUNNER_TEMP/analytics"
+          "$RUNNER_TEMP/analytics/bin/python" -m pip install -r requirements-dev.txt
+          echo "$RUNNER_TEMP/analytics/bin" >> "$GITHUB_PATH"
+      - name: JavaScript
+        run: |
+          node --version
+          node --check app/static/play-sessions.js
+          node --test tests/test_insights.cjs tests/test_analytics_script.cjs
+      - name: Sessions, confidentialité et charge sur SQLite fictif
+        if: success() || failure()
+        run: |
+          python --version
+          PYTHONPATH=tests V3_OUT="$RUNNER_TEMP/vues" python -m pytest -p conftest -q -s \
+            tests/test_play_sessions.py docs/product-analytics-v3/qualification.py docs/product-analytics-v3/recette.py
+      - name: Suite Python complète
+        if: success() || failure()
+        run: python -m pytest tests -q -rs --junitxml="$RUNNER_TEMP/suite.xml"
+      - name: Exiger les quatre cas Linux dans la suite complète
+        if: success() || failure()
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          suite = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "suite.xml"))
+          cases = {case.attrib["name"]: case for case in suite.iter("testcase")}
+          for name in (
+              "test_invalid_local_archives_never_reach_s3[symlink]",
+              "test_systemd_credential_acl_requires_read_only_manager_mount",
+              "test_reader_group_can_see_old_and_new_ciphertext_only",
+              "test_download_refuses_a_link_as_its_target",
+          ):
+              if name not in cases or any(c.tag in ("skipped", "failure", "error") for c in cases[name]):
+                  raise SystemExit(f"Échec ou absence de {name}")
+              print("PASS", name)
+          PY
