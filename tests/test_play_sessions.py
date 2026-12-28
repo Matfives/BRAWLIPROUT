@@ -1,0 +1,77 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from app.battle_archive import save_battles
+from app.play_sessions import Match, report, segment, KEY
+from app.ranked_history import save_ranked_profile
+
+START = datetime(2026, 6, 5, 21, 45, tzinfo=timezone.utc)
+TAG = "#2ABC123"
+
+
+def battle(minutes, result="victory", rank=False, delta=8):
+    return {"battleTime": (START + timedelta(minutes=minutes)).isoformat(),
+            "event": {"mode": "brawlBall", "map": "Stade", "id": 15000001},
+            "battle": {"type": "soloRanked" if rank else "ranked", "result": result,
+                       "trophyChange": delta, "teams": [[
+                           {"tag": TAG, "brawler": {"name": "COLT"}},
+                           {"tag": "#8JADE", "name": "Jade"}]]}}
+
+
+@pytest.mark.parametrize("gap,sizes", [(20, [2, 1, 1, 1, 1]), (30, [3, 1, 1, 1]), (45, [5, 1])])
+def test_segmentation(gap, sizes):
+    matches = [Match(START + timedelta(minutes=i), "rank", "draw", None)
+               for i in [0, 5, 28, 58, 97, 142]]
+    assert [len(g) for g in segment(matches, timedelta(minutes=gap))] == sizes
+
+
+def test_cross_midnight_unknown_partial_and_private(archive_path, monkeypatch):
+    save_battles(archive_path, TAG, [battle(0), battle(7, "draw", True), battle(12, None, delta=None),
+                                    battle(19, "defeat"), battle(49, "draw", True), {}])
+    options = dict(days=1, now=START + timedelta(days=1, minutes=10))
+    data = report(archive_path, TAG, **options)
+    assert data["missing"] == 1
+    second, first = data["sessions"]
+    assert second["kind"] == "rank" and second["results"].winrate is None
+    assert first["kind"] == "mixed" and first["minutes"] == 19
+    assert first["results"].winrate == 50 and first["results"].unknown == first["results"].draws == 1
+    assert first["trophies"] is None and (first["known"], first["expected"]) == (2, 3)
+    keys = [first["key"], second["key"]]
+    detail = report(archive_path, TAG, keys=keys, **options)["details"][0]
+    assert detail["line"] == [1, 1, 1, 0]
+    assert detail["tables"]["Coéquipiers"][0][1].total == 4
+    monkeypatch.setenv("BRAWL_WITHDRAWN_TAGS", "#8JADE")
+    assert "Jade" not in repr(report(archive_path, TAG, keys=keys, **options))
+    with pytest.raises(LookupError):
+        report(archive_path, "#8VEGA", keys=keys, **options)
+    monkeypatch.setenv("BRAWL_WITHDRAWN_TAGS", TAG)
+    with pytest.raises(LookupError):
+        report(archive_path, TAG, **options)
+
+
+@pytest.mark.parametrize("before,season,expected", [(-5, 3, 21), (-16, 3, None), (-5, 4, None), (-5, None, None)])
+def test_rank_observations(archive_path, before, season, expected):
+    save_battles(archive_path, TAG, [battle(0, rank=True), battle(3, rank=True)])
+    for minutes, elo, number in [(before, 1000, 3), (6, 1021, season)]:
+        save_ranked_profile(archive_path, TAG, {"rankedElo": elo, "rankedSeasonId": number},
+                            START + timedelta(minutes=minutes))
+    row = report(archive_path, TAG, keys=[START.strftime(KEY)], now=START+timedelta(days=1))["details"][0]
+    assert (row["elo"] and row["elo"]["delta"]) == expected
+    assert row["trophies"] is None
+
+
+def test_limits_filters_trends_and_streaks(archive_path):
+    save_battles(archive_path, TAG, [battle(i*60+j, "victory" if i < 5 or j < 3 else "defeat")
+                                    for i in range(11) for j in range(6)])
+    opts = dict(now=START + timedelta(days=2))
+    data = report(archive_path, TAG, page=2, **opts)
+    assert len(data["sessions"]) == 1 and data["pages"] == 2
+    assert data["trends"]["spread"] == 50
+    assert [r.decisive for r in data["trends"]["periods"]] == [30, 30]
+    assert not report(archive_path, TAG, kind="rank", **opts)["sessions"]
+    s = report(archive_path, TAG, keys=[START.strftime(KEY)], **opts)["details"][0]
+    assert s["streak"]["victory"] == 6 and s["trophies"] == 48
+    assert s["leaders"]["Modes"][1].decisive == 6 and len(s["halves"]) == 2
+    with pytest.raises(LookupError):
+        report(archive_path, TAG, keys=[(START + timedelta(minutes=1)).strftime(KEY)], **opts)
