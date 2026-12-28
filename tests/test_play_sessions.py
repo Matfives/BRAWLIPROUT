@@ -63,6 +63,18 @@ def test_rank_observations(archive_path, before, season, expected):
     assert row["trophies"] is None
 
 
+def test_compacted_elo_and_distant_comparison(archive_path):
+    save_battles(archive_path, TAG, [battle(0, rank=True), battle(90, rank=True)])
+    for minute, value in [(-90, 1000), (-15, 1000), (15, 1010), (80, 1100), (91, 1095)]:
+        save_ranked_profile(archive_path, TAG, {"rankedElo": value, "rankedSeasonId": 2},
+                            START + timedelta(minutes=minute))
+    keys = [(START + timedelta(minutes=i)).strftime(KEY) for i in (0, 90)]
+    now = START + timedelta(hours=2)
+    rows = report(archive_path, TAG, keys=keys, now=now)["details"]
+    assert [s["elo"]["delta"] for s in rows] == [10, -5]
+    assert report(archive_path, TAG, keys=keys[:1], now=now)["details"][0]["elo"] == rows[0]["elo"]
+
+
 def test_limits_filters_trends_and_streaks(archive_path):
     save_battles(archive_path, TAG, [battle(i*60+j, "victory" if i < 5 or j < 3 else "defeat")
                                     for i in range(11) for j in range(6)])

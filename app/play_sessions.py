@@ -71,13 +71,22 @@ def segment(matches, gap=GAP):
         yield group
 
 
-def _elo_samples(db, tag, now, schema):
+def _elo_samples(db, tag, now, schema, groups=()):
     if "ranked_profile_points" not in schema:
         return [], []
     samples = []
-    for first, last, elo, season in db.execute(
-        "SELECT recorded_at,last_seen,elo,season FROM ranked_profile_points WHERE player_tag=?", (tag,)
-    ):
+    sql = "SELECT recorded_at,last_seen,elo,season FROM ranked_profile_points WHERE player_tag=?"
+    params = [tag]
+    if groups:
+        # L'archive compacte les relevés identiques. Garder les deux bornes si
+        # leur intervalle chevauche une fenêtre, même si la première est ancienne.
+        windows = []
+        for group in groups:
+            windows.append("(last_seen >= ? AND recorded_at <= ?)")
+            params.extend([(group[0].time - WINDOW).isoformat(timespec="microseconds"),
+                           (group[-1].time + WINDOW).isoformat(timespec="microseconds")])
+        sql += " AND (" + " OR ".join(windows) + ")"
+    for first, last, elo, season in db.execute(sql, params):
         for stamp in {first, last}:
             t = parse_battle_time(stamp)
             if t and t <= now:
@@ -195,13 +204,13 @@ def _matches(db, tag, now, details=False, start=None):
             yield match_at(t, raw, tag, details)
 
 
-def _detail(db, tag, now, key, observations):
+def _detail_group(db, tag, now, key):
     start = parse_battle_time(key)
     if not start or start.year < 2017 or start > now or start.strftime(KEY) != key:
         raise LookupError
     for group in segment(_matches(db, tag, now, True, start)):
         if group[0].time == start:
-            return {**_summary(group, observations), **breakdown(group)}
+            return group
         if group[-1].time >= start:
             break
     raise LookupError
@@ -221,9 +230,11 @@ def report(path, tag, *, days=30, kind="", page=1, keys=(), now=None):
             db.execute("BEGIN")
             schema = tables(db)
             if "battles" in schema:
-                observations = _elo_samples(db, tag, now, schema)
                 if keys:
-                    return dict(details=[_detail(db, tag, now, k, observations) for k in keys])
+                    groups = [_detail_group(db, tag, now, k) for k in keys]
+                    observations = _elo_samples(db, tag, now, schema, groups)
+                    return dict(details=[{**_summary(g, observations), **breakdown(g)} for g in groups])
+                observations = _elo_samples(db, tag, now, schema)
                 missing = db.execute("SELECT COUNT(*) FROM battles WHERE player_tag=? AND battle_time IS NULL",
                                      (tag,)).fetchone()[0]
                 for group in segment(_matches(db, tag, now)):
