@@ -1,6 +1,7 @@
 """Tests sur archive éphémère. Aucun démarrage de l'ordonnanceur du site."""
 
 import json
+import logging
 import os
 import secrets
 import socket
@@ -459,7 +460,9 @@ def test_end_to_end(api, tmp_path, monkeypatch, archive_path):
     python = ROOT / "discord_bot" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if not python.is_file():
         pytest.skip("Environnement Discord séparé requis")
-    config = uvicorn.Config(main.app, lifespan="off", access_log=False, log_level="error", log_config=None)
+    # Ne pas changer le niveau global de uvicorn.error pour les tests suivants.
+    monkeypatch.setattr(logging.getLogger("uvicorn.access"), "disabled", True)
+    config = uvicorn.Config(main.app, lifespan="off", log_config=None)
     server = uvicorn.Server(config)
     with closing(socket.socket()) as sock:
         sock.bind(("127.0.0.1", 0))

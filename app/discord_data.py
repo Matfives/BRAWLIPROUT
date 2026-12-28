@@ -47,8 +47,8 @@ def result(r):
     return {"wins": r.victories, "losses": r.defeats, "draws": r.draws, "unknown": r.unknown}
 
 
-def summary(items, tag):
-    return summarize_entries(items, tag, RankedFilters(), comparison_sort="games", trophy_modes=True)
+def summary(items, tag, *, trophy_modes=True):
+    return summarize_entries(items, tag, RankedFilters(), comparison_sort="games", trophy_modes=trophy_modes)
 
 
 def highlights(report):
@@ -360,7 +360,7 @@ def read(db, collector, command, tags, params):
         items.append(item)
         if at:
             dates.append(at)
-    report = summary(items, tag)
+    report = summary(items, tag, trophy_modes=command != "ranked")
     totals = result(report.totals) if items else None
     first = dates[-1] if dates else None
     if command == "stats":

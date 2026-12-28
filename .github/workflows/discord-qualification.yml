@@ -37,7 +37,7 @@ jobs:
           export CADDY_BIN="$RUNNER_TEMP/caddy"
           "$CADDY_BIN" version
           export DISCORD_FIXTURE_EXPORT="$RUNNER_TEMP/fixture.sqlite3"
-          BSTRACKER_BENCH=1 python -m pytest -qs tests/test_discord_api.py tests/test_discord_caddy.py
+          BSTRACKER_BENCH=1 python -m pytest -qs tests/test_discord_api.py tests/test_discord_caddy.py tests/test_auto_collect.py
           cd discord_bot
           .venv/bin/python -W error -m unittest discover -s tests
           .venv/bin/python bench_png.py
@@ -127,6 +127,7 @@ jobs:
           "${dc[@]}" exec -T app python -c 'import http.client; c=http.client.HTTPConnection("localhost",8000); c.request("GET","/robots.txt"); assert c.getresponse().status==200'
 
   analytics-linux:
+    if: github.event_name != 'pull_request'
     name: Python, JavaScript et charge Analytics
     runs-on: ubuntu-24.04
     timeout-minutes: 25
