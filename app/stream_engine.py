@@ -50,8 +50,9 @@ def read_history(db, account, limit, before=None):
     if not installed(db):
         return []
     db.row_factory = sqlite3.Row
+    db.create_function("withdrawn", 1, policy.withdrawn)
     sql = """SELECT id,player_tag,started_at,expires_at,ended_at,reason,state_json
-             FROM stream_sessions WHERE account_id=?"""
+             FROM stream_sessions WHERE account_id=? AND NOT withdrawn(player_tag)"""
     params = [account]
     if before is not None:
         sql += " AND id<?"

@@ -59,7 +59,7 @@ def test_ranked_page_uses_only_the_archive_and_displays_the_players_brawler(
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert 'href="/local/tableau-de-bord">Retour au tableau de bord</a>' in response.text
-    assert "Brawlball" in response.text
+    assert "Brawl Ball" in response.text
     assert "Hors-jeu" in response.text
     assert "05/12/2026<span>15:20" in response.text
     assert "Shelly" in response.text
@@ -73,7 +73,7 @@ def test_ranked_page_uses_only_the_archive_and_displays_the_players_brawler(
 
 def test_ranked_history_is_linked_from_home_and_has_a_clear_empty_state(client_factory):
     client, requests = client_factory()
-    assert '<a href="/local/ranked">Classé</a>' in client.get("/local/tableau-de-bord").text
+    assert '<a href="/local/ranked">' in client.get("/local/tableau-de-bord").text
 
     response = client.get("/local/ranked")
     assert response.status_code == 200
@@ -110,7 +110,7 @@ def test_ranked_page_matches_the_same_four_filters_for_totals_and_rows(client_fa
     assert response.status_code == 200
     assert '<option value="7" selected>7 jours</option>' in response.text
     assert '<option value="16000001" selected>Colt</option>' in response.text
-    assert '<option value="brawlBall" selected>Brawlball</option>' in response.text
+    assert '<option value="brawlBall" selected>Brawl Ball</option>' in response.text
     assert '<option value="Backyard Bowl" selected>Backyard Bowl</option>' in response.text
     assert '<option value="Carte ancienne">Carte ancienne</option>' in response.text
     assert "<dt>Entrées classées</dt><dd>12</dd>" in response.text

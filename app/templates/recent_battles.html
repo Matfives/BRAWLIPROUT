@@ -3,7 +3,12 @@
 <section class="history" aria-labelledby="history-title">
   <div class="section-heading">
     <div>
-      <div class="heading-with-count"><h2 id="history-title">{{ 'Ses dernières parties' if searched_tag else 'Tes dernières parties' }}</h2><span class="count">{{ battles | length }} / 5</span></div>
+      <div class="heading-with-count"><h2 id="history-title">{{ 'Ses dernières parties' if searched_tag and (not signed_in_account or signed_in_account.primary_tag != searched_tag) else 'Tes dernières parties' }}</h2><span class="count">{{ battles | length }} {{ "partie" if battles|length == 1 else "parties" }}</span></div>
+      {% if board is defined and battles %}
+      {% set wins = battles|selectattr('result_kind','equalto','victory')|list|length %}
+      {% set losses = battles|selectattr('result_kind','equalto','defeat')|list|length %}
+      {% if wins + losses %}<p class="recent-score">Bilan · <b>{{ wins }} V</b> · {{ losses }} D{% if battles|length > wins+losses %} · {{ battles|length-wins-losses }} autre{{ 's' if battles|length-wins-losses > 1 }}{% endif %}</p>{% endif %}
+      {% endif %}
       {% if archive_count is not none %}
       <p class="archive-count">{{ archive_count }} {{ 'partie archivée' if archive_count == 1 else 'parties archivées' }}</p>
       {% endif %}

@@ -6,7 +6,7 @@ from fastapi.responses import RedirectResponse
 
 from app.account_pages import NO_STORE, current_session, read_account_form, require_csrf
 from app.brawl_api import BrawlAPIError
-from app.club_stats import observations, report
+from app.club_stats import observations, report, roster
 from app.clubs import change, option, preferences
 from app.config import ConfigurationError, normalize_tag
 
@@ -57,6 +57,7 @@ def club_router(templates):
                             raise
                         club, stamp = points[-1]
                         context["error"] = "Actualisation indisponible. Dernier relevé connu."
+                club = dict(club, members=list(roster(club).values()))
                 context.update(await asyncio.to_thread(report, service.path, club, points, days))
                 context.update(club=club, stamp=stamp)
         except ConfigurationError:

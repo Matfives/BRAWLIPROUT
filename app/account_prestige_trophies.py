@@ -111,10 +111,13 @@ def read_account_prestige_trophy_history(
             raise
 
     points = tuple(TrophyPoint(datetime.fromisoformat(date), trophies) for date, trophies in rows)
+    if now is not None:
+        points = tuple(point for point in points if point.recorded_at <= now)
     history = select_account_trophy_period(points, days=days, now=now)
     return AccountPrestigeTrophyHistory(
         points=history.points,
         variation=history.variation,
+        coverage=history.coverage,
         first_complete_at=next((point.recorded_at for point in points if point.trophies is not None), None),
         last_observation=points[-1] if points else None,
     )

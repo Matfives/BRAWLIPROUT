@@ -5,7 +5,7 @@
   </summary>
   <div class="account-menu-panel">
     <p class="account-menu-name">{{ signed_in_account.username }}</p>
-    <a href="{{ url_for('dashboard').path }}">Mon profil</a>
+    {% if request.url.path != '/tableau-de-bord' %}<a href="{{ url_for('dashboard').path }}">Tableau de bord</a>{% endif %}
     <a class="account-menu-settings" href="{{ url_for('account_settings').path }}"><span aria-hidden="true">⚙</span> Paramètres</a>
     {% if is_site_admin %}<a href="/admin">Administration</a>{% endif %}
     <form method="post" action="{{ url_for('account_logout').path }}">
@@ -16,5 +16,5 @@
 </details>
 {% else %}
 {% set login_tag = searched_tag or return_tag %}
-<a class="account-sign-in" href="{{ url_for('account_login').path }}{% if login_tag %}?joueur={{ login_tag[1:] }}{% endif %}">Se connecter</a>
+<a class="account-sign-in" href="{{ url_for('account_login').path }}{% if login_tag %}?joueur={{ login_tag[1:] }}{% elif club and club.tag %}?club={{ club.tag[1:] }}&amp;days={{ days }}{% endif %}">Se connecter</a>
 {% endif %}

@@ -204,8 +204,8 @@ def test_tracking_signup_keeps_the_tag_through_resend_until_explicit_activation(
     client, clock = signup
     monkeypatch.delenv("BRAWL_PLAYER_TAG")
     profile = client.get("/joueurs", params={"tag": " #2abc123 "})
-    assert profile.text.index('class="profile-card"') < profile.text.index("Active ton suivi automatique")
-    assert profile.text.index("Active ton suivi automatique") < profile.text.index("Ses brawlers")
+    assert profile.text.index('class="profile-card"') < profile.text.index("Ses brawlers")
+    assert profile.text.index("Ses brawlers") < profile.text.index("Active ton suivi automatique")
     assert 'href="/connexion?joueur=2ABC123">Se connecter pour activer le suivi</a>' in profile.text
     assert 'href="/connexion?joueur=2ABC123">Se connecter</a>' in profile.text
     assert 'href="/inscription?joueur=2ABC123">Créer un compte gratuit</a>' in profile.text

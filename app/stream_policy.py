@@ -67,6 +67,8 @@ def tracked(db, tag):
 
 def access(db, account, tag=None):
     primary, email = identity(db, account)
+    if withdrawn(primary):
+        primary = None
     admin = bool(exists(db, "brawliprout_admins") and db.execute(
         "SELECT 1 FROM brawliprout_admins WHERE account_id=?", (account,)).fetchone())
     flags = None

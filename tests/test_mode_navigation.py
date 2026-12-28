@@ -51,7 +51,7 @@ def test_modes_group_all_showdown_formats_and_count_only_distinct_played_maps(cl
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
     assert [(row.key, row.name, row.entries, row.map_count) for row in response.context["report"].mode_rows] == [
         ("showdown", "Survivant", 5, 2),
-        ("brawlBall", "Brawlball", 3, 2),
+        ("brawlBall", "Brawl Ball", 3, 2),
     ]
 
     survivor, ball = response.context["report"].mode_rows
@@ -157,7 +157,13 @@ def test_mode_links_and_breadcrumb_restore_period_brawler_and_format(client_fact
 
     breadcrumb = detail.text.split('aria-label="Fil d’Ariane"', 1)[1].split("</nav>", 1)[0]
     link = re.search(r'href="([^"]+)">Survivant</a>', breadcrumb)
-    assert link and 'href="/local/modes">Modes</a>' in breadcrumb and 'aria-current="page"' in breadcrumb
+    assert link and 'aria-current="page"' in breadcrumb
+    index_url = unescape(re.search(r'href="([^"]+)">Modes</a>', breadcrumb)[1])
+    index = client.get(index_url)
+    assert index.url.path == "/local/modes" and dict(index.url.params) == params
+    row = next(row for row in index.context["report"].mode_rows if row.key == "showdown")
+    assert row.entries == 1
+    assert '/local/modes/showdown?period=7' in index.text
     back_url = unescape(link[1])
     assert urlsplit(back_url).path == "/local/modes/showdown"
     assert parse_qs(urlsplit(back_url).query) == {key: [value] for key, value in params.items()}

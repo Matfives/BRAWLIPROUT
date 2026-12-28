@@ -6,12 +6,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.battle_archive import RANKED_HISTORY_LIMIT, read_ranked_battles
-from app.battle_participants import player_teammates
+from app.battle_participants import player_teammates, visible_entry
 from app.battle_stats import BattleResults as RankedTotals
 from app.battle_stats import battle_outcome, brawler_choices, brawler_key, brawler_picks, selected_brawler_key
 from app.battle_time import parse_battle_time
 from app.brawler_catalog import brawler_name_key
-from app.config import ConfigurationError, normalize_tag
+from app.config import withdrawn, ConfigurationError, normalize_tag
 from app.ranked_history import RankedHistory, read_ranked_history
 from app.presentation import as_dict, battle_mode, integer_or_none, present_mode, text_or
 
@@ -91,19 +91,18 @@ def read_ranked_report(
     *,
     comparison_sort: str = "volume",
     page: int = 1,
-    paginate_all: bool = False,
     now: datetime | None = None,
 ) -> RankedReport:
     """Construit choix, bilan, comparaison et lignes récentes depuis la même lecture SQLite."""
     player_tag = normalize_tag(player_tag)
     items = read_ranked_battles(path, player_tag, limit=None)
     return summarize_entries(items, player_tag, filters, comparison_sort=comparison_sort, page=page,
-                             paginate_all=paginate_all, now=now, history_path=path)
+                             now=now, history_path=path)
 
 
 def summarize_entries(
     items: list[dict], player_tag: str, filters: RankedFilters, *,
-    comparison_sort: str = "volume", page: int = 1, paginate_all: bool = False,
+    comparison_sort: str = "volume", page: int = 1,
     now: datetime | None = None, history_path: Path | None = None,
 ) -> RankedReport:
     """Agrège aussi une sélection calendaire déjà bornée, sans relire le journal."""
@@ -128,6 +127,8 @@ def summarize_entries(
     if selected_teammate:
         try:
             selected_teammate = normalize_tag(selected_teammate)
+            if withdrawn(selected_teammate):
+                selected_teammate = ""
         except ConfigurationError:
             pass  # Une valeur invalide laisse le filtre actif sans correspondance.
 
@@ -180,8 +181,7 @@ def summarize_entries(
             event_id = integer_or_none(as_dict(item.get("event")).get("id"))
             if event_id and event_id > 0:
                 map_ids[pair][event_id] = None
-        if paginate_all or selected_teammate or len(matching) < RANKED_HISTORY_LIMIT:
-            matching.append(item)
+        matching.append(item)
 
     comparison = [
         RankedBrawler(key, brawlers[key], RankedTotals.from_counts(outcomes))
@@ -224,7 +224,7 @@ def summarize_entries(
         history=read_ranked_history(history_path, player_tag, cutoff) if history_path else RankedHistory(),
         archive_has_ranked=bool(items),
         totals=RankedTotals.from_counts(counts),
-        recent=matching[start:start + RANKED_HISTORY_LIMIT],
+        recent=[visible_entry(item) for item in matching[start:start + RANKED_HISTORY_LIMIT]],
         brawlers=_sorted_options(brawlers),
         modes=_sorted_options(modes),
         maps=sorted(maps, key=lambda name: (name.casefold(), name)),

@@ -27,16 +27,20 @@ def stamp(moment):
 def readings(db, names, tag, table, start, end):
     if table not in names:
         return []
+    prior = db.execute(f"""SELECT recorded_at, trophies FROM {table}
+                          WHERE player_tag=? AND recorded_at<? AND trophies IS NOT NULL
+                          ORDER BY recorded_at DESC, rowid DESC LIMIT 1""", (tag, stamp(start))).fetchall()
     rows = db.execute(f"""SELECT recorded_at, trophies FROM {table}
                           WHERE player_tag=? AND recorded_at BETWEEN ? AND ?
                           ORDER BY recorded_at, rowid""", (tag, stamp(start), stamp(end)))
-    return [TrophyPoint(datetime.fromisoformat(t), value) for t, value in rows]
+    return [TrophyPoint(datetime.fromisoformat(t), value) for t, value in (*prior, *rows)]
 
 
 def chart_series(points, start):
     """Première observation puis dernier point par date parisienne. Aucune interpolation."""
-    window = tuple(point for point in points if point.recorded_at >= start)
-    if not window:
+    history = select_account_trophy_period(tuple(points), cutoff=start)
+    window = history.points
+    if not window or window[-1].recorded_at < start:
         return {"points": [], "delta": None}
     daily = {}
     for point in window:
@@ -50,10 +54,10 @@ def chart_series(points, start):
         local = point.recorded_at.astimezone(PARIS)
         data.append([int(local.timestamp() * 1000), point.trophies, local.strftime("%d/%m/%Y %H:%M"),
                      local.date().toordinal()])
-    delta = select_account_trophy_period(window, days=None).variation.delta
+    delta = history.variation.delta
     if window[0].recorded_at == window[-1].recorded_at or window[-1].trophies is None:
         delta = None
-    return {"points": data, "delta": delta}
+    return {"points": data, "delta": delta, "coverage": history.coverage}
 
 
 def mode_rows(counts):

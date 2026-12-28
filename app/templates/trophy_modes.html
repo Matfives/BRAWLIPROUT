@@ -3,21 +3,26 @@
 {% block title %}Modes à trophées — {{ site_brand.name }}{% endblock %}
 
 {% block content %}
+  {% set scoped = filters.period != 'all' or filters.brawler or filters.showdown_format %}
+  {% set params = dict(period=filters.period,brawler=filters.brawler) %}
+  {% set survivor = dict(params,format=filters.showdown_format) if filters.showdown_format else params %}
   <section class="intro mode-intro" aria-labelledby="page-title">
     <div>
       <h1 id="page-title">Modes <span>à trophées</span></h1>
       {% include 'public_stats_player.html' %}
     </div>
-    <a class="brawler-link mode-global-link" href="{{ player_url('trophy_maps') }}">Bilan global par carte</a>
+    <a class="brawler-link mode-global-link" href="{{ player_url('trophy_maps') }}{% if scoped %}?{{ params|urlencode }}{% endif %}">Bilan global par carte</a>
   </section>
 
   {% include 'trophy_archive_notice.html' %}
   {% if report is not none %}
+    {% if scoped %}<p class="comparison-hint">{{ period_options[filters.period] }}{% if filters.brawler %} · Brawler {{ filters.brawler }}{% endif %}{% if filters.showdown_format %} · Survivant {{ filters.showdown_format }}{% endif %}
+      <a class="ranked-reset" href="{{ player_url('trophy_modes') }}">Réinitialiser</a></p>{% endif %}
     {% if report.mode_rows %}
-    {% if ux_v2 %}<p class="comparison-hint">Du plus joué au moins joué sur toute l’archive. À égalité, les modes sont classés par nom.</p>{% endif %}
+    {% if ux_v2 %}<p class="comparison-hint">Du plus joué au moins joué {{ 'sur la sélection' if scoped else 'sur toute l’archive' }}. À égalité, les modes sont classés par nom.</p>{% endif %}
     <ul class="mode-index" role="list" aria-labelledby="page-title">
       {% for row in report.mode_rows %}
-      <li><a class="mode-index-link" href="{{ player_url('trophy_mode', mode=row.key) }}">
+      <li><a class="mode-index-link" href="{{ player_url('trophy_mode', mode=row.key) }}{% if scoped %}?{{ (survivor if row.key=='showdown' else params)|urlencode }}{% endif %}">
         <span class="mode-index-heading"><span class="mode-rank">#{{ loop.index }}</span><strong>{{ row.name }}</strong></span>
         <span class="mode-index-art">
           {% if row.has_icon %}
@@ -28,7 +33,7 @@
         </span>
         {% if ux_v2 and row.results.decisive and row.key != "showdown" %}
         <span class="mode-rate">{{ row.results.winrate | format_percent }} de victoires · {{ row.results.decisive }} décisives
-          <meter class="win-meter" min="0" max="100" value="{{ row.results.winrate }}" aria-hidden="true"></meter>
+          {% if row.results.decisive < 5 %} · Peu de recul{% else %}<meter class="win-meter" min="0" max="100" value="{{ row.results.winrate }}" aria-hidden="true"></meter>{% endif %}
         </span>
         {% endif %}
         <span class="mode-index-footer">
@@ -49,7 +54,7 @@
     </ul>
     {% else %}
     <div class="empty-state">
-      <h2>Aucun mode à trophées dans l’archive</h2>
+      <h2>{{ 'Aucun mode pour ces filtres' if scoped else 'Aucun mode à trophées dans l’archive' }}</h2>
       {% if not public_stats_tag %}
       <p>Après une partie à trophées, clique sur « Actualiser » depuis ton tableau de bord.</p>
       {% endif %}

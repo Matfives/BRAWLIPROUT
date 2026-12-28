@@ -12,7 +12,7 @@ from app.trophy_history import BrawlerProgress
 PARIS = ZoneInfo("Europe/Paris")
 MODES = {
     "gemGrab": "Razzia de gemmes",
-    "brawlBall": "Brawlball",
+    "brawlBall": "Brawl Ball",
     "bounty": "Prime",
     "heist": "Braquage",
     "hotZone": "Zone réservée",

@@ -77,3 +77,26 @@ def test_collection_saves_the_successful_route(archive_path, profile, battlelog,
             assert connection.execute("SELECT trophies FROM account_trophy_points").fetchone() == (42137,)
             assert "profil=OK | journal=erreur API" in caplog.text
     assert TEST_TOKEN not in caplog.text
+
+
+def test_last_success_survives_partial_and_failure(archive_path, profile, battlelog):
+    async def scenario():
+        def respond(request):
+            log = request.url.path.endswith("battlelog")
+            if attempt == 2 or (attempt == 1 and log):
+                return httpx.Response(503)
+            return httpx.Response(200, json=battlelog if log else profile)
+
+        collector = Collector(archive_path, lambda: httpx.AsyncClient(transport=httpx.MockTransport(respond)))
+        try:
+            for attempt in range(3):
+                result = await collector.collect(Settings.load(), "manuelle")
+                if not attempt:
+                    assert result.complete
+                    success = result.fetched_at
+                else:
+                    assert not result.complete
+                assert result.last_success_at == success
+        finally:
+            await collector.aclose()
+    asyncio.run(scenario())

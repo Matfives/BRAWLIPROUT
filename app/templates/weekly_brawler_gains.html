@@ -28,7 +28,7 @@
         <a class="brawler-link" href="{{ brawler_detail_path(row.brawler_id, searched_tag) }}">{{ row.name }}</a>
       </div>
       <div class="weekly-gain-delta">{{ trophy_variation(row.variation) }}</div>
-      <p class="weekly-gain-results"{% if winrate is none %} title="Taux de victoire indisponible"{% endif %}>{{ row.results.total | format_number }} {{ 'partie' if row.results.total <= 1 else 'parties' }} · {{ (winrate | format_percent) ~ ' de victoires' if winrate is not none else '—' }}</p>
+      <p class="weekly-gain-results"{% if winrate is none %} title="Taux de victoire indisponible"{% endif %}>{{ row.results.total | format_number }} {{ 'partie' if row.results.total <= 1 else 'parties' }} · {{ (winrate | format_percent) ~ ' de victoires' if winrate is not none else '—' }}{% if row.results.decisive %} · {{ row.results.decisive }} décisives{% if row.results.decisive < 5 %} · Peu de recul{% endif %}{% endif %}</p>
     </li>
     {% endfor %}
   </ol>
