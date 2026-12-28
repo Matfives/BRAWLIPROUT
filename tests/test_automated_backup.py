@@ -232,6 +232,7 @@ with backup_lock(Path(sys.argv[1])):
 def test_retention_uses_utc_age_prunes_all_tiers_and_preserves_foreign_files(tmp_path, source_database):
     source, _, _ = source_database
     root = tmp_path / "copies"
+    backups.private_directory(root)
     for kind in backups.TIERS:
         backups.private_directory(root / kind)
 

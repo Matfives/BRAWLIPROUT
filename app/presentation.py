@@ -4,8 +4,11 @@ import re
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+from app.api_values import as_dict, integer_or_none, text_or
 from app.battle_participants import player_brawler_groups
+from app.battle_stats import battle_outcome
 from app.battle_time import parse_battle_time
+from app.battle_types import SHOWDOWN_FORMATS, trophy_battle_mode
 from app.brawler_catalog import brawler_display_name, brawler_name_key, catalog_names
 from app.trophy_history import BrawlerProgress
 
@@ -49,18 +52,6 @@ BRAWLER_SORT_OPTIONS = {
     "record_streak": "Record de série",
     "progression": "Progression récente",
 }
-
-
-def as_dict(value) -> dict:
-    return value if isinstance(value, dict) else {}
-
-
-def text_or(value, fallback: str) -> str:
-    return value.strip() if isinstance(value, str) and value.strip() else fallback
-
-
-def integer_or_none(value) -> int | None:
-    return value if type(value) is int else None
 
 
 def format_number(value: int) -> str:
@@ -182,14 +173,19 @@ def present_battles(items: list, player_tag: str, *, limit: int = 5, show_rank: 
     for item, date in dated_items[:limit]:
         battle = as_dict(item.get("battle"))
         event = as_dict(item.get("event"))
-        mode = battle_mode(battle, event)
+        mode = trophy_battle_mode(battle, event)
+        showdown = mode in SHOWDOWN_FORMATS
+        if not showdown:
+            mode = battle_mode(battle, event)
+        outcome = battle_outcome(battle, event)
+        result, result_kind = RESULTS.get(outcome, ("Résultat non renseigné", "unknown"))
         rank = integer_or_none(battle.get("rank"))
         if show_rank and rank is not None and rank > 0:
-            result, result_kind = f"{rank}{'re' if rank == 1 else 'e'} place", "rank"
-        else:
-            result, result_kind = RESULTS.get(
-                text_or(battle.get("result"), ""), ("Résultat non renseigné", "unknown")
-            )
+            place = f"{rank}{'re' if rank == 1 else 'e'} place"
+            if not showdown:
+                result, result_kind = place, "rank"
+            elif outcome != "unknown":
+                result = f"{result} · {place}"
         change = integer_or_none(battle.get("trophyChange"))
         battles.append({
             "datetime": date.astimezone(PARIS).isoformat() if date else None,

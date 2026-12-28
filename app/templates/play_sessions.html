@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}Mes sessions de jeu — {{ site_brand.name }}{% endblock %}
+{% block page_scripts %}
+<link rel="stylesheet" href="/static/play-sessions.css">
+{% if details and details|length == 1 %}<script defer src="/static/play-sessions.js"></script>{% endif %}
+{% endblock %}
+{% macro rate(r) -%}
+{{ r.winrate|format_percent if r.decisive else '—' }}
+{%- endmacro %}
+{% macro delta(n) -%}
+{{ '%+d'|format(n) if n is not none else '—' }}
+{%- endmacro %}
+{% macro duration(s) -%}
+{% if s.results.total == 1 %}Durée inconnue{% elif not s.minutes %}&lt; 1 min{% elif s.minutes >= 60 %}{{ s.minutes//60 }} h {{ '%02d'|format(s.minutes%60) }}{% else %}{{ s.minutes }} min{% endif %}
+{%- endmacro %}
+{% macro badge(s) %}<span class="ps-kind {{ s.kind }}">{{ kinds[s.kind] }}</span>{% endmacro %}
+{% macro score(r) %}
+<div class="ps-score"><b>{{ r.victories }} V</b> <b>{{ r.defeats }} D</b> <span>{{ r.draws }} N</span> <span>{{ r.unknown }} ?</span></div>
+{% endmacro %}
+{% macro filterurl(n) -%}
+/sessions-jeu?days={{ days }}&kind={{ kind }}&page={{ n }}{% if picked %}&pick={{ picked.key }}{% endif %}
+{%- endmacro %}
+{% macro trend(r,label) %}
+<div class="ps-trend"><span>{{ label }}</span><strong>{{ rate(r) }}</strong><small>{{ r.decisive }} décisives</small></div>
+{% endmacro %}
+{% macro curve(values,label) %}
+{% set lo = [0,values|min]|min %}{% set hi = [0,values|max]|max %}{% set span = hi-lo or 1 %}
+<svg class="ps-chart" viewBox="0 0 500 144" preserveAspectRatio="none" role="img" aria-label="{{ label }}, de {{ lo }} à {{ hi }}">
+  {% for y in [12,52,92,132] %}<path stroke="#363c47" stroke-dasharray="4 5" d="M0 {{ y }}h500"/>{% endfor %}
+  <path stroke="#8993a6" d="M0 {{ 12+120*hi/span }}h500"/>
+  <polyline fill="none" stroke="#f6c344" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round" points="0,{{ 12+120*hi/span }} {% for value in values %}{{ (500*loop.index/values|length)|round(2) }},{{ (12+120*(hi-value)/span)|round(2) }} {% endfor %}"/>
+</svg>
+<div class="ps-between"><small>Départ · 0</small><small>Min {{ lo }} / Max {{ hi }}</small><small>Partie {{ values|length }}</small></div>
+{% endmacro %}
+{% block content %}
+<div class="ps">
+{% if details %}
+  <a class="ps-back" href="/sessions-jeu">← Mes sessions</a>
+  <div class="ps-head"><h1>{{ 'Comparer deux sessions' if details|length == 2 else 'Détail de session' }}</h1>
+    {% if details|length == 1 %}<a class="ps-button" href="/sessions-jeu?pick={{ details[0].key }}">Comparer</a>{% endif %}
+  </div>
+{% else %}
+  <div class="ps-head"><h1>Mes sessions <span>de jeu</span></h1><span class="ps-private">Privé</span></div>
+{% endif %}
+<p class="ps-info">Archives partielles · Heures de Paris · Une pause de 30 min entre deux parties archivées sépare les sessions.</p>
+<details class="ps-method"><summary>Comment lire ces données ?</summary>
+  <p>La durée va du premier au dernier horodatage. Elle inclut les pauses, sans mesurer le temps joué. Une interruption de collecte peut couper une session ou masquer des parties. Minuit ne coupe pas la session. Le filtre retient la date de fin.</p>
+  <p>V = victoire, D = défaite, N = égalité, ? = résultat inconnu. Le taux de victoire utilise uniquement V et D. Un tiret indique une valeur indisponible. Les séries s’arrêtent sur une égalité ou un résultat inconnu.</p>
+  <p>Les trophées additionnent les variations des parties à trophées identifiées, seulement si elles sont toutes renseignées. L’ELO compare deux relevés de la même saison connue, au plus 15 min avant et après la session. Aucun gain par match n’en est déduit.</p>
+  <p>« Autres » regroupe les parties non identifiées comme trophées ou classées. « Mixte » combine plusieurs types. Les parties sans date exploitable sont exclues.</p>
+</details>
+{% if not details %}
+{% if picked %}<div class="ps-callout">Choisis une autre session à comparer avec celle du {{ stamp(picked.start) }}. <a href="/sessions-jeu">Annuler</a></div>{% endif %}
+<form class="ps-filters" method="get">
+  {% if picked %}<input type="hidden" name="pick" value="{{ picked.key }}">{% endif %}
+  <label>Période<select name="days">{% for n in (7,30,90,0) %}<option value="{{ n }}"{% if days == n %} selected{% endif %}>{{ (n|string) ~ ' jours' if n else 'Toutes' }}</option>{% endfor %}</select></label>
+  <label>Type de jeu<select name="kind"><option value="">Tous</option>{% for k,v in kinds.items() %}<option value="{{ k }}"{% if kind == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <button class="ps-button gold">Filtrer</button>
+</form>
+{% if missing %}<p class="ps-info">Parties sans date exclues du calcul · {{ missing }}</p>{% endif %}
+{% if sessions %}
+<div class="ps-metrics">
+  <div><small>Sessions</small><strong>{{ trends.count }}</strong></div>
+  <div><small>Parties archivées</small><strong>{{ trends.total.total }}</strong></div>
+  <div><small>Victoires</small><strong>{{ trends.total.victories }}</strong></div>
+  <div><small>Taux de victoire</small><strong>{{ rate(trends.total) }}</strong><small>{{ trends.total.decisive }} décisives</small></div>
+</div>
+<details class="ps-panel">
+<summary>Régularité et tendances</summary>
+{% if trends.spread is not none %}
+<p>Sur {{ trends.sample }} sessions d’au moins 5 parties décisives, le taux médian est de <strong>{{ trends.typical|format_percent }}</strong>. Écart entre le meilleur et le moins bon taux · {{ trends.spread|string|replace('.',',') }} points.</p>
+{% else %}<p>Il faut 3 sessions avec au moins 5 parties décisives chacune pour mesurer les écarts. Sessions éligibles · {{ trends.sample }}.</p>{% endif %}
+{% if trends.periods %}<div class="ps-pair">{{ trend(trends.periods[0],"5 dernières") }}{{ trend(trends.periods[1],"5 précédentes") }}</div>
+{% else %}<small>Comparaison disponible après 10 sessions avec au moins 10 parties décisives par groupe de 5.</small>{% endif %}
+</details>
+<h2 class="ps-label">Sessions récentes</h2>
+<div class="ps-grid">
+{% for s in sessions %}
+<article class="ps-panel ps-list">
+  <div class="ps-between">{{ badge(s) }} <small>{{ duration(s) }}</small></div>
+  <h3>{{ stamp(s.start) }}</h3>
+  <div class="ps-between"><span>{{ s.results.total }} partie{{ 's' if s.results.total > 1 }}</span>{{ score(s.results) }}</div>
+  <div class="ps-values"><div><small>Victoires</small><strong>{{ rate(s.results) }}</strong><small>{{ s.results.decisive }} décisives</small></div>
+    <div><small>Trophées</small><strong>{{ delta(s.trophies) }}</strong></div>
+    <div><small>ELO</small><strong>{{ delta(s.elo.delta if s.elo else none) }}</strong></div></div>
+  <div class="ps-between"><a class="ps-button" href="/sessions-jeu/{{ s.key }}">Voir le détail →</a>
+  {% if not picked %}<a href="{{ filterurl(page) }}&pick={{ s.key }}">Comparer</a>
+  {% elif picked.key != s.key %}<a class="ps-button gold" href="/sessions-jeu/{{ picked.key }}?compare={{ s.key }}">Comparer</a>{% else %}<small>Sélectionnée</small>{% endif %}</div>
+</article>
+{% endfor %}
+</div>
+{% if pages > 1 %}<nav class="ps-between" aria-label="Pagination des sessions">{% if page > 1 %}<a href="{{ filterurl(page-1) }}">← Précédente</a>{% endif %}<span>{{ page }} sur {{ pages }}</span>{% if page < pages %}<a href="{{ filterurl(page+1) }}">Suivante →</a>{% endif %}</nav>{% endif %}
+{% else %}<section class="ps-panel"><h2>Aucune session sur cette sélection</h2><p>Essaie une autre période ou consulte toutes les parties datées du profil suivi.</p><a href="/sessions-jeu?days=0{% if picked %}&pick={{ picked.key }}{% endif %}">Toutes les sessions →</a></section>{% endif %}
+{% else %}
+{% if details|length == 2 %}
+{% set a,b = details %}
+<section class="ps-panel"><h2>Face à face</h2>
+<div class="ps-compare">
+  <small>Début · Paris</small>{% for s in details %}<strong>{{ stamp(s.start) }}</strong>{% endfor %}
+  <span>Type</span>{{ badge(a) }}{{ badge(b) }}
+  <span>Durée observée</span><b>{{ duration(a) }}</b><b>{{ duration(b) }}</b>
+  <span>Parties</span><b>{{ a.results.total }}</b><b>{{ b.results.total }}</b>
+  <span>Décisives</span><b>{{ a.results.decisive }}</b><b>{{ b.results.decisive }}</b>
+  <span>Taux de victoire</span><b>{{ rate(a.results) }}</b><b>{{ rate(b.results) }}</b>
+  <span>Trophées</span><b>{{ delta(a.trophies) }}</b><b>{{ delta(b.trophies) }}</b>
+  <span>ELO</span>{% for s in details %}<b>{{ delta(s.elo.delta if s.elo else none) }}</b>{% endfor %}
+</div>
+<p>Les adversaires, les modes et les volumes peuvent différer. Les écarts ne prouvent pas de lien de cause à effet.</p></section>
+{% endif %}
+<div class="ps-columns{% if details|length == 2 %} paired{% endif %}">
+{% for s in details %}
+{% set r = s.results %}
+<article class="ps-detail">
+<section class="ps-panel">
+<div class="ps-between">{{ badge(s) }} <small>{{ duration(s) }}{% if r.total > 1 %} · durée observée{% endif %}</small></div>
+<h2><a href="/sessions-jeu/{{ s.key }}">{{ stamp(s.start) }} → {{ stamp(s.end) }}</a></h2>
+<div class="ps-between">{{ score(r) }} <small>{{ r.total }} partie{{ 's' if r.total > 1 }} archivée{{ 's' if r.total > 1 }}</small></div>
+<div class="ps-values"><div><small>Victoires</small><strong>{{ rate(r) }}</strong><small>{{ r.decisive }} décisives</small></div>
+<div><small>Trophées</small><strong>{{ delta(s.trophies) }}</strong><small>{{ s.known }} sur {{ s.expected }} variations</small></div>
+<div><small>ELO</small><strong>{{ delta(s.elo.delta if s.elo else none) }}</strong></div></div>
+{% if s.elo %}<small>Saison {{ s.elo.before[2] }} · {{ s.elo.before[1] }} le {{ stamp(s.elo.before[0]) }} → {{ s.elo.after[1] }} le {{ stamp(s.elo.after[0]) }}</small>{% endif %}
+</section>
+<section class="ps-panel">
+<h2>Progression</h2>
+<p>Solde cumulé des victoires et défaites · {{ delta(s.line[-1]) }}</p>
+{{ curve(s.line, "Victoires moins défaites") }}
+<ol class="ps-strip" aria-label="Résultats du plus ancien au plus récent">{% for m in s.matches %}<li class="{{ m.outcome }}" title="{{ stamp(m.time) }} · {{ outcomes[m.outcome] }}" aria-label="Partie {{ loop.index }} · {{ outcomes[m.outcome] }}">{{ {'victory':'V','defeat':'D','draw':'N','unknown':'?'}[m.outcome] }}</li>{% endfor %}</ol>
+<p>Séries maximales · {{ s.streak.victory }} V / {{ s.streak.defeat }} D</p>
+{% if s.trophy_line %}
+<p>Variation cumulée · {{ delta(s.trophies) }} trophées sur {{ s.expected }} partie{{ 's' if s.expected > 1 }} à trophées</p>
+{{ curve(s.trophy_line, "Variation des trophées") }}
+{% endif %}
+<details><summary>Journal des parties</summary>
+{% for m in s.matches %}<div class="ps-log"><b>{{ stamp(m.time) }} · {{ outcomes[m.outcome] }}</b><small>{{ kinds[m.kind] }} · {{ m.mode }} · {{ m.arena }} · {{ m.brawlers|join(', ') or 'Brawler inconnu' }}{% if m.change is not none %} · {{ delta(m.change) }} trophées{% endif %}</small></div>{% endfor %}
+</details></section>
+<section class="ps-panel">
+<h2>Rythme de jeu</h2>
+{% if s.halves %}<div class="ps-pair">{{ trend(s.halves[0],"Première moitié") }}{{ trend(s.halves[1],"Seconde moitié") }}</div>
+{% if r.total%2 %}<small>Partie centrale exclue des deux moitiés.</small>{% endif %}
+{% else %}<p>Comparaison des deux moitiés à partir de 3 parties décisives par moitié.</p>{% endif %}
+<p>Taux de victoire selon le temps écoulé</p>
+{% for label,result in s.intervals %}
+<div class="ps-bar"><span>{{ label }}</span><meter min="0" max="100" value="{{ result.winrate or 0 }}" aria-label="{{ label }}"{% if not result.decisive %} hidden{% endif %}></meter><b>{{ rate(result) }} · n={{ result.decisive }}</b></div>
+{% endfor %}
+<small>n = parties décisives. Les effectifs réduits et les changements de mode limitent la comparaison. Aucune cause n’est déduite.</small>
+</section>
+<section class="ps-panel">
+<h2>Performances par catégorie</h2>
+<p>Meilleurs taux sur au moins 5 parties décisives par brawler ou mode</p>
+{% for label,(name,result) in s.leaders.items() %}{{ trend(result,name) }}{% else %}<small>Échantillon encore insuffisant.</small>{% endfor %}
+{% for label, rows in s.tables.items() %}
+<details{% if loop.first %} open{% endif %}><summary>{{ label }} · {{ rows|length }}</summary>
+{% if rows %}<table><thead><tr><th>{{ label }}</th><th>Parties</th><th>V / D</th><th>Taux</th></tr></thead><tbody>
+{% for name,result in rows %}<tr><th scope="row">{{ name }}</th><td>{{ result.total }}</td><td>{{ result.victories }} / {{ result.defeats }}</td><td>{{ rate(result) }}</td></tr>{% endfor %}
+</tbody></table>
+{% else %}<small>Aucune donnée disponible pour cette catégorie.</small>{% endif %}</details>
+{% endfor %}
+<small>Une même partie peut inclure plusieurs brawlers ou coéquipiers.</small>
+</section>
+{% if details|length == 1 %}
+<section class="ps-panel"><h2>Récapitulatif privé</h2><p>Le PNG contient la date, le type et les statistiques, sans noms ni tags. Enregistré sur ton appareil, il ne crée aucun lien public.</p>
+<button class="ps-button gold" id="ps-export" data-profile="{{ player_scope.tag }}" data-source="/sessions-jeu/{{ s.key }}/resume">Télécharger le PNG</button><span role="status" id="ps-status"></span></section>
+{% endif %}
+</article>
+{% endfor %}
+</div>
+{% endif %}
+</div>
+{% endblock %}

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.battle_archive import RANKED_BATTLE_TYPES, trophy_results_by_brawler
 from app.battle_stats import BattleResults, battle_outcome
-from app.battle_types import SHOWDOWN_FORMATS, is_trophy_battle, trophy_battle_mode
+from app.battle_types import grouped_trophy_mode, is_trophy_battle
 from app.club_stats import tables
 from app.game_images import rank_info
 from app.presentation import PARIS, as_dict, battle_mode, present_mode
@@ -119,7 +119,7 @@ class Dashboard:
             at = datetime.fromisoformat(time)
             item = as_dict(json.loads(raw))
             battle, event = as_dict(item.get("battle")), as_dict(item.get("event"))
-            outcome = battle_outcome(battle)
+            outcome = battle_outcome(battle, event)
             current = at >= self.start
             if current:
                 daily[min(6, (at - self.start).days)][outcome] += 1
@@ -132,9 +132,7 @@ class Dashboard:
                 continue
             if is_trophy_battle(item):
                 kind = "trophees"
-                mode = trophy_battle_mode(battle, event)
-                if mode in SHOWDOWN_FORMATS:
-                    mode = "showdown"
+                mode = grouped_trophy_mode(battle, event)
                 if current:
                     yield item
             elif battle.get("type") in RANKED_BATTLE_TYPES:

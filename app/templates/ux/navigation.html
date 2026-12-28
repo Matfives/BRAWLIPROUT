@@ -47,6 +47,7 @@
     <p class="ux-group">Mon espace</p>
     {{ item(space[0], 'Tableau de bord' if personal else 'Démarrer le suivi') }}
     {% if personal %}
+      {% if not local %}<a href="/sessions-jeu"{% if path.startswith('/sessions-jeu') %} aria-current="page"{% endif %}>{{ glyph('battle') }}Mes sessions</a>{% endif %}
       {% set own_link = '/joueurs/' ~ personal[1:] %}
       {% if not local and path != own_link %}{{ item(('user','Ma fiche publique',own_link)) }}{% endif %}
       {% set own_club = cached_club_tag(request, personal) if other else known_club %}

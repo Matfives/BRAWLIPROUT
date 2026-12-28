@@ -4,9 +4,11 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from app.api_values import as_dict, integer_or_none, text_or
 from app.battle_participants import player_brawler_groups
+from app.battle_types import SHOWDOWN_FORMATS, trophy_battle_mode
 from app.brawler_catalog import brawler_display_name
-from app.presentation import RESULTS, integer_or_none, text_or
+from app.showdown_placements import placement_outcome, showdown_rank
 
 
 @dataclass(frozen=True)
@@ -33,9 +35,15 @@ class BattleResults:
         return 100 * self.victories / self.decisive if self.decisive else None
 
 
-def battle_outcome(battle: dict) -> str:
+def battle_outcome(battle: dict, event: dict | None = None) -> str:
+    """Classer la partie brute avant tout regroupement des modes, sans utiliser les trophées."""
+    showdown = SHOWDOWN_FORMATS.get(trophy_battle_mode(battle, as_dict(event)))
+    if showdown:
+        rank = showdown_rank(battle, showdown)
+        return placement_outcome(showdown, rank) if rank is not None else "unknown"
+
     result = text_or(battle.get("result"), "")
-    return result if result in RESULTS else "unknown"
+    return result if result in ("victory", "defeat", "draw") else "unknown"
 
 
 def brawler_picks(battle: dict, player_tag: str) -> list[tuple[str, str]]:

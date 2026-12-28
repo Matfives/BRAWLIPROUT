@@ -237,7 +237,7 @@ def trophy_results_by_brawler(matches, player_tag: str, brawlers: dict[int, str]
     names_by_id = {key: _brawler_names(key, name) for key, name in brawlers.items()}
     counts = {key: Counter() for key in brawlers}
     for item in matches:
-        outcome = battle_outcome(item["battle"])
+        outcome = battle_outcome(item["battle"], item.get("event"))
         for brawler_id, names in names_by_id.items():
             if _played_brawler(item, player_tag, brawler_id, names):
                 counts[brawler_id][outcome] += 1

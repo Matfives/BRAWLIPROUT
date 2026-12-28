@@ -72,7 +72,8 @@ def test_showdown_formats_share_one_row_and_duo_filters_the_volume_and_gain(arch
     assert report.modes == {"showdown": "Survivant"}
     totals = report.maps[0].totals
     assert (totals.entries, totals.net_trophies, totals.known_changes) == (3, 10, 3)
-    assert totals.results.total == 0 and totals.results.winrate is None
+    assert totals.results == BattleResults(2, 0, 1, 0) and totals.results.winrate == 100
+    assert report.comparison[0].totals.results == totals.results
     assert report.comparison[0].name == "Corbac"
     assert report.comparison[0].totals.net_trophies == 10
 
@@ -197,7 +198,7 @@ def test_maps_page_groups_survivor_formats_and_preserves_filters_in_links(client
     assert 'src="/static/brawler-portraits/16000012.webp"' in comparison.text
     assert ">Corbac</a>" in comparison.text and ">Spike</a>" in comparison.text
     assert '<input type="hidden" name="map" value="Skull Creek">' in comparison.text
-    assert "100 %" not in comparison.text.split('id="classements-survivant"', 1)[0]
+    assert "100 % · 2/2" in comparison.text.split('id="classements-survivant"', 1)[0]
 
     duo = client.get("/local/cartes", params={**filters, "format": "duo", "map": name, "brawler": "16000012"})
     assert '<span class="mobile-label" aria-hidden="true">Entrées</span>1' in duo.text

@@ -45,6 +45,7 @@
   <nav class="db-shortcuts" aria-label="Dans mon tableau de bord">
     <a href="{{ player_url('ranked_history') }}">{{ glyph('rank') }} Classé{% if board.rank_name %} · {{ board.rank_name }}{% endif %}{% if board.rank.elo is not none %} · {{ board.rank.elo | format_number }} ELO{% endif %}</a>
     <a href="#history-title">Dernières parties</a>
+    {% if player_scope.account_id is not none %}<a href="/sessions-jeu">Sessions</a>{% endif %}
     <a href="#progression">Progression</a>
   </nav>
   {% if board.charts[90].points|length < 2 and not weekly_gains_error and not profile_error and not config_error %}
@@ -150,7 +151,7 @@
     <p>7 jours précédents · {% if previous.total %}{{ previous.total }} parties, {{ previous.decisive }} résultats décisifs{% if previous.decisive %}, {{ previous.winrate | format_percent }} de victoires{% endif %}.{% else %}aucune comparaison disponible.{% endif %}</p>
     <details>
       <summary>Couverture et calcul des écarts</summary>
-      <p>Les journaux peuvent être incomplets. Une absence de données ne prouve pas l’inactivité. Les placements en Survivant ne déterminent aucun résultat.</p>
+      <p>Les journaux peuvent être incomplets. Une absence de données ne prouve pas l’inactivité. En Survivant, les quatre premières places en solo et les deux premières en duo ou trio comptent comme des victoires. La place suivante compte comme une égalité.</p>
       <p>Parties et taux sont comparés aux sept jours précédents. Zéro partie archivée ne signifie pas forcément zéro partie jouée. Sans résultat décisif, le taux est indisponible et la courbe s’interrompt. Pour les trophées et le prestige, les jours sans relevé prolongent le dernier total connu. Le taux varie en points de pourcentage.</p>
       <p>La référence est le dernier relevé complet à la limite des 7 jours ou avant, sinon le premier disponible depuis. Les trophées du compte sont enregistrés lors des changements. Les récaps détaillés utilisent des semaines civiles, séparées par type.</p>
     </details>

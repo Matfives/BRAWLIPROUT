@@ -19,6 +19,7 @@ from app.brand import site_brand
 from app.discord_api import router as discord_router
 from app.domain_migration import public_redirect
 from app.seo import PUBLIC_PAGES, public_page, seo_router, structured_data
+from app.play_session_pages import play_session_router
 from app.account_pages import ACCOUNT_UNAVAILABLE, NO_STORE, account_router, current_session, read_account_form, require_csrf
 from app.account_prestige_trophies import (
     AccountPrestigeTrophyHistory, prestige_trophy_total, read_account_prestige_trophy_history,
@@ -1281,8 +1282,9 @@ async def _brawler_detail_response(
         context={
             **context,
             "brawler": brawler,
-            "recent": BattleResults.from_counts(Counter(battle_outcome(item["battle"]) for item in items))
-            if templates.env.globals["ux_v2"] else None,
+            "recent": BattleResults.from_counts(Counter(
+                battle_outcome(item["battle"], item.get("event")) for item in items
+            )) if templates.env.globals["ux_v2"] else None,
             "loadouts": brawler_equipment(profile) if templates.env.globals["ux_v2"] else {},
             "brawler_name": brawler_display_name(selected_id, brawler["name"]),
             "period": period,
@@ -1308,6 +1310,7 @@ async def _brawler_detail_response(
 
 app.include_router(discord_router)
 app.include_router(local_pages)
+player_pages.include_router(play_session_router(templates))
 app.include_router(player_pages)
 app.include_router(public_stats)
 app.include_router(seo_router(templates))

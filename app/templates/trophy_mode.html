@@ -44,10 +44,10 @@
       {% if map_detail %}
       <div class="map-detail-summary">
         {{ map_preview_figure(map_preview, report.selected_map, large=true) }}
-        {{ map_metrics(report.totals, not is_showdown) }}
+        {{ map_metrics(report.totals) }}
       </div>
       {% else %}
-      {{ map_metrics(report.totals, not is_showdown) }}
+      {{ map_metrics(report.totals) }}
       {% endif %}
     </section>
 
@@ -69,7 +69,7 @@
             </div>
             <h3>{{ row.name }}</h3>
           </a>
-          {{ map_metrics(row.totals, not is_showdown) }}
+          {{ map_metrics(row.totals) }}
         </li>
         {% endfor %}
       </ul>
