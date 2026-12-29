@@ -1,0 +1,33 @@
+  <section class="es-panel" id="detail">
+    <h2>Vos résultats · {{ kinds[kind] }}</h2>
+    <nav class="coach-tabs coach-views" aria-label="Décomposer les résultats">
+      {% for index in [0,1,2,3,5,4,6] %}
+        <a href="{{ base }}&amp;detail={{ index }}#detail"{% if index == detail %} aria-current="page"{% endif %}>{{ 'Brawlers par joueur' if index == 6 else summary.tables[index][0] }}</a>
+      {% endfor %}
+    </nav>
+    {% if detail == 6 %}<p>Les brawlers de chaque joueur, du plus joué au moins joué. Jouer souvent avec un brawler ne veut pas forcément dire qu’on le maîtrise.</p>{% endif %}
+    {% if rows %}
+      <div class="coach-list">
+        {% for label,r in rows %}
+          <article class="coach-item" id="ligne-{{ loop.index0 }}">
+            <h3>{% if detail in summary.artwork %}{% set art=summary.artwork[detail][offset+loop.index0] %}{% if detail==0 %}{{ badge(art) }}{% elif detail==1 %}{{ arena_image(label,art[1]) }}{% else %}{{ portrait(art) }}{% endif %}{% endif %}{{ label }}</h3><b>{{ rate(r) }}</b>
+            <p>{{ r.total }} {{ unit }} · {{ r.victories }} gagnées · {{ r.defeats }} perdues{% if r.draws %} · {{ r.draws }} égalités{% endif %}{% if r.unknown %} · {{ r.unknown }} inconnues{% endif %}</p>
+            <p>Volume · {{ volume(r.decisive) }}</p>
+          </article>
+        {% endfor %}
+      </div>
+      {% if pages > 1 %}
+        <nav class="es-row" aria-label="Pages du tableau">
+          {% if page > 1 %}<a href="{{ base }}&amp;detail={{ detail }}&amp;page={{ page-1 }}#detail">← Précédente</a>{% endif %}
+          Page {{ page }} sur {{ pages }}
+          {% if page < pages %}<a href="{{ base }}&amp;detail={{ detail }}&amp;page={{ page+1 }}#detail">Suivante →</a>{% endif %}
+        </nav>
+      {% endif %}
+    {% else %}<p>Aucun résultat ici. Essaie une autre période ou consulte le suivi.</p>{% endif %}
+    {% if detail >= 2 %}<p>Une partie peut compter pour plusieurs joueurs ou groupes. Le résultat est celui de l’équipe.</p>{% endif %}
+    <details><summary>Comment lire les chiffres ?</summary>
+      <p>On calcule le pourcentage de victoires sur les parties gagnées ou perdues. Ce sont les parties décisives. Un tiret signifie qu’on ne peut pas faire le calcul.</p>
+      <p>Moins de 10 parties décisives, volume insuffisant · 10 à 29, faible · 30 à 99, modéré · 100 à 299, bon volume · 300 et plus, volume important.</p>
+      <p>« Exploratoire » signifie que c’est une idée à tester. Plus la fourchette de résultats possibles est large, moins on peut se fier au chiffre.</p>
+    </details>
+  </section>

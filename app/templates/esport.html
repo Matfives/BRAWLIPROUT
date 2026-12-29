@@ -48,7 +48,8 @@
 {% endmacro %}
 <section class="esport">
   <nav class="es-row" aria-label="Esport">
-    <a href="/esport">Esport</a>
+    <a href="/esport">Annuaire public</a>
+    {% if signed_in_account %}<a href="/esport/coach">Coach Center</a>{% endif %}
     {% if signed_in_account %}
       <a href="/esport/mes-organisations">Mes organisations</a>
       <a class="es-action" href="/esport/creer">Créer une organisation</a>

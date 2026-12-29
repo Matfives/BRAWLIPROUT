@@ -1,0 +1,25 @@
+  <details class="es-panel" id="fiabilite"><summary>Fiabilité et sources · {{ summary.corroborated }}/{{ total.total }} confirmées</summary>
+    <h2>Le suivi est-il complet ?</h2>
+    {% for warning in warnings %}<p class="coach-warning">{{ warning }}</p>{% endfor %}
+    {% for start, end in gaps[-3:] %}<p>Pas de nouvelle partie enregistrée du {{ start | paris_datetime }} au {{ end | paris_datetime }}. L’équipe a pu faire une pause.</p>{% endfor %}
+    {% if gaps | length > 3 %}<p>Les 3 derniers trous sont affichés sur {{ gaps | length }}.</p>{% endif %}
+    <p>Dernier enregistrement visible · {{ archived | paris_datetime if archived else 'Horodatage indisponible' }}.</p>
+    {% if newest and oldest %}<p>Parties du {{ oldest | paris_datetime }} au {{ newest | paris_datetime }}.</p>{% endif %}
+    <p>{{ summary.corroborated }} sur {{ total.total }} parties {{ kinds[kind] }} confirmées par plusieurs journaux de joueurs.</p>
+    <p>{{ excluded.ambiguous }} lignes incertaines mises de côté. On ne compte pas une partie si les journaux se contredisent ou si on hésite sur l’équipe.</p>
+    <details><summary>Voir toutes les sources et exclusions</summary>
+      <p>Journaux locaux · Calcul du {{ now | paris_datetime }} (heure de Paris). Toutes catégories · {{ periods[period] }}</p>
+      <dl class="coach-data">
+        <div><dt>Joueurs avec un journal daté</dt><dd>{{ fraction(observed_players,eligible) }}</dd></div>
+        <div><dt>Lignes retenues</dt><dd>{{ fraction(supported,observed) }}</dd></div>
+        <div><dt>Lignes incertaines</dt><dd>{{ fraction(excluded.ambiguous,observed) }}</dd></div>
+        <div><dt>Autres exclusions</dt><dd>{{ fraction(rejected,observed) }}</dd></div>
+      </dl>
+      <p>{{ supported }} lignes retenues − {{ duplicates }} doublons = {{ unique }} parties distinctes. Il faut au moins deux membres dans la même équipe à la date du match.</p>
+      <p>Brawlers identifiés parmi les participations en {{ kinds[kind] }} · {{ fraction(summary.selections,summary.participations) }}</p>
+      <ul>{% for key, reason in reasons.items() %}{% if excluded[key] %}<li>{{ reason }} · {{ excluded[key] }}</li>{% endif %}{% endfor %}</ul>
+      {% if not excluded %}<p>Aucune ligne datée écartée.</p>{% endif %}
+      {% if undated %}<p>Journaux avec entrées sans date · {{ undated }}. Ces entrées sont exclues des calculs.</p>{% endif %}
+      <p>Les matchs non enregistrés restent inconnus. On ne peut pas savoir combien manquent.</p>
+    </details>
+  </details>
