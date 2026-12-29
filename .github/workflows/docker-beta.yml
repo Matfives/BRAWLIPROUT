@@ -64,7 +64,7 @@ jobs:
 
   esport-rollback:
     name: Compatibilité SQLite Esport avec l’image précédente
-    if: github.head_ref == 'feature/esport-v1-foundations' || github.event_name == 'workflow_dispatch'
+    if: startsWith(github.head_ref, 'feature/esport-v1-') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -75,7 +75,7 @@ jobs:
         with:
           persist-credentials: false
           path: previous
-          ref: ab1dd8e75f0fee648978bb10d4952a6735edd7e4
+          ref: dd80ce8af3607d8de09af0638822783f79b8fb2e
       - name: Migrer, écrire avec la version antérieure et vérifier les relations
         run: |
           set -euo pipefail
