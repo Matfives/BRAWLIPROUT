@@ -1,4 +1,6 @@
-# BSTracker sur Discord · V1.2 · intégration locale
+# BSTracker sur Discord · V1.5
+
+[Installation gratuite, activation, supervision et retour privé](../docs/discord/public-v15.md)
 
 [Qualification V1.4](../docs/discord/qualification-v14.md) · [Mesures V1.3](../docs/discord/qualification.md) · [Installation, retrait et bêta privée](../docs/discord/installation.md)
 
@@ -53,9 +55,9 @@ docker run --rm --network none bstracker-discord:local preview club 2CLUB --png 
 
 L’image utilise un utilisateur non privilégié et contient les ressources graphiques. Pour une future connexion autorisée, monter un volume persistant dédié sur `/state`, accessible à UID/GID 10001, et injecter les variables de [.env.example](.env.example). Voir la [checklist de recette](../docs/discord/exploitation.md). Ne jamais réutiliser le fichier .env ou le volume de données du site.
 
-## Installer dans un serveur après ouverture de la bêta
+## Installer dans un serveur
 
-1. Un responsable ajoute l’application dédiée via son lien d’installation de serveur, à préparer en recette. Prévoir les portées bot et applications.commands. Aucun droit administrateur ni intent privilégié.
+1. Un responsable ajoute l’application dédiée via son lien d’installation de serveur, fourni par le propriétaire. Prévoir les portées bot et applications.commands. Aucun droit administrateur ni intent privilégié.
 2. Dans Discord, un membre disposant de **Gérer le serveur** lance `/config ajouter salon:#statistiques`. Répéter pour chaque salon textuel autorisé. Les fils et salons vocaux ne sont pas inclus.
 3. Vérifier `/config voir`, puis tester `/profil tag:2ABC123 prive:Vrai`. Le résultat par défaut est public dans un salon autorisé. Pour un serveur privé, choisir `/config visibilite mode:privee` avant d’ouvrir les salons.
 4. Si nécessaire, associer un club par `/config club tag:2CLUB`. Les commandes club et classement pourront ensuite être utilisées sans tag.

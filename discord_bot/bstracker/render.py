@@ -99,9 +99,10 @@ def render(command, data, site, page=0, demo=False):
               "`/comparer 2ABC123 8XYZ456` duel de profils\n`/aide` ce guide")
         field(embed, "Rapports PNG", "`/profil-complet` depuis le début du suivi\n`/progression` 7, 30, 90 jours ou tout\n"
               "`/brawlers` quatre tris · taux dès 10 parties décisives")
-        field(embed, "Installer et partager", "Un responsable installe l’application sur le serveur et utilise "
-              "`/config ajouter` dans les réglages du bot. Public par défaut dans les salons autorisés. "
-              "Sélectionne `prive:Vrai` pour garder la réponse personnelle. `/config voir` affiche les réglages.")
+        field(embed, "Installer et partager", "Au départ, aucun salon statistique. Avec **Gérer le serveur**, "
+              "choisis `/config visibilite mode:privee` si besoin (public par défaut), puis "
+              "`/config ajouter salon:#stats`. Associe ton club avec `/config club` et vérifie "
+              "`/config voir`. Pour une réponse personnelle, utilise `prive:Vrai`.")
         field(embed, "Lecture", "V et D · victoires et défaites. Seules ces parties comptent pour le taux. "
               "Les archives peuvent être incomplètes. — indique une donnée indisponible.")
     elif command == "profil-complet":

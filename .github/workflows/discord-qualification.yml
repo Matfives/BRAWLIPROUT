@@ -1,7 +1,7 @@
-name: Discord V1.4 offline
+name: Discord V1.5 offline
 on:
   push:
-    branches: [feature/discord-bot-v1]
+    branches: [feature/discord-bot-v1, feature/discord-public-v1]
   workflow_dispatch:
   pull_request:
     paths:
@@ -65,7 +65,7 @@ jobs:
                   from bstracker.provider import InternalAPI
                   async def run():
                       cfg = Settings.load()
-                      assert cfg.guild == 123
+                      assert (cfg.guild == 123 and not cfg.public_mode) or (cfg.public_mode and not cfg.guild)
                       async with aiohttp.ClientSession() as session:
                           api = InternalAPI(session, cfg.origin, cfg.api_token)
                           await heartbeat(Mock(is_ready=lambda: True), api)
@@ -117,8 +117,9 @@ jobs:
           asyncio.run(run())
           PY
           "${dc[@]}" exec -T discord python -m bstracker preview profil-complet 2ABC123 --png /tmp >/dev/null
+          export DISCORD_PUBLIC_MODE=1 DISCORD_TEST_GUILD=""
           "${dc[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 60 discord
-          "${dc[@]}" exec -T discord python -c 'from bstracker.guilds import GuildStore; assert GuildStore().read(123).channels==[456]'
+          "${dc[@]}" exec -T discord python -c 'from bstracker.config import Settings; assert Settings.load().public_mode; from bstracker.guilds import GuildStore; assert GuildStore().read(123).channels==[456]'
           app=$("${dc[@]}" ps -q app)
           "${dc[@]}" logs --no-color > "$RUNNER_TEMP/offline.log"
           if grep -Fq -f "$DISCORD_API_FILE" -f "$DISCORD_BOT_FILE" "$RUNNER_TEMP/offline.log"; then exit 1; fi

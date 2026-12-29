@@ -45,17 +45,26 @@ async def heartbeat(bot, api):
         await asyncio.sleep(10)
 
 
+async def monitor(bot):
+    while True:
+        await asyncio.sleep(60)
+        bot.report()
+
+
 async def connect(settings):
     async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar(), auto_decompress=False) as session:
         api = InternalAPI(session, settings.origin, settings.api_token)
         if not await api.ready():
             raise RuntimeError("API indisponible")
-        async with Bot(Service(api), settings.site, settings.guild, allowed=settings.allowed) as bot:
-            task = asyncio.create_task(heartbeat(bot, api)) if settings.origin == "http://app:8000" else None
+        async with Bot(Service(api), settings.site, settings.guild, allowed=settings.allowed,
+                       public_mode=settings.public_mode, blocked=settings.blocked) as bot:
+            tasks = [asyncio.create_task(monitor(bot))]
+            if settings.origin == "http://app:8000":
+                tasks.append(asyncio.create_task(heartbeat(bot, api)))
             try:
                 await bot.start(settings.discord_token)
             finally:
-                if task:
+                for task in tasks:
                     task.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
                         await task

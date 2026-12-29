@@ -9,7 +9,7 @@ from discord import app_commands
 from pydantic import Field, ValidationError
 
 from .models import Model
-from .service import UserError, normalize
+from .service import Failure, Saturated, UserError, normalize
 
 Snowflake = Annotated[int, Field(gt=0, lt=2**64)]
 
@@ -36,6 +36,8 @@ class Policy(Model):
 
 
 class GuildStore:
+    capacity = 1000
+
     def __init__(self, path=None):
         self.root = Path(path or os.getenv("BSTRACKER_GUILDS", "./guilds"))
 
@@ -56,7 +58,7 @@ class GuildStore:
         except FileNotFoundError:
             return Policy(guild=guild, channels=[], public=True)
         except (OSError, ValueError):
-            raise UserError("Configuration inaccessible ou invalide. Vérifie /config reinitialiser.") from None
+            raise Failure("Configuration inaccessible ou invalide. Vérifie /config reinitialiser.") from None
 
     def change(self, guild, action, value=None):
         path = self.path(guild)
@@ -80,11 +82,18 @@ class GuildStore:
                 raise UserError("Réglage inconnu.")
             config = Policy.model_validate(config.model_dump())
             self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
-            temp = path.with_suffix(".tmp")
+            # Processus unique, aucune suspension entre le comptage et le remplacement.
+            if not path.exists():
+                with os.scandir(self.root) as entries:
+                    if sum(1 for _ in entries) >= self.capacity:
+                        raise Saturated("Stockage complet. Impossible de créer une configuration.")
+            temp = self.root / ".config.tmp"
             temp.write_text(config.model_dump_json(), encoding="utf-8")
             temp.replace(path)
             return config.summary()
-        except (OSError, ValidationError):
+        except OSError:
+            raise Failure("Stockage indisponible.") from None
+        except ValidationError:
             raise UserError("Enregistrement impossible. Vérifie le stockage et la limite de 25 salons.") from None
 
 
@@ -103,6 +112,7 @@ def register_config(bot):
                 value = value.id
             message = bot.store.change(guild, action, value)
         except UserError as exc:
+            bot.record(exc)
             message = str(exc)
         await interaction.response.send_message(message, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
