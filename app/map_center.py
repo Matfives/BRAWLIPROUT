@@ -1,13 +1,16 @@
-"""Rotations publiques. Seule la commande manuelle effectue une requête."""
+"""Instantané public des rotations et actualisation hors requêtes HTTP."""
 import errno
 import json
+import logging
 import os
 import re
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from hashlib import sha256
 from math import ceil
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from time import monotonic
 
 import httpx
 
@@ -21,6 +24,9 @@ from app.trophy_map_stats import MODE_ICONS, MODE_LABELS
 
 TTL = 900
 MAX_BYTES = 262144
+MAX_TIMESTAMP = 253402300799
+LOGGER = logging.getLogger("uvicorn.error")
+ROTATION_URL = API_BASE_URL + "events/rotation"
 
 
 def cache_path(archive: Path) -> Path:
@@ -46,6 +52,11 @@ def normalize(rows):
             raise ValueError
         item = {"startTime": start.isoformat(), "endTime": end.isoformat(),
                 "event": {"mode": mode, "map": name.strip(), "id": key}}
+        slot = row.get("slotId")
+        if slot is not None:
+            if type(slot) is not int or not 0 <= slot < 2**31:
+                raise ValueError
+            item["slotId"] = slot
         if item not in events:
             events.append(item)
     return events
@@ -61,13 +72,14 @@ def read_cache(path):
         if not isinstance(state, dict):
             raise ValueError
         for field in ("updated", "retry"):
-            if type(state.get(field)) is not int or not 0 <= state[field] <= 253402300799:
+            if type(state.get(field)) is not int or not 0 <= state[field] <= MAX_TIMESTAMP:
                 raise ValueError
         if state["updated"]:
             state["rows"] = normalize(state.get("rows"))
         else:
             state["rows"] = []
-        return state
+        return dict(updated=state["updated"], retry=state["retry"], rows=state["rows"],
+                    error=state.get("error") is True)
     except FileNotFoundError:
         return dict(updated=0, retry=0, rows=[])
     except (OSError, ValueError, RecursionError):
@@ -79,7 +91,12 @@ def save_cache(path, state):
     tmp = Path(file.name)
     try:
         with file:
-            file.write(json.dumps(state, ensure_ascii=False).encode())
+            body = json.dumps(state, ensure_ascii=False).encode()
+            if len(body) > MAX_BYTES:
+                raise ValueError("Instantané de rotations trop volumineux")
+            file.write(body)
+            file.flush()
+            os.fsync(file.fileno())
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
@@ -109,55 +126,96 @@ def writer_lock(path):
 
 
 def refresh(path, client, token, now):
-    with writer_lock(path) as acquired:
-        if not acquired:
-            return "busy"
-        state = read_cache(path)
-        if now < state["retry"]:
-            return "waiting"
-        state["retry"] = now + TTL
-        try:
-            with client.stream("GET", API_BASE_URL + "events/rotation",
-                               headers={"Authorization": f"Bearer {token}"},
-                               timeout=httpx.Timeout(10, connect=5), follow_redirects=False) as response:
-                if response.status_code == 429:
-                    delay = _retry_after_seconds(response.headers.get("Retry-After")) or 0
-                    state["retry"] = min(253402300799, now + max(TTL, ceil(delay)))
-                if response.status_code != 200:
-                    raise ValueError
-                body = bytearray()
-                for chunk in response.iter_bytes():
-                    body.extend(chunk)
-                    if len(body) > MAX_BYTES:
-                        raise ValueError
-                rows = normalize(json.loads(body))
-                if all(datetime.fromisoformat(r["endTime"]).timestamp() <= now for r in rows):
-                    raise ValueError
-                state.update(updated=now, rows=rows, error=False)
-        except (httpx.HTTPError, ValueError, RecursionError):
-            state["error"] = True
-        save_cache(path, state)
-        return "error" if state["error"] else "updated"
+    try:
+        with writer_lock(path) as acquired:
+            if not acquired:
+                return "busy"
+            state = read_cache(path)
+            if now < state["retry"]:
+                return "waiting"
+
+            # Réserver la tentative sur disque avant de contacter Supercell.
+            state.update(retry=now + TTL, error=True)
+            save_cache(path, state)
+            try:
+                started = monotonic()
+                with client.stream("GET", ROTATION_URL,
+                                   headers={"Authorization": f"Bearer {token}", "Accept-Encoding": "identity"},
+                                   timeout=httpx.Timeout(10, connect=5), follow_redirects=False) as response:
+                    if response.status_code != 200:
+                        delay = _retry_after_seconds(response.headers.get("Retry-After"))
+                        if delay:
+                            retry = min(MAX_TIMESTAMP, now + ceil(monotonic() - started + delay))
+                            if retry > state["retry"]:
+                                state["retry"] = retry
+                                save_cache(path, state)
+                        return "error"
+                    if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+                        return "error"
+                    body = bytearray()
+                    for chunk in response.iter_bytes():
+                        if len(chunk) > MAX_BYTES - len(body) or monotonic() - started > 20:
+                            return "error"
+                        body.extend(chunk)
+                    rows = normalize(json.loads(body))
+                    if all(datetime.fromisoformat(r["endTime"]).timestamp() <= now for r in rows):
+                        return "error"
+                    save_cache(path, dict(updated=now, rows=rows, retry=state["retry"], error=False))
+            except (httpx.HTTPError, ValueError, RecursionError):
+                return "error"
+            return "updated"
+    except OSError:
+        return "disk_error"
 
 
-def view(path, now):
+def refresh_automatically(archive, token):
+    with httpx.Client(trust_env=False) as client:
+        status = refresh(cache_path(archive), client, token, int(datetime.now(timezone.utc).timestamp()))
+    if status in {"error", "disk_error"}:
+        LOGGER.warning("Rotations Map Center | %s", status)
+    elif status == "updated":
+        LOGGER.info("Rotations Map Center actualisées.")
+
+
+def card_key(row):
+    event = row["event"]
+    if event["id"] is not None:
+        return f'{event["mode"]}-{event["id"]}'
+    # Sans ID, le lien vaut uniquement pour cette occurrence observée.
+    value = json.dumps(row, sort_keys=True, ensure_ascii=False).encode()
+    return sha256(value).hexdigest()
+
+
+def _card(row, now):
+    event = row["event"]
+    mode, key = event["mode"], event["id"]
+    icon = "showdown" if mode in SHOWDOWN_FORMATS else mode
+    start, end = (datetime.fromisoformat(row[field]) for field in ("startTime", "endTime"))
+    status = "expired" if end.timestamp() <= now else "next" if start.timestamp() > now else "live"
+    return dict(start=row["startTime"], end=row["endTime"], status=status,
+                start_utc=start.strftime("%d/%m/%Y %H:%M UTC"), end_utc=end.strftime("%d/%m/%Y %H:%M UTC"),
+                name=event["map"], key=card_key(row), map_id=key, mode=mode, slot=row.get("slotId"),
+                label=MODE_LABELS.get(mode) or present_mode(mode),
+                icon=icon if icon in MODE_ICONS else None,
+                preview=find_map_preview(event["map"], (key,) if key is not None else ()))
+
+
+def view(path, now, key=None):
     state = read_cache(path)
     updated = state["updated"]
-    if updated > now:
-        return dict(cards=[], now=now, updated=0, error=True, ttl=TTL)
-    cards = []
-    for row in state["rows"]:
-        if datetime.fromisoformat(row["endTime"]).timestamp() <= now:
-            continue
-        event = row["event"]
-        mode, key = event["mode"], event["id"]
-        icon = "showdown" if mode in SHOWDOWN_FORMATS else mode
-        cards.append(dict(start=row["startTime"], end=row["endTime"], name=event["map"],
-                          label=MODE_LABELS.get(mode) or present_mode(mode),
-                          icon=icon if icon in MODE_ICONS else None,
-                          preview=find_map_preview(event["map"], (key,) if key else ())))
-    return dict(cards=sorted(cards, key=lambda card: card["start"]), now=now,
-                updated=updated, error=state.get("error", False), ttl=TTL)
+    error = state.get("error", False) or updated > now
+    rows = state["rows"] if updated <= now else []
+    if key is None:
+        rows = [r for r in rows if datetime.fromisoformat(r["endTime"]).timestamp() > now]
+    else:
+        rows = [r for r in rows if card_key(r) == key]
+    cards = sorted((_card(row, now) for row in rows), key=lambda card: card["start"])
+    if key is not None:
+        cards.sort(key=lambda card: card["status"] == "expired")
+    stamp = datetime.fromtimestamp(updated, timezone.utc) if 0 < updated <= now else None
+    return dict(cards=cards, now=now, updated=updated if stamp else 0, error=error, ttl=TTL,
+                updated_iso=stamp.isoformat() if stamp else "",
+                updated_utc=stamp.strftime("%d/%m/%Y %H:%M UTC") if stamp else "")
 
 
 if __name__ == "__main__":
@@ -168,4 +226,4 @@ if __name__ == "__main__":
         status = refresh(cache_path(load_database_path()), client, token,
                          int(datetime.now(timezone.utc).timestamp()))
     print(status)
-    raise SystemExit(int(status == "error"))
+    raise SystemExit(int(status in {"error", "disk_error"}))

@@ -65,6 +65,16 @@ def load_collect_interval() -> float:
     return DEFAULT_COLLECT_INTERVAL_SECONDS
 
 
+def map_center_auto_enabled() -> bool:
+    raw = os.environ.get("BRAWL_MAP_CENTER_AUTO_ENABLED")
+    if raw is None:
+        try:
+            raw = _read_local_env().get("BRAWL_MAP_CENTER_AUTO_ENABLED")
+        except ConfigurationError:
+            return False
+    return (raw or "").strip().casefold() in {"1", "true", "yes", "on"}
+
+
 def local_dashboard_enabled() -> bool:
     raw = os.environ.get("BRAWL_LOCAL_DASHBOARD_ENABLED")
     if raw is None:

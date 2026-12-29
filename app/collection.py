@@ -18,9 +18,10 @@ from app.account_prestige_trophies import save_account_prestige_trophies
 from app.accounts import read_primary_tags
 from app.battle_archive import ArchiveWrite, save_battles
 from app.brawl_api import BrawlAPIError, BrawlClient
-from app.config import ConfigurationError, Settings, load_automatic_config, withdrawn
+from app.config import ConfigurationError, Settings, load_automatic_config, map_center_auto_enabled, withdrawn
 from app.clubs import ClubService
 from app.collection_metrics import CollectionMetrics, Cycle
+from app.map_center import refresh_automatically
 from app.prestige_goals import mark_reached_goals
 from app.ranked_history import save_ranked_profile
 from app.stream_engine import StreamingEngine
@@ -361,6 +362,10 @@ async def _collect_cycle(collector: Collector, interval_seconds: float) -> float
         if result.retry_after is not None:
             pause = result.retry_after or collector.cooldown
             LOGGER.info("Limite Supercell pour %s | attente d’au moins %g s", tag, pause)
+    if not pause and not collector.cooldown and map_center_auto_enabled():
+        async with collector._slots:
+            if not collector.cooldown:
+                await _finish_archive_write(refresh_automatically, collector.archive_path, token)
     return max(interval_seconds, pause)
 
 

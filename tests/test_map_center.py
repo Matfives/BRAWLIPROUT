@@ -1,7 +1,7 @@
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timezone
 from threading import Event
 
 import httpx
@@ -71,7 +71,10 @@ def test_last_good(tmp_path, code):
     assert update(path, failure, NOW + 899) == "waiting"
     assert update(path, failure, NOW + 900) == "error"
     state = mc.read_cache(path)
-    assert state["retry"] == NOW + (3300 if code == 429 else 1800)
+    if code in (403, 429, 503):
+        assert NOW + 3300 <= state["retry"] <= NOW + 3301
+    else:
+        assert state["retry"] == NOW + 1800
     assert state["updated"] == NOW and state["rows"]
     assert "secret" not in path.read_text() and "fake-token" not in path.read_text()
 
@@ -159,3 +162,151 @@ def test_account_data_never_enters_shared_snapshot(client_factory, archive_path)
     for value in ("CamilleTest", "MATHIS", token):
         assert value not in visitor.text and value.encode() not in before
     assert path.read_bytes() == before and not requests
+
+
+def test_attempt_is_reserved_even_when_process_dies_in_transport(tmp_path):
+    path = tmp_path / "test.json"
+    assert update(path, ok) == "updated"
+    script = """
+import os, sys
+from pathlib import Path
+import httpx
+from app.map_center import refresh
+client = httpx.Client(transport=httpx.MockTransport(lambda _: os._exit(23)))
+refresh(Path(sys.argv[1]), client, "fixture", int(sys.argv[2]))
+"""
+    child = subprocess.run([sys.executable, "-c", script, str(path), str(NOW + mc.TTL)], timeout=15)
+    assert child.returncode == 23
+    assert mc.read_cache(path)["updated"] == NOW
+    assert mc.read_cache(path)["error"]
+    assert update(path, ok, NOW + mc.TTL + 1) == "waiting"
+    future = dict(ROW, endTime="20261025T033000.000+01:00")
+    assert update(path, lambda _: httpx.Response(200, json=[future]), NOW + 2 * mc.TTL) == "updated"
+
+
+def test_disk_failure_does_not_spend_budget_before_reservation(tmp_path, monkeypatch):
+    path = tmp_path / "test.json"
+    assert update(path, ok) == "updated"
+    before = path.read_bytes()
+
+    def full(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(mc, "save_cache", full)
+    assert update(path, lambda _: pytest.fail("unexpected request"), NOW + mc.TTL) == "disk_error"
+    assert path.read_bytes() == before
+
+
+def test_atomic_replace_failure_preserves_snapshot_and_reservation(tmp_path, monkeypatch):
+    path = tmp_path / "test.json"
+    assert update(path, ok) == "updated"
+
+    def failure(request):
+        def replace(self, target):
+            raise OSError("permission denied")
+
+        monkeypatch.setattr(type(path), "replace", replace)
+        return ok(request)
+
+    assert update(path, failure, NOW + mc.TTL) == "disk_error"
+    assert mc.read_cache(path)["updated"] == NOW
+    assert mc.read_cache(path)["error"]
+    assert update(path, ok, NOW + mc.TTL) == "waiting"
+
+
+def test_integrates_only_with_automatic_cycle(collector_factory, monkeypatch):
+    import asyncio
+    from app import collection
+
+    collector, requests = collector_factory()
+    monkeypatch.delenv("BRAWL_PLAYER_TAG")
+    attempts = []
+
+    def fixture_refresh(archive, token):
+        status = update(mc.cache_path(archive), lambda request: attempts.append(request.url.path) or ok(request))
+        return status
+
+    monkeypatch.setattr(collection, "refresh_automatically", fixture_refresh)
+    asyncio.run(collection._collect_cycle(collector, 10))
+    assert not attempts
+    monkeypatch.setenv("BRAWL_MAP_CENTER_AUTO_ENABLED", "1")
+    for _ in range(10):
+        asyncio.run(collection._collect_cycle(collector, 10))
+    assert attempts == ["/v1/events/rotation"]
+    collector.resume_at = collector.timer() + 60
+    monkeypatch.setattr(collection, "refresh_automatically", lambda *_: pytest.fail("shared cooldown ignored"))
+    asyncio.run(collection._collect_cycle(collector, 10))
+    assert not requests
+
+
+def test_detail_identity_and_access(client_factory, archive_path, monkeypatch):
+    from app import accounts
+    from app.account_pages import SESSION_COOKIE
+
+    client, requests = client_factory()
+    now = int(datetime.now(timezone.utc).timestamp())
+
+    def row(offset, end, key, mode, name, slot):
+        return dict(startTime=datetime.fromtimestamp(now + offset, timezone.utc).isoformat(),
+                    endTime=datetime.fromtimestamp(now + end, timezone.utc).isoformat(),
+                    slotId=slot, event=dict(id=key, mode=mode, map=name))
+
+    rows = [row(-900, -60, 15000007, "gemGrab", "Ancien nom", 1),
+            row(-60, 900, 15000007, "gemGrab", "Même nom", 1),
+            row(60, 900, 15000008, "gemGrab", "Même nom", 2),
+            row(-90, -1, 15000007, "brawlBall", "Autre mode", 3),
+            row(500, 900, None, "gemGrab", "Même nom", 4)]
+    path = mc.cache_path(archive_path)
+    assert update(path, lambda _: httpx.Response(200, json=rows), now) == "updated"
+    before = path.read_bytes()
+    target = "/map-center/cartes/gemGrab-15000007"
+
+    def check_detail(response):
+        assert response.status_code == 200 and "no-store" in response.headers["Cache-Control"]
+        assert "Ancien nom" in response.text and "Expiré" in response.text
+        assert "Autre mode" not in response.text and "15000008" not in response.text
+
+    visitor = client.get(target + "?tag=PRIVATE")
+    check_detail(visitor)
+    assert "PRIVATE" not in visitor.text and "Historique classé" not in visitor.text
+    for name in ("CamilleTest", "AlexTest"):
+        token = accounts.create_account(archive_path, name, "phrase-de-test-seulement")
+        client.cookies.set(SESSION_COOKIE, token)
+        if name == "CamilleTest":
+            assert accounts.save_primary_profile(archive_path, token, "#MATHIS", "Mathis")
+        response = client.get(target)
+        check_detail(response)
+        assert ("Historique classé" in response.text) == (name == "CamilleTest")
+        if name != "CamilleTest":
+            assert "MATHIS" not in response.text and "CamilleTest" not in response.text
+        if name == "CamilleTest":
+            monkeypatch.setenv("BRAWL_WITHDRAWN_TAGS", "#MATHIS")
+            assert "Historique classé" not in client.get(target).text
+            monkeypatch.delenv("BRAWL_WITHDRAWN_TAGS")
+
+    detail_keys = [mc.card_key(r) for r in mc.normalize(rows)]
+    assert len(set(detail_keys)) == 4
+    legacy = client.get("/map-center/cartes/" + detail_keys[-1])
+    assert "Identifiant de carte indisponible" in legacy.text and "Ancien nom" not in legacy.text
+    assert client.get("/map-center/cartes/brawlBall-15000007").status_code == 200
+    assert client.get("/map-center/cartes/xxx").status_code == 404
+    assert client.get("/map-center/cartes/" + "x" * 150).status_code == 404
+    assert path.read_bytes() == before and not requests
+
+
+def test_normal_budget_and_ignored_upstream_fields(tmp_path):
+    path = tmp_path / "test.json"
+    requests = []
+    row = dict(ROW, endTime="20261231T235959.000Z", slotId=17, contact="private-fixture",
+               event=dict(ROW["event"], nested={"token": "fake-token"}))
+
+    def fixture(request):
+        requests.append(request)
+        return httpx.Response(200, json=[row])
+
+    for offset in range(0, 3600, 30):
+        update(path, fixture, NOW + offset)
+    assert len(requests) == 4
+    card, = mc.view(path, NOW + 3599)["cards"]
+    assert card["slot"] == 17
+    assert b"private-fixture" not in path.read_bytes() and b"fake-token" not in path.read_bytes()

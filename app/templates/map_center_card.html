@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "map_center_parts.html" import picture, mode, schedule, freshness %}
+{% block title %}{{ card.name }} · Map Center · {{ site_brand.name }}{% endblock %}
+{% block page_scripts %}
+<link rel="stylesheet" href="/static/map-center.css">
+<script defer src="/static/map-center.js"></script>
+{% endblock %}
+{% block content %}
+<section class="mc" data-now="{{ now }}" data-updated="{{ updated }}" data-ttl="{{ ttl }}">
+  <a class="mc-back" href="{{ request.url_for('map_center_page').path }}">← Map Center</a>
+  {{ freshness(updated, now, ttl, error, updated_iso, updated_utc) }}
+  <header class="mc-detail">
+    {{ picture(card, false) }}
+    <div class="mc-info">
+      {{ mode(card) }}
+      <h1>{{ card.name }}</h1>
+      <p>{{ 'Identifiant de carte · #' ~ card.map_id if card.map_id else 'Identifiant de carte indisponible' }}</p>
+    </div>
+  </header>
+  <div class="mc-detail-sections">
+    <section aria-labelledby="mc-rotation-title">
+      <h2 id="mc-rotation-title">Horaires connus</h2>
+      {% for row in cards %}
+      <article data-start="{{ row.start }}" data-end="{{ row.end }}">
+        {% if row.name != card.name %}<h3>{{ row.name }}</h3>{% endif %}
+        {% if row.slot is not none %}<p>Emplacement {{ row.slot }}</p>{% endif %}
+        {{ schedule(row) }}
+      </article>
+      {% endfor %}
+    </section>
+    <section aria-labelledby="mc-stats-title">
+      <h2 id="mc-stats-title">Analyses personnelles</h2>
+      <p>Les statistiques par carte sont indisponibles sur cette fiche.</p>
+      {% if personal_links %}
+      <ul>
+        <li><a href="{{ trophy_mode_url or request.url_for('trophy_modes').path }}">{{ 'Historique trophées du mode' if trophy_mode_url else 'Historique trophées par mode' }}</a></li>
+        <li><a href="{{ request.url_for('ranked_history').path }}">Historique classé</a></li>
+      </ul>
+      {% else %}
+      <a href="{{ request.url_for('dashboard').path }}">Ouvrir mon profil</a>
+      {% endif %}
+    </section>
+  </div>
+</section>
+{% endblock %}

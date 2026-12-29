@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "map_center_parts.html" import picture, mode, schedule, freshness %}
 {% block title %}Map Center · {{ site_brand.name }}{% endblock %}
 {% block page_scripts %}
 <link rel="stylesheet" href="/static/map-center.css">
@@ -6,35 +7,32 @@
 {% endblock %}
 {% block content %}
 <section class="mc" data-now="{{ now }}" data-updated="{{ updated }}" data-ttl="{{ ttl }}">
-  <div class="mc-head">
-    <h1>Map <span>Center</span></h1>
-    {% if updated %}<small>{{ icon('clock',16) }} <span id="mc-age"></span></small>{% endif %}
-  </div>
-  <div class="mc-tabs" role="group" aria-label="Rotations">
+  <div class="mc-head"><h1>Map <span>Center</span></h1></div>
+  {{ freshness(updated, now, ttl, error, updated_iso, updated_utc) }}
+  <div class="mc-tabs" role="group" aria-label="Rotations" hidden>
     {% for key, label in [('live','En cours'),('next','À venir'),('rank','Classé')] %}
-    <button type="button" data-tab="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
+    <button type="button" data-tab="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}"
+            aria-controls="{{ 'mc-ranked' if key == 'rank' else 'mc-events' }}">{{ label }}</button>
     {% endfor %}
   </div>
   <div id="mc-events">
-    {% if error %}<p role="alert">Mise à jour impossible.{% if updated %} Dernières données connues.{% endif %}</p>{% endif %}
     <div class="mc-grid">
       {% for card in cards %}
-      <article hidden data-start="{{ card.start }}" data-end="{{ card.end }}">
-        <div class="mc-picture">
-          {% if card.preview %}<img loading="lazy" src="/cartes/apercu/{{ card.preview.image }}.webp" alt="Plan de {{ card.name }}">{% endif %}
-          <span {% if card.preview %}hidden{% endif %}>Aperçu indisponible</span>
-        </div>
-        <div class="mc-info">
-          <div class="mc-mode">{% if card.icon %}<img src="/static/mode-icons/{{ card.icon }}.webp" alt="">{% endif %}{{ card.label }}</div>
-          <h2>{{ card.name }}</h2>
-          <div class="mc-hours"></div>
-          <strong></strong>
-        </div>
+      <article data-start="{{ card.start }}" data-end="{{ card.end }}">
+        <a class="mc-card" href="{{ request.url_for('map_center_card', key=card.key).path }}">
+          {{ picture(card) }}
+          <div class="mc-info">
+            {{ mode(card) }}
+            <h2>{{ card.name }}</h2>
+            {{ schedule(card) }}
+          </div>
+        </a>
       </article>
       {% endfor %}
     </div>
-    <p id="mc-empty" role="status" data-error="{{ 1 if error else 0 }}">Chargement des rotations…</p>
-    <noscript>Active JavaScript pour voir les horaires et le temps restant.</noscript>
+    <p id="mc-empty" role="status" data-error="{{ 1 if error else 0 }}" {% if cards %}hidden{% endif %}>
+      {{ 'Rotations indisponibles.' if error and not updated else 'Rotations expirées.' if updated else 'Aucune rotation reçue.' }}
+    </p>
   </div>
   <div id="mc-ranked" hidden>{{ icon('trophy',36) }}<h2>Cartes classées</h2>La liste officielle de la saison n’est pas disponible.</div>
 </section>
