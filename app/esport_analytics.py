@@ -14,6 +14,7 @@ from app.battle_stats import BattleResults
 from app.battle_time import parse_battle_time
 from app.brawler_catalog import brawler_display_name
 from app.esport import NOT_FOUND, actor, organization
+from app.esport_advice import recommend, volume
 from app.esport_history import history, players_at
 from app.esport_matches import KINDS, REASONS, attribute
 from app.presentation import present_mode
@@ -112,13 +113,6 @@ def _snapshot(path, session, slug, roster_id, since, now):
         return org["name"], roster["name"], intervals, rows, partial, undated, rivals
 
 
-def volume(decisive):
-    for limit, label in ((10, "Insuffisant"), (30, "Faible"), (100, "Modéré"), (300, "Bon volume")):
-        if decisive < limit:
-            return label
-    return "Volume important"
-
-
 def results(matches):
     return BattleResults.from_counts(Counter(m.outcome for m in matches))
 
@@ -130,6 +124,7 @@ def _table(groups, label=str):
 
 def _summary(matches, tags, current):
     modes, maps, players, pairs, picks = (defaultdict(list) for _ in range(5))
+    trios, personal = defaultdict(list), defaultdict(list)
     active_days = Counter()
     for match in matches:
         modes[match.mode].append(match)
@@ -139,7 +134,10 @@ def _summary(matches, tags, current):
             players[tag].append(match)
         for duo in combinations(match.players, 2):
             pairs[duo].append(match)
-        for _, brawler in match.picks:
+        for trio in combinations(match.players, 3):
+            trios[trio].append(match)
+        for tag, brawler in match.picks:
+            personal[tag, brawler].append(match)
             picks[brawler].append(match)
     for tag in tags:
         players.setdefault(tag, [])
@@ -151,13 +149,24 @@ def _summary(matches, tags, current):
         return f"{name} · {present_mode(mode)} · {ident}"
 
     player_rows = _table(players, lambda t: t + (" · Actuel" if t in current else " · Ancien"))
+    pools, by_player = {}, []
+    for (tag, ident), items in sorted(personal.items(), key=lambda row: (row[0][0], -len(row[1]), row[0][1])):
+        name = brawler_display_name(ident, f"Brawler {ident}")
+        record = results(items)
+        pool = pools.setdefault(tag, dict(name=name, top=record, index=len(by_player), count=0, total=0, decisive=0))
+        pool["count"] += 1
+        pool["total"] += record.total
+        pool["decisive"] += record.decisive
+        by_player.append((f"{tag} · {name}", record))
     tables = [
         ("Modes", _table(modes, present_mode), "parties"),
         ("Cartes", _table(maps, arena), "parties"),
-        ("Participations individuelles", player_rows, "participations"),
-        ("Joueurs ensemble", _table(pairs, " + ".join), "parties par binôme"),
+        ("Joueurs", player_rows, "participations"),
+        ("Duos", _table(pairs, " + ".join), "parties par binôme"),
         ("Brawlers", _table(picks, lambda ident: brawler_display_name(ident, f"Brawler {ident}")),
          "sélections documentées"),
+        ("Trios", _table(trios, " + ".join), "parties par trio"),
+        ("Par joueur", by_player, "choix de brawlers"),
     ]
     total = results(matches)
     # Deux blocs disjoints de même taille, classés du plus récent au plus ancien.
@@ -171,11 +180,35 @@ def _summary(matches, tags, current):
     for mode, record in tables[0][1]:
         if record.decisive >= 10 and (record.winrate < 40 or record.winrate > 60):
             notes.append((mode, record))
-    return dict(total=total, tables=tables, active_days=len(active_days),
+    return dict(total=total, pools=pools, current=current,
+                blocks=[(block[-1].when, block[0].when, score) for block, score in
+                        ((matches[-half:], previous), (matches[:half], recent)) if half],
+                tables=tables, active_days=len(active_days),
                 latest=matches[0].when if matches else None, recent=recent, previous=previous, delta=delta,
                 notes=notes, selections=sum(len(m.picks) for m in matches),
                 participations=sum(len(m.players) for m in matches),
                 corroborated=sum(m.sources > 1 for m in matches))
+
+
+def continuity(intervals, since, now, writes):
+    """Trous visibles seulement quand deux membres au moins pouvaient jouer ensemble."""
+    changes = Counter()
+    for span in intervals:
+        start = max(since, span.start)
+        end = min(now, span.end if span.end is not None else now)
+        if start < end:
+            changes[start] += 1
+            changes[end] -= 1
+    gaps, active = [], 0
+    last = since
+    for stamp in sorted(set(changes) | {t for t in writes if since <= t <= now}):
+        after = active + changes[stamp]
+        if active >= 2 and (after < 2 or stamp in writes) and stamp - last >= 48*3600:
+            gaps.append((datetime.fromtimestamp(last, timezone.utc), datetime.fromtimestamp(stamp, timezone.utc)))
+        if active < 2 or stamp in writes:
+            last = stamp
+        active = after
+    return gaps
 
 
 def report(path, session, slug, roster_id, period="30", kind="trophy"):
@@ -188,14 +221,29 @@ def report(path, session, slug, roster_id, period="30", kind="trophy"):
         since = (now - timedelta(days=int(period))).timestamp() if period != "all" else 0
         org, roster, intervals, rows, partial, undated, rivals = _snapshot(
             path, session, slug, roster_id, since, now.timestamp())
-        latest_write = max((r[3] for r in rows if type(r[3]) is int and 0 < r[3] <= now.timestamp()),
-                           default=None)
         matches, excluded = attribute((r[:3] for r in rows), intervals, rivals)
         tags = {span.tag for span in intervals}
         current = players_at(intervals, now.timestamp())
         counts = Counter(m.kind for m in matches)
         summary = _summary([m for m in matches if m.kind == kind], tags, current)
-        return dict(org_name=org, roster_name=roster, period=period, periods=PERIODS, kinds=KINDS,
+        oldest = parse_battle_time(rows[-1][0]) if rows else None
+        writes = {r[3] for r in rows if type(r[3]) is int and 0 < r[3] <= now.timestamp()}
+        latest_write = max(writes, default=None)
+        gaps = continuity(intervals, oldest.timestamp() if partial and oldest else since, now.timestamp(), writes)
+        warnings = []
+        if partial:
+            warnings.append("Historique partiel.")
+        if gaps and writes:
+            warnings.append("Au moins 48 h sans nouvel enregistrement visible.")
+        if rows and (not writes or any(r[3] not in writes for r in rows)):
+            warnings.append("Certaines dates de collecte manquent.")
+        if summary["total"].total and summary["corroborated"] * 2 < summary["total"].total:
+            warnings.append("Moins de la moitié des parties sont confirmées par plusieurs journaux.")
+        if excluded["ambiguous"]:
+            warnings.append("Certaines parties sont impossibles à attribuer.")
+        return dict(gaps=gaps if writes else [], warnings=warnings,
+                    advice=recommend(summary, PERIODS[period], warnings), org_name=org, roster_name=roster,
+                    period=period, periods=PERIODS, kinds=KINDS,
                     kind=kind, counts=counts, now=now, volume=volume, summary=summary,
                     archived=datetime.fromtimestamp(latest_write, timezone.utc) if latest_write else None,
                     observed=len(rows), supported=sum(m.sources for m in matches),
@@ -204,6 +252,6 @@ def report(path, session, slug, roster_id, period="30", kind="trophy"):
                     partial=partial, undated=undated, eligible=len(tags),
                     observed_players=len({r[1] for r in rows}),
                     newest=parse_battle_time(rows[0][0]) if rows else None,
-                    oldest=parse_battle_time(rows[-1][0]) if rows else None)
+                    oldest=oldest)
     finally:
         SLOTS.release()
