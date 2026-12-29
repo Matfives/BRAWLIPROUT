@@ -13,10 +13,12 @@ from fastapi import HTTPException
 from app.battle_stats import BattleResults
 from app.battle_time import parse_battle_time
 from app.brawler_catalog import brawler_display_name
-from app.esport import NOT_FOUND, actor, organization
+from app.admin_access import admin_granted
+from app.esport import NOT_FOUND, actor, organization, audit, transaction
 from app.esport_advice import recommend, volume
 from app.esport_history import history, players_at
-from app.esport_matches import KINDS, REASONS, attribute
+from app.esport_matches import KINDS, REASONS, attribute, results
+from app.esport_visual import dashboard
 from app.presentation import present_mode
 from app.sqlite_backup import open_read_only
 
@@ -87,7 +89,32 @@ def _rivals(db, roster_id, since, now):
     return rivals
 
 
-def _snapshot(path, session, slug, roster_id, since, now):
+def _scope(db, user, slug, roster_id, supervision):
+    if not 0 < roster_id < 2**63:
+        raise HTTPException(404, NOT_FOUND)
+    if supervision:
+        if not admin_granted(db, user):
+            raise HTTPException(403, "Accès réservé.")
+        org = db.execute("SELECT id,name FROM esport_organizations WHERE slug=? AND owner_id IS NOT NULL",
+                         (slug,)).fetchone()
+        if not org:
+            raise HTTPException(404, NOT_FOUND)
+    else:
+        org, _, manager = organization(db, slug, user)
+        if not manager:
+            raise HTTPException(404, NOT_FOUND)
+    roster = db.execute("SELECT name FROM esport_rosters WHERE org_id=? AND id=?",
+                        (org["id"], roster_id)).fetchone()
+    if not roster:
+        raise HTTPException(404, NOT_FOUND)
+    return org, roster
+
+
+def _snapshot(path, session, slug, roster_id, since, now, supervision):
+    if supervision:
+        with transaction(path, session) as (db, user, stamp):
+            org, _ = _scope(db, user, slug, roster_id, True)
+            audit(db, user, org["id"], "admin_coach", stamp, roster_id)
     with closing(open_read_only(path)) as db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=500")
@@ -97,29 +124,25 @@ def _snapshot(path, session, slug, roster_id, since, now):
         user = actor(db, session, int(now))
         if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='esport_organizations'").fetchone():
             raise HTTPException(404, NOT_FOUND)
-        org, _, manager = organization(db, slug, user)
-        if not manager or not 0 < roster_id < 2**63:
-            raise HTTPException(404, NOT_FOUND)
-        roster = db.execute("SELECT name,archived_at FROM esport_rosters WHERE org_id=? AND id=?",
-                            (org["id"], roster_id)).fetchone()
-        if not roster:
-            raise HTTPException(404, NOT_FOUND)
+        org, roster = _scope(db, user, slug, roster_id, supervision)
         try:
             intervals = list(history(db, org["id"], roster_id, since=since, until=now, limit=MAX_INTERVALS))
         except OverflowError:
             raise HTTPException(503, TOO_LARGE) from None
         rows, partial, undated = _archive(db, intervals, since, now)
         rivals = _rivals(db, roster_id, since, now) if rows else {}
-        return org["name"], roster["name"], intervals, rows, partial, undated, rivals
+        roles = dict(db.execute("""SELECT player_tag,role FROM esport_members
+                                  WHERE roster_id=? AND left_at IS NULL AND player_tag IS NOT NULL LIMIT 50""",
+                                (roster_id,)))
+        return org["id"], org["name"], roster["name"], intervals, rows, partial, undated, rivals, roles
 
 
-def results(matches):
-    return BattleResults.from_counts(Counter(m.outcome for m in matches))
-
-
-def _table(groups, label=str):
-    rows = [(label(key), results(items)) for key, items in groups.items()]
-    return sorted(rows, key=lambda row: (-row[1].total, row[0]))
+def _table(groups, label=str, keys=None):
+    rows = [(label(key), results(items), key) for key, items in groups.items()]
+    rows.sort(key=lambda row: (-row[1].total, row[0]))
+    if keys is not None:
+        keys.extend(row[2] for row in rows)
+    return [(name, score) for name, score, _ in rows]
 
 
 def _summary(matches, tags, current):
@@ -150,20 +173,22 @@ def _summary(matches, tags, current):
 
     player_rows = _table(players, lambda t: t + (" · Actuel" if t in current else " · Ancien"))
     pools, by_player = {}, []
+    artwork = {i: [] for i in (0, 1, 4, 6)}
     for (tag, ident), items in sorted(personal.items(), key=lambda row: (row[0][0], -len(row[1]), row[0][1])):
         name = brawler_display_name(ident, f"Brawler {ident}")
         record = results(items)
-        pool = pools.setdefault(tag, dict(name=name, top=record, index=len(by_player), count=0, total=0, decisive=0))
+        pool = pools.setdefault(tag, dict(ident=ident, name=name, top=record, index=len(by_player), count=0, total=0, decisive=0))
         pool["count"] += 1
         pool["total"] += record.total
         pool["decisive"] += record.decisive
+        artwork[6].append(ident)
         by_player.append((f"{tag} · {name}", record))
     tables = [
-        ("Modes", _table(modes, present_mode), "parties"),
-        ("Cartes", _table(maps, arena), "parties"),
+        ("Modes", _table(modes, present_mode, artwork[0]), "parties"),
+        ("Cartes", _table(maps, arena, artwork[1]), "parties"),
         ("Joueurs", player_rows, "participations"),
         ("Duos", _table(pairs, " + ".join), "parties par binôme"),
-        ("Brawlers", _table(picks, lambda ident: brawler_display_name(ident, f"Brawler {ident}")),
+        ("Brawlers", _table(picks, lambda ident: brawler_display_name(ident, f"Brawler {ident}"), artwork[4]),
          "sélections documentées"),
         ("Trios", _table(trios, " + ".join), "parties par trio"),
         ("Par joueur", by_player, "choix de brawlers"),
@@ -181,6 +206,7 @@ def _summary(matches, tags, current):
         if record.decisive >= 10 and (record.winrate < 40 or record.winrate > 60):
             notes.append((mode, record))
     return dict(total=total, pools=pools, current=current,
+                artwork=artwork,
                 blocks=[(block[-1].when, block[0].when, score) for block, score in
                         ((matches[-half:], previous), (matches[:half], recent)) if half],
                 tables=tables, active_days=len(active_days),
@@ -211,7 +237,7 @@ def continuity(intervals, since, now, writes):
     return gaps
 
 
-def report(path, session, slug, roster_id, period="30", kind="trophy"):
+def report(path, session, slug, roster_id, period="30", kind="trophy", *, supervision=False, filters=None):
     if period not in PERIODS or kind not in KINDS:
         raise HTTPException(422, "Période ou catégorie invalide.")
     if not SLOTS.acquire(blocking=False):
@@ -219,13 +245,19 @@ def report(path, session, slug, roster_id, period="30", kind="trophy"):
     try:
         now = datetime.now(timezone.utc)
         since = (now - timedelta(days=int(period))).timestamp() if period != "all" else 0
-        org, roster, intervals, rows, partial, undated, rivals = _snapshot(
-            path, session, slug, roster_id, since, now.timestamp())
-        matches, excluded = attribute((r[:3] for r in rows), intervals, rivals)
+        org_id, org, roster, intervals, rows, partial, undated, rivals, roles = _snapshot(
+            path, session, slug, roster_id, since, now.timestamp(), supervision)
+        personal = defaultdict(Counter)
+        matches, excluded = attribute((r[:3] for r in rows), intervals, rivals, personal)
         tags = {span.tag for span in intervals}
         current = players_at(intervals, now.timestamp())
         counts = Counter(m.kind for m in matches)
-        summary = _summary([m for m in matches if m.kind == kind], tags, current)
+        selected = [m for m in matches if m.kind == kind]
+        visual = {}
+        if filters is not None:
+            selected, visual = dashboard(selected, tags, current, filters, session, roles,
+                                         {t: BattleResults.from_counts(personal[kind, t]) for t in tags})
+        summary = _summary(selected, tags, current)
         oldest = parse_battle_time(rows[-1][0]) if rows else None
         writes = {r[3] for r in rows if type(r[3]) is int and 0 < r[3] <= now.timestamp()}
         latest_write = max(writes, default=None)
@@ -241,7 +273,7 @@ def report(path, session, slug, roster_id, period="30", kind="trophy"):
             warnings.append("Moins de la moitié des parties sont confirmées par plusieurs journaux.")
         if excluded["ambiguous"]:
             warnings.append("Certaines parties sont impossibles à attribuer.")
-        return dict(gaps=gaps if writes else [], warnings=warnings,
+        return dict(**visual, org_id=org_id, gaps=gaps if writes else [], warnings=warnings,
                     advice=recommend(summary, PERIODS[period], warnings), org_name=org, roster_name=roster,
                     period=period, periods=PERIODS, kinds=KINDS,
                     kind=kind, counts=counts, now=now, volume=volume, summary=summary,

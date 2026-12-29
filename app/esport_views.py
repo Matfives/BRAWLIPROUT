@@ -124,3 +124,20 @@ def detail(collector, session, slug, roster_id=None):
                     AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? ORDER BY expires_at
                 """, (org["id"], now)).fetchall())
         return data
+
+def choices(path, session):
+    if not path.is_file():
+        return []
+    with closing(open_read_only(path)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        user = actor(db, session, int(time()))
+        if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='esport_organizations'").fetchone():
+            return []
+        return db.execute("""
+            SELECT o.name AS org,o.slug,r.name,r.id FROM esport_organizations o
+            JOIN esport_rosters r ON r.org_id=o.id
+            WHERE o.owner_id IS NOT NULL AND o.archived_at IS NULL AND r.archived_at IS NULL
+              AND (o.owner_id=? OR o.id IN (SELECT org_id FROM esport_admins WHERE account_id=?))
+            ORDER BY o.name,o.id,r.name,r.id LIMIT 501
+        """, (user, user)).fetchall()

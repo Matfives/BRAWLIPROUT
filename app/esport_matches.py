@@ -7,7 +7,7 @@ from itertools import groupby
 
 from app.api_values import as_dict, integer_or_none, text_or
 from app.battle_archive import RANKED_BATTLE_TYPES
-from app.battle_stats import battle_outcome
+from app.battle_stats import BattleResults, battle_outcome
 from app.battle_time import parse_battle_time
 from app.battle_types import SHOWDOWN_FORMATS, is_trophy_battle, trophy_battle_mode
 from app.config import ConfigurationError, normalize_tag, withdrawn
@@ -162,7 +162,11 @@ def _combine(when, views, active, rivals):
                  first.outcome if len(outcomes) == 1 else "unknown", players, tuple(picks), len(views))
 
 
-def attribute(rows, intervals, rivals):
+def results(matches):
+    return BattleResults.from_counts(Counter(m.outcome for m in matches))
+
+
+def attribute(rows, intervals, rivals, personal=None):
     """Entrées triées par date. Chaque ligne est exclue ou affectée à une unique partie."""
     excluded, matches = Counter(), []
     for stamp, simultaneous in groupby(rows, key=lambda row: row[0]):
@@ -189,6 +193,9 @@ def attribute(rows, intervals, rivals):
                 excluded["ambiguous"] += len(views)
                 continue
             match = _combine(when, views, active, rivals)
+            if personal is not None and match != "ambiguous":
+                for view in views:
+                    personal[view.kind, view.source][view.outcome] += 1
             if isinstance(match, str):
                 excluded[match] += len(views)
             else:

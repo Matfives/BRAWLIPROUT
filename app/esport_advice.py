@@ -83,6 +83,7 @@ def recommend(summary, period, warnings):
                 "50 % = autant de victoires que de défaites",
                 "Les adversaires changent. Une carte peut donner un résultat différent du mode entier.",
                 target(table, i), clear)
+            cards[-1]["place"] = (table, summary["artwork"][table][i])
 
     delta = summary["delta"]
     if delta is not None and abs(delta) >= 15:
@@ -117,6 +118,7 @@ def recommend(summary, period, warnings):
             f"{top.total} choix sur {pool['total']} avec {pool['name']}",
             "Jeu concentré dès 8 choix sur 10 avec le même brawler",
             "La fréquence ne prouve pas la maîtrise. Certains choix manquent peut-être.", target(6, pool["index"]))
+        cards[-1]["portrait"] = pool["ident"]
     if not cards:
         add(9, "Jeu en équipe", "Comparez deux parties", "Revoyez deux parties. À quels moments avez-vous réussi à rester ensemble ?",
             "Aucun écart net à relever dans les groupes observés.", total.decisive,

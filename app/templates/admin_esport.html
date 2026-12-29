@@ -13,6 +13,7 @@
   <p>{{ used }} / {{ limit }} demandes visibles sur 24 h. Les demandes de profils retirés restent comptées dans la limite anti-abus.</p>
   {% for roster in rosters %}
     <h3>{{ roster.name }} · {{ 'Public' if roster.visibility == 'public' else 'Privé' }}{% if roster.archived_at or not org.owner_id %} · Archivé{% endif %}</h3>
+    {% if org.owner_id %}<a class="ranked-reset" href="/esport/supervision/{{ org.slug }}/rosters/{{ roster.id }}/coach">Coach Center · Lecture seule →</a>{% endif %}
     <p>{{ roster.category }} {{ roster.description }} · Création {{ stamp(roster.created_at) }}{% if roster.archived_at %} · Archivage le {{ stamp(roster.archived_at) }}{% endif %}</p>
     <div class="admin-table-wrap" role="region" aria-label="Composition de {{ roster.name }}" tabindex="0">
       <table class="admin-table">
