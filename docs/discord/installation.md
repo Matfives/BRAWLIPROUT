@@ -2,6 +2,8 @@
 
 **Procédure future soumise à autorisation.** Exiger une qualification Linux verte sur la révision retenue et l'accord explicite du propriétaire pour créer une application et connecter la recette. Utiliser uniquement des identités fictives. [Bilan V1.4 et conditions de passage](qualification-v14.md).
 
+Pour une installation publique, suivre le [guide V1.5](public-v15.md). La recette V1.5 utilise uniquement GUILDS pour suivre les installations et départs.
+
 ## Préparer une recette indépendante
 
 Utiliser un checkout propre sans fichier .env du site, sur une machine de recette Linux. Choisir un projet Compose neuf. Ne jamais associer le projet du site à cette procédure. Prévoir Docker Compose récent acceptant [!override et !reset](https://docs.docker.com/reference/compose-file/merge/), Python 3.14 et deux environnements séparés. Le fichier compose.discord-test.yaml retire les ports, coupe le réseau sortant du backend et désactive son cycle de vie, dont la collecte. Il remplace le volume du site par une archive fictive en lecture seule. Seul le bot possède une sortie réseau pour la passerelle Discord.
@@ -25,7 +27,7 @@ Arrêter à la première erreur ou si le test est ignoré. Sans profil, seul app
 ## Configuration par le propriétaire après autorisation
 
 1. Dans le [Developer Portal](https://discord.com/developers/applications), choisir New Application, nommer l'application « BSTracker Recette » et relever son Application ID. Utiliser un compte protégé et restreindre les membres de l'équipe.
-2. Ouvrir Bot, créer l'utilisateur bot si nécessaire, vérifier son identité et laisser désactivés Presence, Server Members et Message Content. Utiliser le Gateway avec les interactions slash et laisser Interactions Endpoint URL vide. Le code utilise Intents.none(). Réserver l'installation au propriétaire en désactivant Public Bot et en choisissant None comme lien public si nécessaire.
+2. Ouvrir Bot, créer l'utilisateur bot si nécessaire, vérifier son identité et laisser désactivés Presence, Server Members et Message Content. Utiliser le Gateway avec les interactions slash et laisser Interactions Endpoint URL vide. En V1.4, le code utilisait Intents.none(). Réserver l'installation au propriétaire en désactivant Public Bot et en choisissant None comme lien public si nécessaire.
 3. Dans Installation, activer uniquement Guild Install. Dans OAuth2 URL Generator, choisir les scopes bot et applications.commands. Accorder seulement Voir les salons, Envoyer des messages, Intégrer des liens et Joindre des fichiers. Aucun droit Administrateur, Gérer le serveur ou Gérer les messages pour le bot. Pour les membres testeurs, autoriser Utiliser les commandes d'application. Limiter les permissions du rôle du bot aux salons textuels de recette. [Guide officiel Discord](https://docs.discord.com/developers/quick-start/getting-started) et [scopes OAuth2](https://docs.discord.com/developers/topics/oauth2).
 4. Faire ouvrir le lien généré par le propriétaire ayant Gérer le serveur, sélectionner le seul serveur privé de recette et vérifier le résumé des droits. Ne jamais diffuser ce lien. Activer le mode développeur du client Discord pour copier l'identifiant numérique du serveur.
 5. Dans Bot, utiliser Reset Token lors de la création du secret. Déposer directement la valeur dans le gestionnaire de secrets du propriétaire. Ne jamais coller le jeton dans un ticket, un dépôt, un argument de commande ou des journaux. Préparer hors Git deux fichiers distincts, ASCII sur une ligne, dossier parent privé et fichiers lisibles par UID 10001, par exemple propriétaire 10001, mode 0400. Le fichier discord-bot contient le jeton Discord. Le fichier discord-api contient au moins 32 octets aléatoires encodés en hexadécimal. Réserver la clé API à FastAPI et au bot. Ne monter le jeton Discord que dans le bot.
@@ -34,7 +36,7 @@ Arrêter à la première erreur ou si le test est ignoré. Sans profil, seul app
 ~~~bash
 export DISCORD_API_FILE=/etc/bstracker/discord-api
 export DISCORD_BOT_FILE=/etc/bstracker/discord-bot
-unset DISCORD_ALLOWED_GUILDS
+unset DISCORD_ALLOWED_GUILDS DISCORD_PUBLIC_MODE DISCORD_BLOCKED_GUILDS
 read -r -p "ID du serveur de recette " DISCORD_TEST_GUILD
 export DISCORD_TEST_GUILD
 dc+=(--profile discord)
