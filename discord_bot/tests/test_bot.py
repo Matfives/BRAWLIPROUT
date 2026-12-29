@@ -1,5 +1,6 @@
 import json
 import unittest
+import discord
 from bstracker.guilds import Policy
 from unittest.mock import AsyncMock, Mock
 
@@ -70,7 +71,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         self.demo = Demo(total=6)
         store = Mock()
         store.read.side_effect = lambda guild: Policy(guild=guild, channels=[123], public=False)
-        self.bot = Bot(Service(self.demo), SITE, store=store)
+        self.bot = Bot(Service(self.demo), SITE, store=store, public_mode=True)
 
     async def asyncTearDown(self):
         await self.bot.close()
@@ -83,7 +84,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         return output(obj)
 
     async def test_slash_registration_and_all_callbacks(self):
-        self.assertEqual(self.bot.intents.value, 0)
+        self.assertEqual(self.bot.intents.value, discord.Intents(guilds=True).value)
         self.assertEqual({c.name for c in self.bot.tree.get_commands()}, set(EXAMPLES) | {"config"})
         for i, (name, tags) in enumerate(EXAMPLES.items()):
             with self.subTest(command=name):
@@ -170,6 +171,7 @@ class Commands(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(output(obj)["view"])
 
     async def test_no_dm_or_other_test_guild(self):
+        self.bot.public_mode = False
         self.bot.guild = 99
         for guild in (None, 42):
             self.assertIn("indisponible", (await self.invoke("profil", PLAYER, guild=guild))["embed"].description)

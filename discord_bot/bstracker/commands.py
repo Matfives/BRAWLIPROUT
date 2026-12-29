@@ -1,6 +1,7 @@
 """Adaptateur Discord. Les vues ne conservent ni résultats ni embeds."""
 
 import asyncio
+import json
 from io import BytesIO
 from typing import Literal
 
@@ -10,7 +11,7 @@ from discord import app_commands
 from .cards import Renderer
 from .guilds import GuildStore, register_config
 from .render import error, pages, render
-from .service import Query, Service, UserError
+from .service import Failure, Query, Saturated, Service, UserError
 
 NO_MENTIONS = discord.AllowedMentions.none()
 
@@ -35,8 +36,15 @@ class Pager(discord.ui.View):
             "Lance ta propre commande pour naviguer.", ephemeral=True, allowed_mentions=NO_MENTIONS)
         return False
 
+    async def on_error(self, interaction, error, item):
+        self.bot.service.metrics["errors"] += 1
+
     async def move(self, interaction, offset):
+        self.bot.service.metrics["clicks"] += 1
         await interaction.response.defer()
+        if self.lock.locked():
+            self.bot.service.metrics["saturated"] += 1
+            return
         async with self.lock:
             if not self.is_finished():
                 await self.bot.display(interaction, self.query, self.page + offset, public=self.public, click=True)
@@ -51,9 +59,32 @@ class Pager(discord.ui.View):
         await self.move(interaction, 1)
 
 
+class CommandTree(app_commands.CommandTree):
+    async def interaction_check(self, interaction):
+        bot = self.client
+        bot.service.metrics["commands"] += 1
+        try:
+            if not bot.permits(interaction.guild_id):
+                raise UserError("Commande indisponible ici.")
+            bot.service.limit(interaction.guild_id, interaction.user.id)
+            return True
+        except UserError as exc:
+            bot.record(exc)
+            await interaction.response.send_message(str(exc), ephemeral=True, allowed_mentions=NO_MENTIONS)
+            return False
+
+    async def on_error(self, interaction, error):
+        self.client.service.metrics["errors"] += 1
+
+
 class Bot(discord.Client):
-    def __init__(self, service: Service, site: str, guild=None, store=None, allowed=()):
-        super().__init__(intents=discord.Intents.none(), allowed_mentions=NO_MENTIONS,
+    def __init__(self, service: Service, site: str, guild=None, store=None, allowed=(), *,
+                 public_mode=False, blocked=()):
+        if public_mode and (guild or allowed):
+            raise ValueError("Modes Discord incompatibles.")
+        self.public_mode = public_mode
+        self.blocked = frozenset(blocked)
+        super().__init__(intents=discord.Intents(guilds=True), allowed_mentions=NO_MENTIONS,
                          max_messages=None)
         self.service = service
         self.store = store or GuildStore()
@@ -62,8 +93,11 @@ class Bot(discord.Client):
         self.site = site
         self.guild = guild
         self.allowed = allowed
-        self.tree = app_commands.CommandTree(self, allowed_contexts=app_commands.AppCommandContext(
-            guild=True, dm_channel=False, private_channel=False))
+        self.tree = CommandTree(
+            self,
+            allowed_installs=app_commands.AppInstallationType(guild=True, user=False),
+            allowed_contexts=app_commands.AppCommandContext(guild=True, dm_channel=False, private_channel=False),
+        )
         self.register()
         register_config(self)
 
@@ -73,14 +107,37 @@ class Bot(discord.Client):
         await super().close()
 
     async def setup_hook(self):
-        # Aucune publication globale automatique.
+        if self.public_mode:
+            await self.tree.sync()
+            return
         for server in ((self.guild,) if self.guild else self.allowed):
             target = discord.Object(id=server)
             self.tree.copy_global_to(guild=target)
             await self.tree.sync(guild=target)
 
     def permits(self, guild):
-        return bool(guild and (guild == self.guild if self.guild else not self.allowed or guild in self.allowed))
+        if not guild or guild in self.blocked:
+            return False
+        return guild == self.guild if self.guild else self.public_mode or guild in self.allowed
+
+    def record(self, exc):
+        key = "saturated" if isinstance(exc, Saturated) else "errors" if isinstance(exc, Failure) else "denied"
+        self.service.metrics[key] += 1
+
+    def report(self):
+        print(json.dumps(dict(self.service.metrics, event="discord", guilds=len(self.guilds))), flush=True)
+
+    async def on_ready(self):
+        self.report()
+
+    async def on_guild_join(self, guild):
+        self.service.metrics["joins"] += 1
+
+    async def on_guild_remove(self, guild):
+        self.service.metrics["leaves"] += 1
+
+    async def on_error(self, event_method, *args, **kwargs):
+        self.service.metrics["errors"] += 1
 
     def policy(self, interaction):
         guild = interaction.guild_id
@@ -103,6 +160,7 @@ class Bot(discord.Client):
                     args = (policy.club,)
             query = Query.parse(command, args, period, sort)
         except UserError as exc:
+            self.record(exc)
             await interaction.edit_original_response(embed=error(str(exc)), allowed_mentions=NO_MENTIONS)
             return
         if public:
@@ -127,10 +185,13 @@ class Bot(discord.Client):
                 if public and not allowed:
                     raise UserError("La visibilité du salon a changé. Relance la commande.")
             index = page + 1 if query.command == "historique" else 1
-            data = await self.service.execute(guild, user, query, index)
+            data = await self.service.execute(guild, user, query, index, admitted=not click)
             count = pages(data)
             page = min(max(0, page), count - 1)
             embed = render(query.command, data, self.site, page)
+            if query.command == "aide" and self.public_mode and self.application_id:
+                url = f"https://discord.com/oauth2/authorize?client_id={self.application_id}"
+                embed.description += f"\n[Ajouter gratuitement BSTracker à un serveur]({url})"
             images = []
             if query.command not in ("aide", "historique"):
                 if self.policy(interaction).allows_public(interaction.channel_id, not public) != public:
@@ -146,6 +207,7 @@ class Bot(discord.Client):
             if count > 1:
                 view = Pager(self, query, guild, user, page, count, public)
         except UserError as exc:
+            self.record(exc)
             if self.stopping or self.is_closed():
                 return
             if public and click:

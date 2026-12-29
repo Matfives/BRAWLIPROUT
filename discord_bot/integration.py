@@ -20,7 +20,7 @@ async def run(port, folder):
         api = InternalAPI(session, f"http://127.0.0.1:{port}", os.environ["DISCORD_INTEGRATION_KEY"])
         store = Mock()
         store.read.return_value = Policy(guild=1, channels=[2], public=True)
-        async with Bot(Service(api), "https://bstracker.fr", store=store) as bot:
+        async with Bot(Service(api), "https://bstracker.fr", store=store, public_mode=True) as bot:
             create = bot.renderer.create
             async def checked_render(query, data, page):
                 if query.command == "profil-complet":

@@ -19,7 +19,7 @@ class Community(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(folder.cleanup)
         self.store = GuildStore(folder.name)
         self.demo = Demo()
-        self.bot = Bot(Service(self.demo), SITE, store=self.store)
+        self.bot = Bot(Service(self.demo), SITE, store=self.store, allowed=(11,))
         self.addAsyncCleanup(self.bot.close)
 
     async def invoke(self, cmd, *args, obj=None, **options):

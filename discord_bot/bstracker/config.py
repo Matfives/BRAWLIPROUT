@@ -9,6 +9,17 @@ def secret(name):
     return (Path(path).read_text(encoding="ascii") if path else os.getenv(name, "")).strip()
 
 
+def guild_ids(value, maximum):
+    if not value:
+        return ()
+    ids = value.split(",")
+    if len(ids) > maximum or any(
+        len(i) > 20 or not i.isascii() or not i.isdecimal() or not 0 < int(i) < 2**64 for i in ids
+    ):
+        raise ValueError("Liste de serveurs invalide.")
+    return tuple(dict.fromkeys(map(int, ids)))
+
+
 @dataclass(frozen=True)
 class Settings:
     origin: str
@@ -17,6 +28,8 @@ class Settings:
     site: str = "https://bstracker.fr"
     guild: int | None = None
     allowed: tuple[int, ...] = ()
+    public_mode: bool = False
+    blocked: tuple[int, ...] = ()
 
     @classmethod
     def load(cls):
@@ -33,11 +46,13 @@ class Settings:
         discord = secret("DISCORD_TOKEN")
         if len(api) < 32 or not api.isascii() or not api.isprintable() or not discord or api == discord:
             raise ValueError("Deux jetons distincts sont requis.")
-        guild = os.getenv("DISCORD_TEST_GUILD")
-        partners = os.getenv("DISCORD_ALLOWED_GUILDS", "")
-        ids = (guild or partners).split(",")
-        if (guild and partners) or len(ids) > 10 or any(
-            not i.isascii() or not i.isdecimal() or not 0 < int(i) < 2**64 for i in ids
-        ):
-            raise ValueError("Indique un serveur de recette ou une liste de serveurs valide.")
-        return cls(origin, api, discord, site, int(guild) if guild else None, tuple(dict.fromkeys(map(int, ids))))
+        test = guild_ids(os.getenv("DISCORD_TEST_GUILD", ""), 1)
+        partners = guild_ids(os.getenv("DISCORD_ALLOWED_GUILDS", ""), 10)
+        blocked = guild_ids(os.getenv("DISCORD_BLOCKED_GUILDS", ""), 500)
+        mode = os.getenv("DISCORD_PUBLIC_MODE", "0")
+        if mode not in ("0", "1") or sum((bool(test), bool(partners), mode == "1")) != 1:
+            raise ValueError("Choisir un seul mode Discord.")
+        if set(test or partners).intersection(blocked):
+            raise ValueError("Serveur autorisé et bloqué simultanément.")
+        return cls(origin, api, discord, site, test[0] if test else None, test or partners,
+                   public_mode=mode == "1", blocked=blocked)

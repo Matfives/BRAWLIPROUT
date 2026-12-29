@@ -1,6 +1,6 @@
 import asyncio
 import re
-from collections import OrderedDict, deque
+from collections import Counter, OrderedDict, deque
 from dataclasses import dataclass
 from time import monotonic
 
@@ -12,6 +12,14 @@ CLUB = {"club", "classement"}
 
 class UserError(Exception):
     """Message français sans valeur fournie par le joueur ou l'API."""
+
+
+class Saturated(UserError):
+    pass
+
+
+class Failure(UserError):
+    pass
 
 
 def normalize(value: str, club=False):
@@ -57,6 +65,9 @@ class Service:
         self.windows = OrderedDict()
         self.misses = OrderedDict()
         self.slots = asyncio.Semaphore(8)
+        self.metrics = Counter(commands=0, clicks=0, joins=0, leaves=0, errors=0, limits=0,
+                               saturated=0, denied=0)
+        self.reads = deque()
 
     def limit(self, guild, user):
         now = self.clock()
@@ -65,19 +76,22 @@ class Service:
             self.windows.popitem(last=False)
         while self.misses and next(iter(self.misses.values())) <= now:
             self.misses.popitem(last=False)
-        for key, limit in [((guild, user), 6), ((guild, None), 40)]:
-            times = self.windows.setdefault(key, deque())
-            self.windows.move_to_end(key)
+        # Valider avant de débiter pour ne pas pénaliser les autres serveurs.
+        keys = [(None, 80), ((guild, None), 40), ((guild, user), 6)]
+        for key, limit in keys:
+            times = self.windows.get(key)
             while times and times[0] <= now - 10:
                 times.popleft()
-            if len(times) >= limit:
+            if times and len(times) >= limit:
+                self.metrics["limits"] += 1
                 raise UserError("Trop de demandes. Réessaie dans 10 secondes.")
-            times.append(now)
-            if len(self.windows) > 4096:
-                self.windows.popitem(last=False)
+        # Au plus 161 clés vivantes, même avec 80 serveurs différents.
+        for key, _ in keys:
+            self.windows.setdefault(key, deque()).append(now)
+            self.windows.move_to_end(key)
 
-    async def execute(self, guild: int, user: int, query: Query, page=1, *, recheck=False) -> Model | None:
-        if not recheck:
+    async def execute(self, guild: int, user: int, query: Query, page=1, *, recheck=False, admitted=False) -> Model | None:
+        if not recheck and not admitted:
             self.limit(guild, user)
         if query.command == "aide":
             return None
@@ -87,7 +101,16 @@ class Service:
         if self.misses.get(key, 0) > self.clock():
             raise UserError(missing)
         try:
+            if self.slots.locked():
+                raise Saturated("BSTracker est occupé. Réessaie bientôt.")
             async with asyncio.timeout(5), self.slots:
+                now = self.clock()
+                while self.reads and self.reads[0] <= now - 60:
+                    self.reads.popleft()
+                if len(self.reads) >= 120:
+                    self.metrics["limits"] += 1
+                    raise Saturated("Limite globale atteinte. Réessaie dans une minute.")
+                self.reads.append(now)
                 return await fetch(self.source, query.command, query.tags, page=page, period=query.period)
         except Missing:
             self.misses[key] = self.clock() + 15
@@ -96,8 +119,9 @@ class Service:
                 self.misses.popitem(last=False)
             raise UserError(missing) from None
         except TimeoutError:
-            raise UserError("BSTracker met trop de temps à répondre. Réessaie bientôt.") from None
+            raise Failure("BSTracker met trop de temps à répondre. Réessaie bientôt.") from None
         except Busy:
-            raise UserError("BSTracker reçoit trop de demandes. Réessaie plus tard.") from None
+            self.metrics["limits"] += 1
+            raise Saturated("BSTracker reçoit trop de demandes. Réessaie plus tard.") from None
         except Unavailable:
-            raise UserError("Données indisponibles pour le moment. Réessaie plus tard.") from None
+            raise Failure("Données indisponibles pour le moment. Réessaie plus tard.") from None
