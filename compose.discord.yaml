@@ -30,6 +30,8 @@ services:
       BSTRACKER_API_ORIGIN: http://app:8000
       BSTRACKER_API_TOKEN_FILE: /run/secrets/discord_api
       DISCORD_TOKEN_FILE: /run/secrets/discord_bot
+      DISCORD_PUBLIC_MODE: "${DISCORD_PUBLIC_MODE:-0}"
+      DISCORD_BLOCKED_GUILDS: "${DISCORD_BLOCKED_GUILDS:-}"
       DISCORD_TEST_GUILD: "${DISCORD_TEST_GUILD:-}"
       DISCORD_ALLOWED_GUILDS: "${DISCORD_ALLOWED_GUILDS:-}"
     healthcheck:

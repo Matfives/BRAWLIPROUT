@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from .canvas import Canvas, GOLD, GREEN, MUTED, PANEL, RED, WHITE, day, delta_color
 from .render import NA, OUTCOMES, PARIS, number, rate, stamp
-from .service import UserError
+from .service import Failure, Saturated
 
 MAX_IMAGE = 2_000_000
 MAX_REPORT = 6_000_000
@@ -258,7 +258,7 @@ class Renderer:
 
     async def create(self, query, data, page=0, demo=False):
         if not self.free:
-            raise UserError("Générateur occupé. Réessaie dans quelques secondes.")
+            raise Saturated("Générateur occupé. Réessaie dans quelques secondes.")
         self.free -= 1
         loop = asyncio.get_running_loop()
         job = loop.run_in_executor(self.pool, render_cards, query, data, page, demo)
@@ -277,7 +277,7 @@ class Renderer:
                 raise ValueError
             return images
         except Exception:
-            raise UserError("Génération du PNG impossible. Réessaie plus tard.") from None
+            raise Failure("Génération du PNG impossible. Réessaie plus tard.") from None
 
     def close(self):
         self.pool.shutdown(wait=False, cancel_futures=True)
