@@ -143,7 +143,79 @@ def retention_installed(db: sqlite3.Connection) -> bool:
     return True
 
 
+# Conserver ces définitions dans le module autonome installé sur l’hôte de sauvegarde.
+ESPORT_TABLES = {
+    "esport_organizations": """CREATE TABLE esport_organizations (
+        id INTEGER PRIMARY KEY,
+        slug TEXT NOT NULL UNIQUE,
+        owner_id INTEGER REFERENCES brawliprout_accounts(id) ON DELETE SET NULL,
+        name TEXT NOT NULL, description TEXT NOT NULL, region TEXT NOT NULL, links TEXT NOT NULL,
+        visibility TEXT NOT NULL CHECK(visibility IN ('public','private')),
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, archived_at INTEGER
+    )""",
+    "esport_admins": """CREATE TABLE esport_admins (
+        org_id INTEGER NOT NULL REFERENCES esport_organizations(id) ON DELETE CASCADE,
+        account_id INTEGER NOT NULL REFERENCES brawliprout_accounts(id) ON DELETE CASCADE,
+        PRIMARY KEY(org_id, account_id)
+    )""",
+    "esport_invites": """CREATE TABLE esport_invites (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        org_id INTEGER NOT NULL REFERENCES esport_organizations(id) ON DELETE CASCADE,
+        account_id INTEGER NOT NULL REFERENCES brawliprout_accounts(id) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL, accepted_at INTEGER, revoked_at INTEGER,
+        CHECK(accepted_at IS NULL OR revoked_at IS NULL)
+    )""",
+    "esport_rosters": """CREATE TABLE esport_rosters (
+        id INTEGER PRIMARY KEY,
+        org_id INTEGER NOT NULL REFERENCES esport_organizations(id) ON DELETE CASCADE,
+        name TEXT NOT NULL, description TEXT NOT NULL, category TEXT NOT NULL,
+        visibility TEXT NOT NULL CHECK(visibility IN ('public','private')),
+        created_at INTEGER NOT NULL, archived_at INTEGER,
+        UNIQUE(org_id, name COLLATE NOCASE)
+    )""",
+    "esport_members": """CREATE TABLE esport_members (
+        id INTEGER PRIMARY KEY,
+        roster_id INTEGER NOT NULL REFERENCES esport_rosters(id) ON DELETE CASCADE,
+        player_tag TEXT, staff_name TEXT, staff_key TEXT,
+        role TEXT NOT NULL CHECK(role IN ('captain','starter','substitute','coach')),
+        joined_at INTEGER NOT NULL, left_at INTEGER, requested_at INTEGER,
+        CHECK((player_tag IS NOT NULL AND staff_name IS NULL AND staff_key IS NULL)
+           OR (player_tag IS NULL AND staff_name IS NOT NULL AND staff_key IS NOT NULL
+               AND role='coach' AND requested_at IS NULL))
+    )""",
+    "esport_audit": """CREATE TABLE esport_audit (
+        id INTEGER PRIMARY KEY,
+        actor_id INTEGER REFERENCES brawliprout_accounts(id) ON DELETE SET NULL,
+        org_id INTEGER REFERENCES esport_organizations(id) ON DELETE SET NULL,
+        event TEXT NOT NULL, happened_at INTEGER NOT NULL, target_id INTEGER
+    )""",
+}
+ESPORT_INDEXES = {
+    "esport_owner": "CREATE INDEX esport_owner ON esport_organizations(owner_id)",
+    "esport_manager": "CREATE INDEX esport_manager ON esport_admins(account_id)",
+    "esport_invitee": "CREATE INDEX esport_invitee ON esport_invites(account_id, expires_at)",
+    "esport_pending": """CREATE UNIQUE INDEX esport_pending ON esport_invites(org_id,account_id)
+                         WHERE accepted_at IS NULL AND revoked_at IS NULL""",
+    "esport_player": """CREATE UNIQUE INDEX esport_player ON esport_members(roster_id,player_tag)
+                        WHERE left_at IS NULL""",
+    "esport_staff": """CREATE UNIQUE INDEX esport_staff ON esport_members(roster_id,staff_key)
+                       WHERE left_at IS NULL""",
+    "esport_tag": "CREATE INDEX esport_tag ON esport_members(player_tag, left_at)",
+    "esport_log": "CREATE INDEX esport_log ON esport_audit(org_id, happened_at)",
+}
+
+
+def verify_esport(db):
+    expected = ESPORT_TABLES | ESPORT_INDEXES
+    found = {name: (sql or "").split() for name, sql in db.execute(
+        "SELECT name,sql FROM sqlite_schema WHERE lower(name) GLOB 'esport_*'")}
+    if found and found != {name: sql.split() for name, sql in expected.items()}:
+        raise InvalidBackup("Schéma Esport incomplet ou incompatible.")
+    return bool(found)
+
+
 def verify_optional_tables(db: sqlite3.Connection) -> None:
+    verify_esport(db)
     retention_installed(db)
     stream_version(db)
     overlay = db.execute("SELECT sql FROM sqlite_schema WHERE name='stream_overlays' COLLATE NOCASE").fetchone()
@@ -155,7 +227,7 @@ def verify_optional_tables(db: sqlite3.Connection) -> None:
             raise InvalidBackup("Schéma de club incompatible.")
 
 
-APPLICATION_TABLES = RETENTION_TABLES.keys() | CLUB_SCHEMA.keys() | REQUIRED_COLUMNS.keys() | {
+APPLICATION_TABLES = ESPORT_TABLES.keys() | RETENTION_TABLES.keys() | CLUB_SCHEMA.keys() | REQUIRED_COLUMNS.keys() | {
     "stream_sessions", "stream_access", "stream_settings", "stream_quota", "stream_overlays", "ranked_profile_points", "account_trophy_points", "brawler_trophy_points", "account_prestige_trophy_points",
     "account_prestige_trophy_points_v2", "prestige_goals", "account_prestige_goals",
     "player_skins", "account_skin_declarations", "brawliprout_admins", "brawliprout_attempt_limits",
@@ -277,6 +349,13 @@ def prepare_restored_database(path: Path, *, quarantine: bool = False) -> None:
             db.execute("BEGIN IMMEDIATE")
             tables = {name for (name,) in db.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
             interrupt_stream(db, "restored")
+            if "esport_invites" in tables:
+                db.execute("""UPDATE esport_invites SET revoked_at=CAST(strftime('%s','now') AS INTEGER)
+                              WHERE accepted_at IS NULL AND revoked_at IS NULL""")
+                if quarantine:
+                    db.execute("DELETE FROM esport_admins")
+                    db.execute("UPDATE esport_organizations SET visibility='private', owner_id=NULL")
+                    db.execute("UPDATE esport_members SET requested_at=NULL")
             if "stream_quota" in tables:
                 db.execute("DELETE FROM stream_quota WHERE ended_at<=CAST(strftime('%s','now') AS INTEGER)-86400")
             # Une ancienne sauvegarde pourrait réactiver une URL révoquée depuis.

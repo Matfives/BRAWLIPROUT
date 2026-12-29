@@ -61,3 +61,31 @@ jobs:
           "$RUNNER_TEMP/disaster-recovery/bin/python" -m pip install -r requirements-offsite.txt
       - name: Perdre la source fictive et reprendre en HTTPS privé
         run: sudo "$RUNNER_TEMP/disaster-recovery/bin/python" -u -m scripts.check_disaster_recovery
+
+  esport-rollback:
+    name: Compatibilité SQLite Esport avec l’image précédente
+    if: github.head_ref == 'feature/esport-v1-foundations' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: previous
+          ref: ab1dd8e75f0fee648978bb10d4952a6735edd7e4
+      - name: Migrer, écrire avec la version antérieure et vérifier les relations
+        run: |
+          set -euo pipefail
+          docker build -t esport-current .
+          docker build -t esport-previous previous
+          folder=$(mktemp -d)
+          check() {
+            docker run --rm -i --network none --user "$(id -u):$(id -g)" \
+              -v "$folder:/fixture" "esport-$1" python - "$2" /fixture < scripts/check_esport_rollback.py
+          }
+          check current seed
+          check previous previous
+          check current current

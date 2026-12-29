@@ -1,6 +1,6 @@
 # Statistiques Umami et administration
 
-L’espace `/admin` est en lecture seule. La mesure d’audience Umami Cloud reste facultative.
+La section [Esport](esport-v1.md) de `/admin` permet la consultation en lecture seule avec journalisation des accès. La mesure d’audience Umami Cloud reste facultative.
 
 ## Déployer sur le VPS existant
 
