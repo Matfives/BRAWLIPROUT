@@ -47,7 +47,9 @@ def bench():
                 if barrier:
                     barrier.wait(timeout=10)
                 begin = perf_counter()
-                result = report(path, session, slug, 1, "all")
+                result = report(path, session, slug, 1, "all", filters=dict(
+                    level="exact", player="", mode="", arena=0, focus="", games=1, members=1, places=1, comps=1))
+                assert result["complete"] == result["unique"]
                 assert result["unique"] == min(size, MAX_ROWS//3)
                 assert result["partial"] == (size * 3 > MAX_ROWS)
                 return (perf_counter()-begin)*1000
