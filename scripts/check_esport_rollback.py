@@ -18,17 +18,15 @@ def seed(path):
     slug = change(path, session, None, dict(action="create", name="Fictive")).split("/")[-1]
     change(path, session, slug, dict(action="create_roster", name="Académie"))
     change(path, session, slug, dict(action="add", roster="1", role="starter", tag="TEST"))
+    from app.esport_analytics import report
+    assert report(path, session, slug, 1)["unique"] == 0
     sqlite_backup.verify_database(path, quarantine=True)
 
 
 def previous(path):
     sqlite_backup.verify_database(path)
-    try:
-        sqlite_backup.verify_database(path, quarantine=True)
-    except sqlite_backup.InvalidBackup as error:
-        assert "non reconnue" in str(error)
-    else:
-        raise AssertionError("Revoir le diagnostic de compatibilité de la quarantaine.")
+    # V1.1 connaît déjà les six tables et tous les index Esport.
+    sqlite_backup.verify_database(path, quarantine=True)
     token = accounts.authenticate(path, "Owner", "Mot-de-passe-de-test")
     assert token and accounts.set_favorite(path, token, "#TEST", name="Fictif")
     save_battles(path, "TEST", [{"battleTime": "20261205T142530.000Z"}])

@@ -5,7 +5,7 @@ import sqlite3
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 
-from app import esport, esport_views
+from app import esport, esport_analytics, esport_views
 from app.account_pages import current_session, read_account_form, require_csrf
 from app.admin_pages import PRIVATE_HEADERS
 
@@ -52,6 +52,30 @@ def esport_router(templates):
     def esport_roster(request: Request, slug: str, roster_id: int):
         return read(request, "roster", esport_views.detail,
                     request.app.state.collector, current_session(request), slug, roster_id)
+
+    @router.get("/o/{slug}/rosters/{roster_id}/coach")
+    def esport_coach(request: Request, slug: str, roster_id: int, period: str = "30",
+                     kind: str = "trophy", detail: int = Query(0, ge=0, le=4),
+                     page: int = Query(1, ge=1, le=10000)):
+        session = current_session(request)
+        if not session:
+            return login()
+        try:
+            data = esport_analytics.report(request.app.state.collector.archive_path, session,
+                                           slug, roster_id, period, kind)
+        except sqlite3.Error:
+            return render(request, "error", 503, error="Archives indisponibles. Réessaie plus tard.")
+        except HTTPException as error:
+            return render(request, "error", error.status_code, error=error.detail)
+        tables = data["summary"]["tables"]
+        title, rows, unit = tables[detail]
+        pages = max(1, (len(rows)+11)//12)
+        page = min(page, pages)
+        url = f"/esport/o/{slug}/rosters/{roster_id}"
+        return templates.TemplateResponse(
+            request=request, name="esport_coach.html", headers=PRIVATE_HEADERS,
+            context=dict(data, roster_url_coach=url, detail=detail, title=title, unit=unit,
+                         rows=rows[(page-1)*12:page*12], page=page, pages=pages))
 
     @router.post("")
     @router.post("/o/{slug}")

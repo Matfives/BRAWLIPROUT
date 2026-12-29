@@ -1,0 +1,209 @@
+"""Coach Center privé, en lecture seule. Les agrégations ont lieu après fermeture de SQLite."""
+import heapq
+import sqlite3
+from collections import Counter, defaultdict
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from itertools import combinations
+from threading import BoundedSemaphore
+from time import monotonic
+
+from fastapi import HTTPException
+
+from app.battle_stats import BattleResults
+from app.battle_time import parse_battle_time
+from app.brawler_catalog import brawler_display_name
+from app.esport import NOT_FOUND, actor, organization
+from app.esport_history import history, players_at
+from app.esport_matches import KINDS, REASONS, attribute
+from app.presentation import present_mode
+from app.sqlite_backup import open_read_only
+
+PERIODS = {"7": "7 jours", "30": "30 jours", "90": "90 jours", "all": "Tout l’historique"}
+MAX_ROWS = 6000
+MAX_BYTES = 12 * 1024 * 1024
+MAX_ITEM = 32768
+MAX_INTERVALS = 128
+MAX_RIVALS = 25000
+SLOTS = BoundedSemaphore(2)
+TOO_LARGE = "Historique trop volumineux. Essaie une période plus courte."
+
+
+def _utc(stamp):
+    return datetime.fromtimestamp(stamp, timezone.utc).isoformat(timespec="microseconds")
+
+
+def _archive(db, intervals, since, now):
+    if not intervals or not db.execute("SELECT 1 FROM sqlite_schema WHERE name='battles'").fetchone():
+        return [], False, 0
+    # L'index primaire (player_tag, battle_key) évite un tri de toute l'archive.
+    # Fusionner les intervalles en ordre décroissant sans favoriser un membre.
+    fields = {r[1] for r in db.execute("PRAGMA table_info(battles)")}
+    archived = "archived_at" if "archived_at" in fields else "NULL"
+    streams = []
+    for span in intervals:
+        start = _utc(max(span.start, since))
+        end = _utc(span.end) if span.end is not None and span.end <= now else _utc(now) + "~"
+        streams.append(db.execute(f"""
+            SELECT substr(battle_key,6),player_tag,
+                   CASE WHEN battle_key='time:'||battle_time AND length(CAST(payload AS BLOB))<=?
+                        THEN CAST(payload AS BLOB) END, {archived}
+            FROM battles WHERE player_tag=? AND battle_key>=? AND battle_key<?
+            ORDER BY battle_key DESC LIMIT ?
+        """, (MAX_ITEM, span.tag, "time:" + start, "time:" + end, MAX_ROWS + 1)))
+    rows, size, partial = [], 0, False
+    for row in heapq.merge(*streams, key=lambda x: x[0], reverse=True):
+        size += len(row[2] or b"")
+        if len(rows) >= MAX_ROWS or size > MAX_BYTES:
+            partial = True
+            # Une perspective contradictoire pourrait se trouver au-delà de la borne.
+            while rows and rows[-1][0] == row[0]:
+                rows.pop()
+            break
+        rows.append(tuple(row))
+    # Les clés json: ne permettent pas de situer les lignes sur la période.
+    undated = sum(bool(db.execute("""SELECT 1 FROM battles WHERE player_tag=?
+                                    AND battle_key>='json:' AND battle_key<'json;' LIMIT 1""",
+                                  (tag,)).fetchone()) for tag in {span.tag for span in intervals})
+    return rows, partial, undated
+
+
+def _rivals(db, roster_id, since, now):
+    # Aucune identité d'organisation tierce ne sort du service.
+    rivals = defaultdict(list)
+    rows = db.execute("""
+        SELECT m.player_tag,r.id,m.joined_at,m.left_at,r.archived_at,o.archived_at
+        FROM esport_members m JOIN esport_rosters r ON m.roster_id=r.id
+        JOIN esport_organizations o ON o.id=r.org_id
+        WHERE r.id<>? AND m.player_tag IS NOT NULL AND m.joined_at<=?
+          AND (m.left_at IS NULL OR m.left_at>?) AND (r.archived_at IS NULL OR r.archived_at>?)
+          AND (o.archived_at IS NULL OR o.archived_at>?) AND o.owner_id IS NOT NULL LIMIT ?
+    """, (roster_id, now, since, since, since, MAX_RIVALS + 1))
+    for i, (tag, rid, start, *ends) in enumerate(rows):
+        if i >= MAX_RIVALS:
+            raise HTTPException(503, TOO_LARGE)
+        rivals[tag].append((rid, start, min((v for v in ends if v is not None), default=None)))
+    return rivals
+
+
+def _snapshot(path, session, slug, roster_id, since, now):
+    with closing(open_read_only(path)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout=500")
+        deadline = monotonic() + 1.5
+        db.set_progress_handler(lambda: monotonic() > deadline, 5000)
+        db.execute("BEGIN")
+        user = actor(db, session, int(now))
+        if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='esport_organizations'").fetchone():
+            raise HTTPException(404, NOT_FOUND)
+        org, _, manager = organization(db, slug, user)
+        if not manager or not 0 < roster_id < 2**63:
+            raise HTTPException(404, NOT_FOUND)
+        roster = db.execute("SELECT name,archived_at FROM esport_rosters WHERE org_id=? AND id=?",
+                            (org["id"], roster_id)).fetchone()
+        if not roster:
+            raise HTTPException(404, NOT_FOUND)
+        try:
+            intervals = list(history(db, org["id"], roster_id, since=since, until=now, limit=MAX_INTERVALS))
+        except OverflowError:
+            raise HTTPException(503, TOO_LARGE) from None
+        rows, partial, undated = _archive(db, intervals, since, now)
+        rivals = _rivals(db, roster_id, since, now) if rows else {}
+        return org["name"], roster["name"], intervals, rows, partial, undated, rivals
+
+
+def volume(decisive):
+    for limit, label in ((10, "Insuffisant"), (30, "Faible"), (100, "Modéré"), (300, "Bon volume")):
+        if decisive < limit:
+            return label
+    return "Volume important"
+
+
+def results(matches):
+    return BattleResults.from_counts(Counter(m.outcome for m in matches))
+
+
+def _table(groups, label=str):
+    rows = [(label(key), results(items)) for key, items in groups.items()]
+    return sorted(rows, key=lambda row: (-row[1].total, row[0]))
+
+
+def _summary(matches, tags, current):
+    modes, maps, players, pairs, picks = (defaultdict(list) for _ in range(5))
+    active_days = Counter()
+    for match in matches:
+        modes[match.mode].append(match)
+        maps[match.mode, match.event_id].append(match)
+        active_days[match.when.date()] += 1
+        for tag in match.players:
+            players[tag].append(match)
+        for duo in combinations(match.players, 2):
+            pairs[duo].append(match)
+        for _, brawler in match.picks:
+            picks[brawler].append(match)
+    for tag in tags:
+        players.setdefault(tag, [])
+
+    def arena(key):
+        mode, ident = key
+        names = {m.arena for m in maps[key] if m.arena}
+        name = next(iter(names)) if len(names) == 1 else "Carte non identifiée"
+        return f"{name} · {present_mode(mode)} · {ident}"
+
+    player_rows = _table(players, lambda t: t + (" · Actuel" if t in current else " · Ancien"))
+    tables = [
+        ("Modes", _table(modes, present_mode), "parties"),
+        ("Cartes", _table(maps, arena), "parties"),
+        ("Participations individuelles", player_rows, "participations"),
+        ("Joueurs ensemble", _table(pairs, " + ".join), "parties par binôme"),
+        ("Brawlers", _table(picks, lambda ident: brawler_display_name(ident, f"Brawler {ident}")),
+         "sélections documentées"),
+    ]
+    total = results(matches)
+    # Deux blocs disjoints de même taille, classés du plus récent au plus ancien.
+    half = len(matches) // 2
+    recent = results(matches[:half])
+    previous = results(matches[-half:]) if half else results([])
+    delta = None
+    if min(recent.decisive, previous.decisive) >= 10:
+        delta = recent.winrate - previous.winrate
+    notes = []
+    for mode, record in tables[0][1]:
+        if record.decisive >= 10 and (record.winrate < 40 or record.winrate > 60):
+            notes.append((mode, record))
+    return dict(total=total, tables=tables, active_days=len(active_days),
+                latest=matches[0].when if matches else None, recent=recent, previous=previous, delta=delta,
+                notes=notes, selections=sum(len(m.picks) for m in matches),
+                participations=sum(len(m.players) for m in matches),
+                corroborated=sum(m.sources > 1 for m in matches))
+
+
+def report(path, session, slug, roster_id, period="30", kind="trophy"):
+    if period not in PERIODS or kind not in KINDS:
+        raise HTTPException(422, "Période ou catégorie invalide.")
+    if not SLOTS.acquire(blocking=False):
+        raise HTTPException(503, "Deux analyses sont en cours. Réessaie dans un instant.")
+    try:
+        now = datetime.now(timezone.utc)
+        since = (now - timedelta(days=int(period))).timestamp() if period != "all" else 0
+        org, roster, intervals, rows, partial, undated, rivals = _snapshot(
+            path, session, slug, roster_id, since, now.timestamp())
+        latest_write = max((r[3] for r in rows if type(r[3]) is int and 0 < r[3] <= now.timestamp()),
+                           default=None)
+        matches, excluded = attribute((r[:3] for r in rows), intervals, rivals)
+        tags = {span.tag for span in intervals}
+        current = players_at(intervals, now.timestamp())
+        counts = Counter(m.kind for m in matches)
+        summary = _summary([m for m in matches if m.kind == kind], tags, current)
+        return dict(org_name=org, roster_name=roster, period=period, periods=PERIODS, kinds=KINDS,
+                    kind=kind, counts=counts, now=now, volume=volume, summary=summary,
+                    archived=datetime.fromtimestamp(latest_write, timezone.utc) if latest_write else None,
+                    observed=len(rows), supported=sum(m.sources for m in matches),
+                    unique=len(matches), duplicates=sum(m.sources-1 for m in matches),
+                    excluded=excluded, reasons=REASONS, rejected=sum(excluded.values())-excluded["ambiguous"],
+                    partial=partial, undated=undated, eligible=len(tags),
+                    observed_players=len({r[1] for r in rows}),
+                    newest=parse_battle_time(rows[0][0]) if rows else None,
+                    oldest=parse_battle_time(rows[-1][0]) if rows else None)
+    finally:
+        SLOTS.release()

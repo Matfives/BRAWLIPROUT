@@ -1,4 +1,4 @@
-"""Contrats internes pour V1.2. Aucun accès HTTP ou calcul de classement."""
+"""Intervalles historiques et clé préliminaire de rapprochement Esport."""
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -14,17 +14,22 @@ class Membership:
     end: int | None
 
 
-def history(db, org_id, roster_id):
+def history(db, org_id, roster_id, *, since=0, until=2**63-1, limit=None):
     """Après autorisation du roster. Intervalle UTC [entrée, sortie ou archivage[."""
-    for tag, start, left, archived in db.execute("""
-        SELECT m.player_tag,m.joined_at,m.left_at,r.archived_at
+    for index, (tag, start, left, archived, closed) in enumerate(db.execute("""
+        SELECT m.player_tag,m.joined_at,m.left_at,r.archived_at,o.archived_at
         FROM esport_members m JOIN esport_rosters r ON r.id=m.roster_id
         JOIN esport_organizations o ON o.id=r.org_id
         WHERE r.org_id=? AND r.id=? AND o.owner_id IS NOT NULL AND m.player_tag IS NOT NULL
-        ORDER BY m.joined_at,m.id
-    """, (org_id, roster_id)):
+          AND m.joined_at<=? AND (m.left_at IS NULL OR m.left_at>?)
+          AND (r.archived_at IS NULL OR r.archived_at>?)
+          AND (o.archived_at IS NULL OR o.archived_at>?)
+        ORDER BY m.joined_at,m.id LIMIT ?
+    """, (org_id, roster_id, until, since, since, since, limit + 1 if limit is not None else -1))):
+        if limit is not None and index >= limit:
+            raise OverflowError("Historique trop volumineux")
         if not withdrawn(tag):
-            yield Membership(tag, start, left if left is not None else archived)
+            yield Membership(tag, start, min((v for v in (left, archived, closed) if v is not None), default=None))
 
 
 def players_at(intervals, stamp):

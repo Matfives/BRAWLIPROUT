@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Coach Center · {{ site_brand.name }}{% endblock %}
+{% block page_scripts %}
+  <link rel="stylesheet" href="/static/esport.css">
+  <link rel="stylesheet" href="/static/esport-coach.css">
+{% endblock %}
+{% macro rate(r) -%}
+  {{ r.winrate | format_percent if r.winrate is not none else '—' }}
+{%- endmacro %}
+{% macro fraction(a,b) -%}
+  {{ a }} / {{ b }}{% if b %} · {{ (100 * a / b) | format_percent }}{% endif %}
+{%- endmacro %}
+{% block content %}
+{% set total = summary.total %}
+{% set base = '?period=' ~ period ~ '&kind=' ~ kind %}
+<section class="esport coach" aria-label="Analyses privées du roster">
+  <div class="es-row"><a href="{{ roster_url_coach }}">← {{ org_name }} / {{ roster_name }}</a><span class="es-status">Privé</span></div>
+  <div class="coach-head">
+    <h1>Coach Center</h1>
+    <nav class="coach-tabs" aria-label="Période">
+      {% for key, label in periods.items() %}
+        <a href="?period={{ key }}&amp;kind={{ kind }}&amp;detail={{ detail }}"{% if key == period %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+  <nav class="coach-tabs coach-kinds" aria-label="Catégorie de parties">
+    {% for key, label in kinds.items() %}
+      <a href="?period={{ period }}&amp;kind={{ key }}&amp;detail={{ detail }}"{% if key == kind %} aria-current="page"{% endif %}>{{ label }} · {{ counts[key] }}</a>
+    {% endfor %}
+  </nav>
+  {% if partial %}
+    <aside role="status" class="es-panel coach-warning">Historique partiel. Seules les observations récentes complètes dans la limite de lecture sont analysées. Réduis la période pour vérifier les résultats.</aside>
+  {% endif %}
+  <div class="es-panel coach-score">
+    <div><small>{{ kinds[kind] | upper }} · {{ periods[period] | upper }}</small>
+      <h2>{{ total.total }} partie{{ 's' if total.total != 1 }} attribuée{{ 's' if total.total != 1 }}</h2>
+      {% if total.total %}
+        <svg class="coach-bar" viewBox="0 0 {{ total.total }} 1" preserveAspectRatio="none" aria-hidden="true">
+          <rect width="{{ total.victories }}" height="1" fill="var(--green)"/>
+          <rect x="{{ total.victories }}" width="{{ total.defeats }}" height="1" fill="var(--red)"/>
+          <rect x="{{ total.decisive }}" width="{{ total.draws }}" height="1" fill="var(--gold)"/>
+        </svg>
+        <div class="es-row coach-legend">
+          <span>{{ total.victories }} V</span><span>{{ total.defeats }} D</span>
+          <span>{{ total.draws }} égalités</span><span>{{ total.unknown }} inconnus</span>
+        </div>
+      {% else %}
+        <p>Aucune partie attribuable dans cette catégorie. Essaie une autre période ou consulte les exclusions ci-dessous.</p>
+      {% endif %}
+    </div>
+    <div><p>Taux de victoire</p><strong>{{ rate(total) }}</strong>
+      <p>{{ total.decisive }} décisives · {{ volume(total.decisive) }}</p>
+    </div>
+    <div><p>Jours d’activité UTC</p><strong>{{ summary.active_days if total.total else '—' }}</strong>
+      <p>{% if summary.latest %}Dernière partie le {{ summary.latest | paris_datetime }}{% else %}Activité non établie{% endif %}</p>
+    </div>
+  </div>
+  <p>V / (V + D) sur les résultats décisifs. Les égalités et inconnus sont exclus du taux. Un tiret indique un calcul impossible.</p>
+
+  <section class="es-panel" id="detail">
+    <h2>Résultats · {{ kinds[kind] }}</h2>
+    <nav class="coach-tabs" aria-label="Décomposer les résultats">
+      {% for label, records, measure in summary.tables %}
+        <a href="{{ base }}&amp;detail={{ loop.index0 }}#detail"{% if loop.index0 == detail %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% if rows %}
+      <div class="coach-scroll" tabindex="0" role="region" aria-label="{{ title }}">
+        <table>
+          <caption>{{ title }} · {{ unit }}</caption>
+          <thead><tr><th scope="col">{{ title }}</th><th scope="col">Total</th><th scope="col">V</th><th scope="col">D</th><th scope="col">Égalités</th><th scope="col">Inconnus</th><th scope="col">Taux</th><th scope="col">Volume décisif</th></tr></thead>
+          <tbody>
+          {% for label,r in rows %}
+            <tr><th scope="row">{{ label }}</th><td>{{ r.total }}</td><td>{{ r.victories }}</td><td>{{ r.defeats }}</td>
+              <td>{{ r.draws }}</td><td>{{ r.unknown }}</td><td>{{ rate(r) }}</td><td>{{ volume(r.decisive) if r.total else '—' }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if pages > 1 %}
+      <nav class="es-row" aria-label="Pages du tableau">
+        {% if page > 1 %}<a href="{{ base }}&amp;detail={{ detail }}&amp;page={{ page-1 }}#detail">← Précédente</a>{% endif %}
+        Page {{ page }} sur {{ pages }}
+        {% if page < pages %}<a href="{{ base }}&amp;detail={{ detail }}&amp;page={{ page+1 }}#detail">Suivante →</a>{% endif %}
+      </nav>
+      {% endif %}
+    {% else %}<p>Aucune donnée documentée pour cette vue.</p>{% endif %}
+    {% if detail >= 2 %}<p>Un match peut compter pour plusieurs membres, binômes ou sélections. Ces lignes décrivent des présences en jeu, sans mesurer la performance personnelle.</p>{% endif %}
+    <details><summary>Comment lire le volume ?</summary><p>Moins de 10 décisives, insuffisant · 10 à 29, faible · 30 à 99, modéré · 100 à 299, bon volume · 300 et plus, volume important. Ces repères ne garantissent pas la représentativité.</p></details>
+  </section>
+
+  <div class="es-grid">
+    <section class="es-panel">
+      <h2>Progression</h2>
+      {% if summary.recent.total %}
+      <p>Deux blocs de {{ summary.recent.total }} parties attribuées, de la plus ancienne à la plus récente. En cas de nombre impair, le match central est écarté.</p>
+      <div class="es-row"><b>{{ rate(summary.previous) }} → {{ rate(summary.recent) }}</b></div>
+      <p>{{ summary.previous.decisive }} puis {{ summary.recent.decisive }} décisives.</p>
+      {% endif %}
+      {% if summary.delta is not none %}
+        <p>Écart de {{ '%+.1f' | format(summary.delta) | replace('.', ',') }} points de pourcentage. Les cartes et adversaires peuvent varier.</p>
+      {% else %}<p>Comparaison insuffisante. Chaque bloc doit contenir au moins 10 parties décisives.</p>{% endif %}
+    </section>
+    <section class="es-panel">
+      <h2>Points à examiner</h2>
+      {% for mode, r in summary.notes %}
+        <p><b>{{ mode }} · {{ rate(r) }}</b> sur {{ r.decisive }} décisives parmi {{ r.total }} parties {{ kinds[kind] }}. Volume {{ volume(r.decisive) | lower }}. Revoir les matchs de ce mode en tenant compte des cartes et adversaires.</p>
+      {% else %}<p>Aucun signal avec les données disponibles.</p>{% endfor %}
+      <p>Seuils descriptifs par mode sur la période choisie, sous 40 % ou au-dessus de 60 % avec au moins 10 décisives. Aucun lien de causalité établi.</p>
+    </section>
+  </div>
+
+  <section class="es-panel">
+    <h2>Couverture et provenance</h2>
+    <p>Journaux locaux · Calcul du {{ now | paris_datetime }} (heure de Paris). Les dates de parties ne garantissent pas une collecte continue.</p>
+    <p>Dernière insertion connue parmi les lignes lues · {{ archived | paris_datetime if archived else 'Horodatage indisponible' }}.</p>
+    {% if newest and oldest %}<p>Observations du {{ oldest | paris_datetime }} au {{ newest | paris_datetime }}.</p>{% endif %}
+    <h3>Toutes catégories · {{ periods[period] }}</h3>
+    <dl class="coach-data">
+      <div><dt>Membres avec journal daté / membres sur la période</dt><dd>{{ fraction(observed_players,eligible) }}</dd></div>
+      <div><dt>Observations retenues / lignes datées lues</dt><dd>{{ fraction(supported,observed) }}</dd></div>
+      <div><dt>Lignes ambiguës / lignes datées lues</dt><dd>{{ fraction(excluded.ambiguous,observed) }}</dd></div>
+      <div><dt>Autres exclusions / lignes datées lues</dt><dd>{{ fraction(rejected,observed) }}</dd></div>
+    </dl>
+    <p>{{ supported }} observations retenues − {{ duplicates }} perspectives redondantes = {{ unique }} parties distinctes attribuées. Une attribution exige au moins deux membres dans la même équipe à la date du match. Elle ne prouve pas une participation officielle.</p>
+    <h3>{{ kinds[kind] }} · {{ periods[period] }}</h3>
+    <p>Parties confirmées par plusieurs journaux de membres / parties attribuées · {{ fraction(summary.corroborated,total.total) }}</p>
+    <p>Sélections de brawler identifiées / participations des membres · {{ fraction(summary.selections,summary.participations) }}</p>
+    <h3>Exclusions · Toutes catégories</h3>
+    <ul>{% for key, reason in reasons.items() %}{% if excluded[key] %}<li>{{ reason }} · {{ excluded[key] }}</li>{% endif %}{% endfor %}</ul>
+    {% if not excluded %}<p>Aucune ligne datée écartée.</p>{% endif %}
+    {% if undated %}<p>Journaux avec entrées non datables · {{ undated }}. Impossible de les rattacher à une période. Ces entrées sont hors dénominateurs.</p>{% endif %}
+    {% if eligible > observed_players %}<p>{{ eligible - observed_players }} membre(s) sans journal daté dans les lignes lues.</p>{% endif %}
+    <p>Historique potentiellement incomplet. Les matchs non collectés sont inconnus. La couverture mesure les journaux disponibles et ne donne pas la proportion de toutes les parties réellement jouées.</p>
+  </section>
+</section>
+{% endblock %}
