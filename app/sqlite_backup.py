@@ -205,6 +205,36 @@ ESPORT_INDEXES = {
 }
 
 
+# Extension facultative de V1.3, autonome pour les outils de reprise sur l’hôte.
+COACH_TABLES = {
+    "coach_roles": """CREATE TABLE coach_roles (
+        audit_id INTEGER PRIMARY KEY REFERENCES esport_audit(id) ON DELETE CASCADE,
+        member_id INTEGER NOT NULL REFERENCES esport_members(id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK(role IN ('captain','starter','substitute','coach'))
+    )""",
+    "coach_admissions": """CREATE TABLE coach_admissions (
+        member_id INTEGER PRIMARY KEY REFERENCES esport_members(id) ON DELETE CASCADE,
+        state TEXT NOT NULL CHECK(state IN ('approved','denied','suspended')),
+        revision INTEGER NOT NULL CHECK(revision>0), updated_at INTEGER NOT NULL
+    )""",
+}
+COACH_INDEXES = {
+    "coach_role_member": "CREATE INDEX coach_role_member ON coach_roles(member_id,audit_id)",
+    "coach_member_events": """CREATE INDEX coach_member_events ON esport_audit(target_id,id)
+                              WHERE event IN ('add','role')""",
+    "coach_decisions": "CREATE INDEX coach_decisions ON coach_admissions(state,member_id)",
+}
+
+
+def verify_coach(db):
+    expected = COACH_TABLES | COACH_INDEXES
+    found = {name: (sql or "").split() for name, sql in db.execute(
+        "SELECT name,sql FROM sqlite_schema WHERE lower(name) GLOB 'coach_*'")}
+    if found and (not verify_esport(db) or found != {name: sql.split() for name, sql in expected.items()}):
+        raise InvalidBackup("Schéma Coach Center incomplet ou incompatible.")
+    return bool(found)
+
+
 def verify_esport(db):
     expected = ESPORT_TABLES | ESPORT_INDEXES
     found = {name: (sql or "").split() for name, sql in db.execute(
@@ -216,6 +246,7 @@ def verify_esport(db):
 
 def verify_optional_tables(db: sqlite3.Connection) -> None:
     verify_esport(db)
+    verify_coach(db)
     retention_installed(db)
     stream_version(db)
     overlay = db.execute("SELECT sql FROM sqlite_schema WHERE name='stream_overlays' COLLATE NOCASE").fetchone()
@@ -227,7 +258,7 @@ def verify_optional_tables(db: sqlite3.Connection) -> None:
             raise InvalidBackup("Schéma de club incompatible.")
 
 
-APPLICATION_TABLES = ESPORT_TABLES.keys() | RETENTION_TABLES.keys() | CLUB_SCHEMA.keys() | REQUIRED_COLUMNS.keys() | {
+APPLICATION_TABLES = COACH_TABLES.keys() | ESPORT_TABLES.keys() | RETENTION_TABLES.keys() | CLUB_SCHEMA.keys() | REQUIRED_COLUMNS.keys() | {
     "stream_sessions", "stream_access", "stream_settings", "stream_quota", "stream_overlays", "ranked_profile_points", "account_trophy_points", "brawler_trophy_points", "account_prestige_trophy_points",
     "account_prestige_trophy_points_v2", "prestige_goals", "account_prestige_goals",
     "player_skins", "account_skin_declarations", "brawliprout_admins", "brawliprout_attempt_limits",
@@ -349,6 +380,13 @@ def prepare_restored_database(path: Path, *, quarantine: bool = False) -> None:
             db.execute("BEGIN IMMEDIATE")
             tables = {name for (name,) in db.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
             interrupt_stream(db, "restored")
+            if "coach_admissions" in tables:
+                # Ne jamais réactiver une autorisation à partir d'une copie ancienne.
+                if quarantine:
+                    db.execute("DELETE FROM coach_admissions")
+                else:
+                    db.execute("""UPDATE coach_admissions SET state='suspended', revision=revision+1,
+                                  updated_at=CAST(strftime('%s','now') AS INTEGER) WHERE state='approved'""")
             if "esport_invites" in tables:
                 db.execute("""UPDATE esport_invites SET revoked_at=CAST(strftime('%s','now') AS INTEGER)
                               WHERE accepted_at IS NULL AND revoked_at IS NULL""")

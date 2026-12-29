@@ -11,7 +11,8 @@ from fastapi import HTTPException
 
 from app import accounts
 from app.config import ConfigurationError, load_player_tag, normalize_tag, withdrawn
-from app.sqlite_backup import ESPORT_INDEXES, ESPORT_TABLES, InvalidBackup, verify_esport
+from app.sqlite_backup import (COACH_INDEXES, COACH_TABLES, ESPORT_INDEXES, ESPORT_TABLES,
+                               InvalidBackup, verify_coach, verify_esport)
 
 ROLES = {"captain": "Capitaine", "starter": "Titulaire", "substitute": "Remplaçant", "coach": "Coach"}
 DAY = 86400
@@ -24,6 +25,9 @@ def migrate(db):
     try:
         if not verify_esport(db):
             for sql in (*ESPORT_TABLES.values(), *ESPORT_INDEXES.values()):
+                db.execute(sql)
+        if not verify_coach(db):
+            for sql in (*COACH_TABLES.values(), *COACH_INDEXES.values()):
                 db.execute(sql)
     except InvalidBackup as error:
         raise sqlite3.DatabaseError("Migration Esport impossible") from error
@@ -52,8 +56,8 @@ def transaction(path, session):
 
 
 def audit(db, user, org, action, now, target=None):
-    db.execute("""INSERT INTO esport_audit(actor_id,org_id,event,happened_at,target_id)
-                  VALUES(?,?,?,?,?)""", (user, org, action, now, target))
+    return db.execute("""INSERT INTO esport_audit(actor_id,org_id,event,happened_at,target_id)
+                  VALUES(?,?,?,?,?)""", (user, org, action, now, target)).lastrowid
 
 
 def scheduled(db):
@@ -184,7 +188,10 @@ def change(path, session, slug, form):
             else:
                 target = _member(db, target, action, form, now)
         db.execute("UPDATE esport_organizations SET updated_at=? WHERE id=?", (now, org))
-        audit(db, user, org, action, now, target)
+        event_id = audit(db, user, org, action, now, target)
+        if action in ("add", "role"):
+            db.execute("INSERT INTO coach_roles(audit_id,member_id,role) VALUES(?,?,?)",
+                       (event_id, target, form["role"]))
         url = f"/esport/o/{slug}"
         if action in ("edit_roster", "add", "remove", "role", "request"):
             return f"{url}/rosters/{roster[0]}"
