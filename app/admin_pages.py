@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app import retention, stream_admin
+from app import esport_admin, esport_beta, retention, stream_admin
+from app.esport import ROLES
 from app.analytics import analytics_enabled
 
 from app.account_pages import current_session, read_account_form, require_csrf
@@ -21,7 +22,7 @@ from app.streaming import studio_router
 
 PRIVATE_HEADERS = {'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer'}
 SECTIONS = (
-    ('', 'Vue d’ensemble'), ('utilisateurs', 'Utilisateurs'), ('tracking', 'Tracking et collecteur'),
+    ('', 'Vue d’ensemble'), ('utilisateurs', 'Utilisateurs'), ('esport', 'Esport'), ('tracking', 'Tracking et collecteur'),
     ('api', 'API Supercell'), ('donnees', 'Parties et données'), ('infrastructure', 'Sauvegardes et infrastructure'),
     ('retention', 'Conservation'), ('umami', 'Audience Umami'), ('streaming', 'Streaming Studio'), ('streaming/pilotage', 'Pilotage Streaming'),
 )
@@ -168,6 +169,35 @@ def admin_router(templates) -> APIRouter:
             context=dict(data, csrf=session.csrf_token, calls=sum(r["total"] for r in metrics),
                          limited=sum(r["limited"] for r in metrics), pause=int(collector.cooldown+.99)),
         )
+
+    @router.api_route("/esport", methods=["GET", "POST"], response_class=HTMLResponse)
+    async def admin_esport(request: Request, page: int = Query(1, ge=1, le=1000000)):
+        session = current_session(request)
+        fields = {"page": str(page)}
+        if request.method == "POST":
+            fields = await read_account_form(request)
+            require_csrf(fields, session.csrf_token)
+            if fields.keys() - {"csrf_token", "page", "query", "state", "visibility"}:
+                raise HTTPException(422, "Filtres invalides.", headers=PRIVATE_HEADERS)
+        data = await _read_stats(esport_admin.overview, request.app.state.collector, session, fields)
+        return render(request, "esport", **data)
+
+    @router.post("/esport/{org_id}/suivi")
+    async def admin_esport_tracking(request: Request, org_id: int):
+        if not 0 < org_id < 2**63:
+            raise HTTPException(404, "Organisation introuvable.", headers=PRIVATE_HEADERS)
+        session = current_session(request)
+        fields = await read_account_form(request)
+        require_csrf(fields, session.csrf_token)
+        await _read_stats(esport_beta.decide, request.app.state.collector, session, org_id, fields)
+        return RedirectResponse(f"/admin/esport/{org_id}", status_code=303, headers=PRIVATE_HEADERS)
+
+    @router.get("/esport/{org_id}", response_class=HTMLResponse)
+    async def admin_esport_detail(request: Request, org_id: int):
+        if not 0 < org_id < 2**63:
+            raise HTTPException(404, "Organisation introuvable.", headers=PRIVATE_HEADERS)
+        data = await _read_stats(esport_admin.inspect, request.app.state.collector, current_session(request), org_id)
+        return render(request, "esport", roles=ROLES, **data)
 
     @router.get('/{section}', response_class=HTMLResponse)
     async def admin_section(request: Request, section: str, days: int = Query(7)):

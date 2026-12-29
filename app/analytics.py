@@ -10,7 +10,7 @@ from app.account_pages import current_session
 from app.config import ConfigurationError, _read_local_env
 
 PRIVATE_ROUTES = (
-    '/overlay', '/streaming', '/admin', '/local', '/connexion', '/deconnexion', '/inscription', '/mot-de-passe-oublie',
+    '/esport', '/overlay', '/streaming', '/admin', '/local', '/connexion', '/deconnexion', '/inscription', '/mot-de-passe-oublie',
     '/mentions-legales', '/confidentialite', '/parametres', '/tableau-de-bord', '/objectifs',
 )
 

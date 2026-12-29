@@ -2,6 +2,8 @@
 
 **Joue. Analyse. Progresse.** Tracker gratuit et indépendant. [Identité, configuration et transition de domaine](docs/rebranding/phase1/README.md).
 
+[Esport V1.1 · Guide, permissions, supervision et reprise](docs/esport-v1.md) · [Esport V1.2 · Coach Center et attribution des parties](docs/esport-v1.2.md) · [Esport V1.3 · Conseils, bêta privée et qualification](docs/esport-v1.3/README.md) · [Esport V1.4 · Coach Center visuel et recette](docs/esport-v1.4/README.md)
+
 [Sprint Product UX V2](docs/product-ux-v2/README.md) · [Comparaison visuelle](docs/product-ux-v2/galerie.html)
 
 Avec un profil principal, le logo et une connexion sans autre destination ouvrent le tableau de bord. **Recherche** conserve l’accès à l’accueil, aux favoris et aux fiches publiques. La progression se lit sur les dates réelles des relevés. La référence est le dernier total complet à la limite choisie ou avant, sinon le premier disponible sur la période.

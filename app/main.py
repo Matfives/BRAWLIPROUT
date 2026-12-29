@@ -28,6 +28,7 @@ from app.club_pages import club_router
 from app.weekly_pages import weekly_router
 from app.dashboard import Dashboard
 from app.game_images import cached_club_tag, cached_icon, game_image, member_icon, player_icon, profile_club, rank_info
+from app.esport_pages import esport_router
 from app.admin_pages import admin_page_context, admin_router
 from app.stream_engine import recover
 from app.streaming import broadcast_router, studio_router, HEADERS as STUDIO_HEADERS
@@ -1321,5 +1322,6 @@ app.include_router(account_router(templates))
 app.include_router(settings_router(templates))
 
 app.include_router(admin_router(templates))
+app.include_router(esport_router(templates))
 app.include_router(studio_router(templates, STUDIO_HEADERS))
 app.include_router(broadcast_router(templates))

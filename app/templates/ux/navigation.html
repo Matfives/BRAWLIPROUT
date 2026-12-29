@@ -68,6 +68,7 @@
     {% if signed_in_account %}<a href="/#favoris">{{ glyph('star') }}Favoris</a>{% endif %}
     {% if not selected %}{{ item(space[5],'Récapitulatifs') }}{% endif %}
     <p class="ux-group">Outils</p>
+    <a href="{{ '/esport/coach' if signed_in_account else '/esport' }}"{% if path.startswith('/esport') %} aria-current="page"{% endif %}>{{ glyph('rank') }}Esport</a>
     <a href="/streaming"{% if path == '/streaming' %} aria-current="page"{% endif %}>{{ glyph('live') }}Streaming Studio</a>
     {% if personal %}{{ item(('target','Mes objectifs',player_url('prestige_goals') if local else '/objectifs')) }}{% endif %}
   </nav>
