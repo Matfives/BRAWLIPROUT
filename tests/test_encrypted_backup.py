@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import accounts
+from app import accounts, map_center
 from app.admin_access import is_admin
 from app.battle_archive import read_archive
 from app.sqlite_backup import InvalidBackup, verify_database
@@ -62,7 +62,11 @@ def test_real_age_round_trip_then_restore_to_an_independent_quarantine_volume(
     add_security_requests(source.path, session, owner, registration_mailer)
     identity, recipient = age_keys[0]
     root = tmp_path / "archives"
-    daily, weekly = backups.create_backup(root, "scheduled", PLAN, source, now=WHEN, age_recipient=recipient)
+    cache = map_center.cache_path(source.path)
+    cache.write_bytes(b"fixture-only")
+    with map_center.writer_lock(cache) as acquired:
+        assert acquired
+        daily, weekly = backups.create_backup(root, "scheduled", PLAN, source, now=WHEN, age_recipient=recipient)
     encrypted = sealed_bundle(root, daily)
     encrypted.verify_digest()
     assert sealed_bundle(root, weekly).archive.samefile(encrypted.archive)
@@ -83,6 +87,8 @@ def test_real_age_round_trip_then_restore_to_an_independent_quarantine_volume(
     volume = backups.restore_backup(root, recovered, engine, min_free_bytes=1, quarantine=True)
     restored = tmp_path / volume / backups.SQLITE_NAME
     verify_database(restored)
+    assert cache.read_bytes() == b"fixture-only"
+    assert not list(restored.parent.glob("*.rotations.*"))
     assert read_archive(restored, TAG) == read_archive(source.path, TAG)
     assert read_database(restored, "SELECT trophies FROM account_trophy_points") == [(12345,)]
     query = "SELECT * FROM ranked_profile_points ORDER BY player_tag, recorded_at"

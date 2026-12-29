@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from threading import Event
@@ -90,6 +92,39 @@ def test_single_writer(tmp_path):
         assert not mc.read_cache(path)["rows"]
         finish.set()
         assert first.result() == "updated"
+
+
+def test_killed_writer_releases_lock_without_removing_file(tmp_path):
+    path = tmp_path / "test.json"
+    assert update(path, ok) == "updated"
+    before = path.read_bytes()
+    child = """
+import os
+import sys
+from pathlib import Path
+from app.map_center import writer_lock
+with writer_lock(Path(sys.argv[1])) as acquired:
+    assert acquired
+    print("ready", flush=True)
+    sys.stdin.readline()
+    os._exit(23)
+"""
+    with subprocess.Popen([sys.executable, "-c", child, str(path)],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
+        try:
+            assert process.stdout.readline().strip() == "ready"
+            guard = path.with_suffix(".guard")
+            inode = guard.stat().st_ino
+            for _ in range(3):
+                assert update(path, ok, NOW + mc.TTL) == "busy"
+                assert guard.stat().st_ino == inode
+            assert path.read_bytes() == before
+        finally:
+            process.stdin.close()
+    assert process.returncode == 23
+    assert update(path, ok, NOW + mc.TTL) == "updated"
+    assert guard.stat().st_ino == inode
+    assert update(path, ok, NOW + mc.TTL) == "waiting"
 
 
 def test_public_read_only(collector_factory, archive_path):

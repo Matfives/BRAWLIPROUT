@@ -1,7 +1,9 @@
 """Rotations publiques. Seule la commande manuelle effectue une requête."""
+import errno
 import json
 import os
 import re
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from math import ceil
 from pathlib import Path
@@ -83,14 +85,33 @@ def save_cache(path, state):
         tmp.unlink(missing_ok=True)
 
 
-def refresh(path, client, token, now):
+@contextmanager
+def writer_lock(path):
+    """Le noyau libère le verrou à la fermeture. Ne jamais dissocier le fichier."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    lock = path.with_suffix(".lock")
-    try:
-        lock.touch(exist_ok=False)
-    except FileExistsError:
-        return "busy"
-    try:
+    with path.with_suffix(".guard").open("a+b") as handle:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                raise
+            yield False
+        else:
+            yield True
+
+
+def refresh(path, client, token, now):
+    with writer_lock(path) as acquired:
+        if not acquired:
+            return "busy"
         state = read_cache(path)
         if now < state["retry"]:
             return "waiting"
@@ -117,8 +138,6 @@ def refresh(path, client, token, now):
             state["error"] = True
         save_cache(path, state)
         return "error" if state["error"] else "updated"
-    finally:
-        lock.unlink(missing_ok=True)
 
 
 def view(path, now):

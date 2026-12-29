@@ -2,6 +2,20 @@
 
 Les dates, associations de cartes et horaires des captures sont des données de test. Les illustrations proviennent du dépôt. Aucune connexion au jeu, aucun serveur permanent, aucune migration et aucune donnée réelle de joueur.
 
+## Correctif de qualification PR #82
+
+Sur 0ca2f17, [Analytics Linux](https://github.com/Matfives/BRAWLIPROUT/actions/runs/52557694536) et [Docker](https://github.com/Matfives/BRAWLIPROUT/actions/runs/52557694540) ont réussi. Les quatre jobs exécutés couvrent Python/JavaScript/charge, persistance SQLite, sauvegarde et quarantaine, reprise après perte du VPS. La matrice Esport est ignorée par condition de branche. Les exécutions du correctif sont rattachées à son SHA dans [les contrôles de la PR](https://github.com/Matfives/BRAWLIPROUT/pull/82/checks).
+
+Relance Windows du correctif, 64 réussis en 20,17 s dont 20 Map Center, aucun ignoré, un avertissement Starlette. Commande utilisée :
+
+```powershell
+python -m pytest -q -rs tests/test_map_center.py tests/test_automated_backup.py tests/test_encrypted_backup.py tests/test_backup_validation.py tests/test_release_compatibility.py --tb=short
+```
+
+- Trois tentatives concurrentes pendant la détention du verrou par un processus enfant. Vérification du même fichier, du dernier JSON intact, puis sortie os._exit(23) sans finally, nouvelle publication et temporisation.
+- Sauvegarde avec verrou actif, chiffrement et déchiffrement age avec clés temporaires, restauration en quarantaine simulée sans fichiers de rotations. Le scénario Docker vérifie aussi la persistance sur recréation et l’absence des annexes sur restauration SQLite.
+- Essai local de retour arrière sur base fictive. Module battle_archive.py extrait de 3ece977 via git archive, dépendances du worktree courant. Lecture identique sous verrou, écriture de deux combats par l’ancien module puis relecture des deux par le nouveau. Cache inchangé. Cet essai ne remplace pas un changement d’image sur VPS.
+
 ## Reproduction
 
 Depuis la racine dans un environnement de développement avec requirements-dev.txt. Exécuter les suites séparément, leurs fichiers conftest.py ont le même nom. Pour la suite du bot, installer ses dépendances dans un environnement distinct selon discord_bot/requirements.txt.
