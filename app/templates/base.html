@@ -86,6 +86,7 @@
         {% endif %}
         {% endif %}
         {% endblock %}
+        <a href="/map-center">Map Center</a>
         <a href="/clubs">Clubs</a>
         <a href="{{ '/esport/coach' if signed_in_account else '/esport' }}">Esport</a>
         <a href="/recaps{% if player_scope and player_scope.tag %}?tag={{ player_scope.tag[1:] }}{% elif searched_tag %}?tag={{ searched_tag[1:] }}{% endif %}">Récaps</a>

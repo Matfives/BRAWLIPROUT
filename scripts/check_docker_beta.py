@@ -41,6 +41,11 @@ class TestMailbox:
 assert not os.environ.get("BRAWL_API_TOKEN"), "La validation doit tourner sans jeton Supercell."
 assert not os.environ.get("RESEND_API_KEY"), "La validation doit tourner sans clé Resend."
 path = load_database_path()
+from app.map_center import cache_path, writer_lock
+cache = cache_path(path)
+with writer_lock(cache) as acquired:
+    assert acquired
+    cache.write_bytes(b"fixture-only")
 mailbox = TestMailbox()
 os.environ["BRAWL_EMAIL_CODE_SECRET"] = token_hex(32)
 registration = RegistrationEmailVerification(path, mailbox)
@@ -248,6 +253,16 @@ def main():
         primary_url = primary.url()
         wait_for_home(primary_url)
         check_saved_data(primary_url)
+        primary.run("exec", "-T", "app", "python", "-", script="""
+from app.config import load_database_path
+from app.map_center import cache_path, writer_lock
+cache = cache_path(load_database_path())
+assert cache.read_bytes() == b"fixture-only"
+assert cache.with_suffix(".guard").exists()
+with writer_lock(cache) as acquired:
+    assert acquired
+print("Map Center : cache persistant, verrou disponible après recréation.")
+""")
 
         if args.managed_backup:
             check_managed_backup(primary, directory, primary_url, test_systemd=args.test_systemd, test_age=args.test_age)
@@ -268,6 +283,11 @@ def main():
                         "La restauration doit utiliser un volume et un port distincts.")
                 wait_for_home(restored_url)
                 check_saved_data(restored_url)
+                restored.run("exec", "-T", "app", "python", "-", script="""
+from pathlib import Path
+assert not list(Path("/data").glob("*.rotations.*"))
+print("Map Center : restauration SQLite sans cache ni verrou.")
+""")
 
         require(primary.container_and_volume() == (recreated, original_volume), "Le projet d’origine a été modifié.")
         check_saved_data(primary_url)
