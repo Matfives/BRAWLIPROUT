@@ -50,6 +50,7 @@ from app.config import (
     ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_database_path, normalize_tag, withdrawn,
 )
 from app.equipment_catalog import read_equipment_totals
+from app import map_center
 from app.map_previews import find_map_preview, read_map_preview
 from app.player_collection import PlayerCollection, brawler_equipment, brawler_rarity, summarize_player_collection
 from app.player_pages import (
@@ -782,6 +783,15 @@ async def trophy_mode_map(
 ):
     filters = _trophy_map_filters(period, mode, brawler, showdown_format if mode == "showdown" else "", map_name)
     return await _trophy_mode_response(request, filters, map_detail=True)
+
+
+@app.get("/map-center", response_class=HTMLResponse)
+def map_center_page(request: Request):
+    path = map_center.cache_path(request.app.state.collector.archive_path)
+    return templates.TemplateResponse(
+        request=request, name="map_center.html", headers={"Cache-Control": "private, no-store"},
+        context=map_center.view(path, datetime.now(timezone.utc).timestamp()),
+    )
 
 
 @app.get("/cartes/apercu/{image_id}.webp")
