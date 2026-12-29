@@ -35,10 +35,17 @@ with TemporaryDirectory() as folder, sync_playwright() as pw:
     assert page.get_by_text("Aucune rotation reçue.").is_visible()
     seed(db)
 
-    def capture(name, width):
+    def capture(name, width, expected_images):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (name, width)
         page.locator(".mc-picture img:visible").evaluate_all(
-            "imgs => Promise.all(imgs.map(img => img.decode()))"
+            "imgs => imgs.forEach(img => { img.loading = 'eager'; })"
+        )
+        page.wait_for_function(
+            """count => {
+              const images = [...document.querySelectorAll(".mc-picture img")]
+                  .filter(img => img.getClientRects().length);
+              return images.length === count && images.every(img => img.complete && img.naturalWidth > 0);
+            }""", arg=expected_images, timeout=10000,
         )
         page.screenshot(path=out / f"{name}-{width}.png", full_page=True, animations="disabled")
 
@@ -49,10 +56,10 @@ with TemporaryDirectory() as folder, sync_playwright() as pw:
         live.focus()
         page.keyboard.press("Enter")
         assert page.locator(".mc article:visible").count() == 4
-        capture("rotations", width)
+        capture("rotations", width, 4)
         page.locator("[data-tab=next]").press("Space")
         assert page.get_by_role("link", name="Shooting Star", exact=False).is_visible()
-        capture("a-venir", width)
+        capture("a-venir", width, 1)
         page.locator("[data-tab=rank]").press("Enter")
         assert page.get_by_text("La liste officielle de la saison", exact=False).is_visible()
         live.press("Enter")
@@ -61,7 +68,7 @@ with TemporaryDirectory() as folder, sync_playwright() as pw:
         link.press("Enter")
         assert page.get_by_role("heading", name="Hard Rock Mine").is_visible()
         assert page.get_by_text("Expiré", exact=True).is_visible()
-        capture("fiche", width)
+        capture("fiche", width, 1)
         page.get_by_role("link", name="Map Center", exact=False).filter(has_text="←").press("Enter")
 
     page.clock.install()

@@ -35,6 +35,7 @@ jobs:
           python -m playwright install --with-deps chromium
           PYTHONPATH=. MAP_CENTER_CAPTURE_DIR="$RUNNER_TEMP/map-center" python docs/map-center-v1.2/capture.py
       - name: Rotations et fiches dans l’image sans réseau externe
+        if: success() || failure()
         run: |
           docker build --tag bstracker-map-center .
           docker run --rm -i --network none -v "$PWD/docs/map-center-v1.2/demo.py:/tmp/demo.py:ro" bstracker-map-center python - <<'PY'

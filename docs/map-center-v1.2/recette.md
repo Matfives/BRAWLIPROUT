@@ -13,19 +13,19 @@ Pour régénérer les captures, installer Playwright et Chromium avec `python -m
 | 390 px | [Rotations](captures/rotations-390.png) | [À venir](captures/a-venir-390.png) | [Fiche](captures/fiche-390.png) |
 | 1440 px | [Rotations](captures/rotations-1440.png) | [À venir](captures/a-venir-1440.png) | [Fiche](captures/fiche-1440.png) |
 
-## Mesures locales
+## Mesures
 
-Exécuter `python docs/map-center-v1.2/bench.py` avec PYTHONPATH=. La fixture contient 10 010 parties sur deux joueurs. Chaque mesure comporte 30 répétitions sur Windows avec Python 3.14. Le rendu HTTP inclut les templates et la lecture du cache.
+Exécuter `python docs/map-center-v1.2/bench.py` avec PYTHONPATH=. La fixture contient 10 010 parties sur deux joueurs. Chaque mesure comporte 30 répétitions avec Python 3.14. Le rendu HTTP inclut les templates et la lecture du cache.
 
-| Opération | Médiane | p95 |
+| Opération | Windows médiane / p95 | Linux médiane / p95 |
 | --- | ---: | ---: |
-| Prototype, 7 jours | 0,90 ms | 1,38 ms |
-| Prototype, 30 jours | 0,89 ms | 1,17 ms |
-| Prototype, 90 jours | 0,93 ms | 1,25 ms |
-| Prototype, historique plafonné | 8,40 ms | 9,70 ms |
-| Lecture de l’instantané | 0,58 ms | 1,59 ms |
-| Rendu des rotations | 6,28 ms | 50,51 ms |
-| Rendu de la fiche | 6,15 ms | 10,61 ms |
+| Prototype, 7 jours | 0,90 / 1,38 ms | 0,22 / 0,29 ms |
+| Prototype, 30 jours | 0,89 / 1,17 ms | 0,23 / 0,26 ms |
+| Prototype, 90 jours | 0,93 / 1,25 ms | 0,24 / 0,27 ms |
+| Prototype, historique plafonné | 8,40 / 9,70 ms | 8,76 / 8,92 ms |
+| Lecture de l’instantané | 0,58 / 1,59 ms | 0,11 / 0,73 ms |
+| Rendu des rotations | 6,28 / 50,51 ms | 3,26 / 50,32 ms |
+| Rendu de la fiche | 6,15 / 10,61 ms | 3,13 / 6,21 ms |
 
 `EXPLAIN QUERY PLAN` affiche `SEARCH battles USING INDEX sqlite_autoindex_battles_1 (player_tag=? AND battle_key>? AND battle_key<?)`. La requête utilise la plage de clés de l’index du joueur, sans tri temporaire.
 
@@ -33,4 +33,4 @@ Exécuter `python docs/map-center-v1.2/bench.py` avec PYTHONPATH=. La fixture co
 
 Le workflow Map Center qualifie les fixtures, la reprise, les benchmarks, Chromium et le rendu dans une image Docker sans réseau externe. Les workflows de PR Analytics Linux et Validation Docker exécutent la suite Python complète, les vérifications liées à la sauvegarde et à la restauration ainsi que les tests Compose.
 
-Sur Windows, 38 tests ciblés Map Center et collecte automatique, 6 tests JavaScript de non-régression et la recette Edge ont réussi. La qualification Linux et Docker est suivie dans les checks de la pull request.
+Sur Windows, 38 tests ciblés Map Center et collecte automatique, 6 tests JavaScript de non-régression et la recette Edge ont réussi. La suite Discord hors ligne a réussi avec 75 tests et 34 sous-tests. Le démarrage de la recette HTTP sur 127.0.0.1 a été vérifié pour le calendrier et la fiche. La qualification Linux et Docker est suivie dans les checks de la pull request.
