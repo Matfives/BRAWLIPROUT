@@ -1,0 +1,38 @@
+.coach-head,.coach-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.coach-head { justify-content:space-between; gap:16px }
+.coach-tabs a { display:inline-flex; align-items:center; min-height:42px; border-radius:10px; padding:9px 13px; font-size:.88rem; text-decoration:none; color:var(--muted); background:#ffffff08 }
+.coach-tabs a:hover { color:var(--text); background:#ffffff12 }
+.coach-tabs a[aria-current] { color:#201805; background:var(--gold) }
+.coach-kinds a { padding-inline:20px }
+.coach-kinds a[aria-current] { color:var(--gold); background:#ffcd5315; box-shadow:inset 0 0 0 1px #ffcd5350 }
+.coach-score { display:grid; grid-template-columns:1.55fr 1fr 1fr; gap:24px; align-items:center; background:linear-gradient(112deg,#302b20,var(--surface) 44%) }
+.coach .coach-score > div { margin:0 }
+.coach-score h2 { margin-top:8px; font-size:clamp(23px,2vw,30px) }
+.coach-score strong { font:750 clamp(28px,2.4vw,36px)/1.6 Montserrat,sans-serif; color:var(--gold) }
+.coach-bar { display:block; width:100%; height:9px; border-radius:9px; background:#777f90; margin:16px 0 10px }
+.coach-legend { font-size:.87rem; font-weight:650; gap:8px 14px }
+.coach-legend span:nth-child(1) { color:var(--green) }
+.coach-legend span:nth-child(2) { color:var(--red) }
+.coach-legend span:nth-child(3) { color:var(--gold) }
+.coach-warning { border-left:4px solid var(--gold) }
+.coach-scroll { max-width:100%; overflow-x:auto }
+.coach table { width:100%; border-collapse:collapse; text-align:right; font-variant-numeric:tabular-nums }
+.coach caption { text-align:left; color:var(--muted); font-size:.87rem; padding-block:4px }
+.coach :is(td,th) { padding:13px 10px; border-bottom:1px solid #ffffff15; white-space:nowrap; text-align:right }
+.coach th:first-child { white-space:normal; min-width:155px; text-align:left }
+.coach td:nth-child(7) { font-weight:750; color:var(--gold) }
+.coach thead { color:var(--muted) }
+.coach-data { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr)) }
+.coach-data div { border-left:2px solid var(--gold); padding-left:12px }
+.coach-data dt { color:var(--muted); font-size:.88rem }
+.coach-data dd { margin:8px 0 0; font-weight:750 }
+.coach #detail { scroll-margin-top:96px }
+@media (max-width:1000px) {
+  .coach-score { grid-template-columns:1fr 1fr; gap:18px }
+  .coach-score > div:first-child { grid-column:1/-1 }
+}
+@media (max-width:540px) {
+  .coach-tabs a { font-size:.8rem; padding:8px 10px }
+  .coach-score p { font-size:.85rem }
+  .coach table { font-size:.86rem }
+}

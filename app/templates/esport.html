@@ -143,6 +143,9 @@
       {{ badge(roster) }} · Création le {{ roster.created_at | local_timestamp }}
       <p>{{ roster.description }}</p>
     </div>{{ glyph('team') }}</header>
+    {% if manager %}
+      <div class="es-row"><a class="es-action" href="{{ url }}/rosters/{{ roster.id }}/coach">Coach Center · Analyses privées →</a></div>
+    {% endif %}
     <h2>Composition</h2>
     <p>Un tag ne prouve ni l’identité ni l’appartenance à l’équipe. Les rôles sportifs ne donnent aucun droit de gestion.</p>
     {% for m in members %}
