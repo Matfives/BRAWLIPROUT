@@ -63,7 +63,17 @@ jobs:
         run: sudo "$RUNNER_TEMP/disaster-recovery/bin/python" -u -m scripts.check_disaster_recovery
 
   esport-rollback:
-    name: Compatibilité SQLite Esport avec l’image précédente
+    name: Compatibilité SQLite Esport · ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: Discord V1.4
+            previous: ab1dd8e75f0fee648978bb10d4952a6735edd7e4
+          - version: Esport V1.1
+            previous: dd80ce8af3607d8de09af0638822783f79b8fb2e
+          - version: Esport V1.2
+            previous: 5cfcae9c12812ba69d6b2d7b317ac82fe78f557e
     if: startsWith(github.head_ref, 'feature/esport-v1-') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -75,7 +85,7 @@ jobs:
         with:
           persist-credentials: false
           path: previous
-          ref: dd80ce8af3607d8de09af0638822783f79b8fb2e
+          ref: ${{ matrix.previous }}
       - name: Migrer, écrire avec la version antérieure et vérifier les relations
         run: |
           set -euo pipefail
@@ -86,6 +96,7 @@ jobs:
             docker run --rm -i --network none --user "$(id -u):$(id -g)" \
               -v "$folder:/fixture" "esport-$1" python - "$2" /fixture < scripts/check_esport_rollback.py
           }
-          check current seed
+          check previous seed
+          check current migrate
           check previous previous
           check current current

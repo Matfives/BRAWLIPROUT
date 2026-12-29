@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse
 from app import esport, esport_analytics, esport_views
 from app.account_pages import current_session, read_account_form, require_csrf
 from app.admin_pages import PRIVATE_HEADERS
+from app.esport_advice import PAGE_SIZE
 
 
 def esport_router(templates):
@@ -55,7 +56,7 @@ def esport_router(templates):
 
     @router.get("/o/{slug}/rosters/{roster_id}/coach")
     def esport_coach(request: Request, slug: str, roster_id: int, period: str = "30",
-                     kind: str = "trophy", detail: int = Query(0, ge=0, le=4),
+                     kind: str = "trophy", detail: int = Query(0, ge=0, le=6),
                      page: int = Query(1, ge=1, le=10000)):
         session = current_session(request)
         if not session:
@@ -69,13 +70,13 @@ def esport_router(templates):
             return render(request, "error", error.status_code, error=error.detail)
         tables = data["summary"]["tables"]
         title, rows, unit = tables[detail]
-        pages = max(1, (len(rows)+11)//12)
+        pages = max(1, (len(rows)+PAGE_SIZE-1)//PAGE_SIZE)
         page = min(page, pages)
         url = f"/esport/o/{slug}/rosters/{roster_id}"
         return templates.TemplateResponse(
             request=request, name="esport_coach.html", headers=PRIVATE_HEADERS,
             context=dict(data, roster_url_coach=url, detail=detail, title=title, unit=unit,
-                         rows=rows[(page-1)*12:page*12], page=page, pages=pages))
+                         rows=rows[(page-1)*PAGE_SIZE:page*PAGE_SIZE], page=page, pages=pages))
 
     @router.post("")
     @router.post("/o/{slug}")

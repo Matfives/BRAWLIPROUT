@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app import esport_admin, retention, stream_admin
+from app import esport_admin, esport_beta, retention, stream_admin
 from app.esport import ROLES
 from app.analytics import analytics_enabled
 
@@ -181,6 +181,16 @@ def admin_router(templates) -> APIRouter:
                 raise HTTPException(422, "Filtres invalides.", headers=PRIVATE_HEADERS)
         data = await _read_stats(esport_admin.overview, request.app.state.collector, session, fields)
         return render(request, "esport", **data)
+
+    @router.post("/esport/{org_id}/suivi")
+    async def admin_esport_tracking(request: Request, org_id: int):
+        if not 0 < org_id < 2**63:
+            raise HTTPException(404, "Organisation introuvable.", headers=PRIVATE_HEADERS)
+        session = current_session(request)
+        fields = await read_account_form(request)
+        require_csrf(fields, session.csrf_token)
+        await _read_stats(esport_beta.decide, request.app.state.collector, session, org_id, fields)
+        return RedirectResponse(f"/admin/esport/{org_id}", status_code=303, headers=PRIVATE_HEADERS)
 
     @router.get("/esport/{org_id}", response_class=HTMLResponse)
     async def admin_esport_detail(request: Request, org_id: int):

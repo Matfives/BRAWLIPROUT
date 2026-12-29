@@ -6,6 +6,8 @@ from time import time
 from fastapi import HTTPException
 
 from app.config import withdrawn
+from app.esport_beta import LABELS
+from app.esport_history import role_changes
 from app.esport import NOT_FOUND, actor, organization, scheduled, valid_link
 from app.presentation import integer_or_none, prestige_level_total
 from app.sqlite_backup import open_read_only
@@ -64,16 +66,26 @@ def profile(collector, tag):
 
 def members(db, roster, collector, tracked=None, counts=None):
     result = []
+    decisions = {}
+    if tracked is not None and db.execute("SELECT 1 FROM sqlite_schema WHERE name='coach_admissions'").fetchone():
+        decisions = {mid: (state, revision) for mid, state, revision in db.execute("""
+            SELECT d.member_id,d.state,d.revision FROM esport_members m
+            JOIN coach_admissions d ON d.member_id=m.id WHERE m.roster_id=? AND m.left_at IS NULL
+        """, (roster,))}
     for row in db.execute("""SELECT id,player_tag,staff_name,role,requested_at,joined_at FROM esport_members
                              WHERE roster_id=? AND left_at IS NULL ORDER BY id""", (roster,)):
         tag = row["player_tag"]
         if withdrawn(tag):
             continue
         member = dict(id=row["id"], tag=tag, staff=row["staff_name"], role=row["role"])
+        if tracked is not None and counts is None:
+            member["changes"] = role_changes(db, row["id"])
         if tag:
             member["profile"] = profile(collector, tag)
             if tracked is not None:
-                member.update(tracked=tag in tracked, requested=row["requested_at"])
+                state, revision = decisions.get(row["id"], ("pending", 0))
+                member.update(tracked=tag in tracked, requested=row["requested_at"], state=state,
+                              review=LABELS[state], revision=revision)
             if counts is not None:
                 member["memberships"] = counts.get(tag, 0)
         result.append(member)

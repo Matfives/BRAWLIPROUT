@@ -1,4 +1,7 @@
-<h2>Esport · Lecture seule</h2>
+<h2>Esport · {{ 'Simulation privée' if beta.enabled else 'Lecture seule' }}</h2>
+<p>Bêta {{ 'en simulation' if beta.enabled else 'désactivée' }}. Aucune collecte Esport, même après autorisation.
+  La décision administrative ne vaut pas consentement du joueur.</p>
+{% if beta.saturated or not beta.capacity %}<p role="status">Admissions suspendues. Vérifier la capacité, les erreurs et la durée du cycle.</p>{% endif %}
 {% if org is defined %}
   <a class="ranked-reset" href="/admin/esport">← Organisations</a>
   <h3>{{ org.name }} · {{ 'Publique' if org.visibility == 'public' else 'Privée' }}{% if org.archived_at or not org.owner_id %} · Archivée{% endif %}</h3>
@@ -27,7 +30,31 @@
                 </form>
               {% endif %}</td>
               <td>{{ 'Suivi' if m.tracked else 'Non suivi' }}</td>
-              <td>{% if m.requested %}{{ stamp(m.requested) }} · {{ 'Archivée' if roster.archived_at or not org.owner_id else 'Déjà couvert' if m.tracked else 'En attente' }}{% else %}—{% endif %}</td>
+              <td>{% if m.requested %}
+                {{ stamp(m.requested) }} · {{ 'Archivée' if roster.archived_at or org.archived_at or not org.owner_id else labels[m.state] }}
+                {% if m.tracked %} · Déjà couvert{% endif %}
+                {% if beta.enabled and not roster.archived_at and not org.archived_at and org.owner_id and transitions[m.state] %}
+                <details><summary>Examiner la demande</summary>
+                  <form method="post" action="/admin/esport/{{ org.id }}/suivi">
+                    <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">
+                    <input type="hidden" name="member" value="{{ m.id }}">
+                    <input type="hidden" name="revision" value="{{ m.revision }}">
+                    <label>Décision pour {{ m.tag }}
+                      <select name="decision" required>
+                        <option value="">Choisir</option>
+                        {% for value in transitions[m.state] %}
+                          <option value="{{ value }}"{% if value == 'approved' and (beta.saturated or not beta.capacity or m.tracked) %} disabled{% endif %}>
+                            {{ {'approved':'Autoriser en simulation','denied':'Refuser','suspended':'Suspendre'}[value] }}
+                          </option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                    <label><input type="checkbox" name="confirm" required value="yes"> Je confirme la décision</label>
+                    <button class="ranked-reset">Enregistrer</button>
+                  </form>
+                </details>
+                {% endif %}
+              {% else %}—{% endif %}</td>
               <td>{{ stamp(m.profile.fetched if m.profile else none) }}</td>
             {% else %}<td colspan="4">Staff sans tag</td>{% endif %}
           </tr>
@@ -44,11 +71,22 @@
     {{ metric('Joueurs uniques actifs', unique) }}{{ metric('Dans plusieurs rosters actifs', multiple) }}
     {{ metric('Demandes en attente', totals.pending) }}{{ metric('Tags planifiés globalement', scheduled_count) }}
     {{ metric('Tags supplémentaires potentiels', extra) }}
+    {{ metric('Tags Esport déjà suivis', stats.covered) }}
+    {{ metric('Demandes autorisées', stats.authorized) }}
+    {{ metric('Demandes refusées', stats.denied) }}
+    {{ metric('Demandes suspendues', stats.suspended) }}
+    {{ metric('Places réservées en simulation', beta.reserved) }}
+    {{ metric('Places disponibles sur ' ~ beta.capacity, beta.free) }}
+    {{ metric('Appels simulés par cycle', beta.cycle) }}
+    {{ metric('Appels simulés par jour', beta.daily) }}
+    {{ metric('Échecs API sur l’heure UTC en cours', beta.errors) }}
+    {{ metric('Échecs du dernier cycle', beta.last_failed) }}
   </dl>
-  <p>Joueurs comptés par tag dans les rosters actifs. Le collecteur ne réserve aucun quota pour ces demandes.
-     Si toutes étaient acceptées, le total passerait à {{ scheduled_count + extra }} tags distincts,
-     soit jusqu’à {{ extra * 2 }} appels supplémentaires par cycle pour les profils et journaux, hors reprises.
-     Aucun plafond global de tags n’est configuré.</p>
+  <p>Un tag distinct par place, uniquement pour les rosters actifs sans suivi existant.
+    Deux appels par tag à chaque cycle de {{ beta.interval | int }} s, hors reprises.
+    La capacité est une hypothèse de test, sans garantie du fournisseur.
+    Si toutes les demandes en attente étaient acceptées, elles ajouteraient {{ extra * 2 }} appels par cycle
+    aux réservations simulées. Les compteurs de demandes portent sur les appartenances.</p>
   <p>Inactivité après 30 jours sans modification. À vérifier en cas de propriétaire absent ou d’organisation ouverte sans roster actif ou sans joueur visible.</p>
   <form class="admin-filters" method="post" action="/admin/esport">
     <input type="hidden" name="csrf_token" value="{{ session_csrf_token }}">

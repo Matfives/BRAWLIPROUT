@@ -1,7 +1,8 @@
-"""Supervision Esport. Les seules écritures de consultation concernent l'audit."""
+"""Supervision Esport et état de la simulation privée."""
 from fastapi import HTTPException
 
 from app.admin_access import admin_granted
+from app.esport_beta import LABELS, TRANSITIONS, bound_admin_query, budget
 from app.config import withdrawn
 from app.esport import DAY, MAX_REQUESTS, NOT_FOUND, audit, scheduled, transaction
 from app.esport_views import PAGE_SIZE, administrators, members
@@ -20,11 +21,12 @@ WITH summary AS (
            count(DISTINCT CASE WHEN r.archived_at IS NULL THEN r.id END) AS running,
            sum(CASE WHEN r.archived_at IS NULL AND m.player_tag IS NOT NULL THEN 1 ELSE 0 END) AS players,
            sum(CASE WHEN r.archived_at IS NULL AND o.archived_at IS NULL AND o.owner_id IS NOT NULL
-                     AND m.requested_at IS NOT NULL AND NOT tracked(m.player_tag) THEN 1 ELSE 0 END) AS pending,
+                     AND m.requested_at IS NOT NULL AND d.state IS NULL AND NOT tracked(m.player_tag) THEN 1 ELSE 0 END) AS pending,
            max(CASE WHEN m.player_tag=:tag THEN 1 ELSE 0 END) AS match_tag
     FROM esport_organizations o LEFT JOIN brawliprout_accounts u ON u.id=o.owner_id
     LEFT JOIN esport_rosters r ON r.org_id=o.id
     LEFT JOIN esport_members m ON m.roster_id=r.id AND m.left_at IS NULL AND visible(m.player_tag)
+    LEFT JOIN coach_admissions d ON d.member_id=m.id
     GROUP BY o.id
 ), flags AS (
     SELECT *, NOT archived AND updated_at<=:cutoff AS inactive,
@@ -43,9 +45,13 @@ AND (:query='' OR instr(fold(name),:query)>0 OR instr(slug,:query)>0
 
 
 ACTIVE_PLAYERS = """
-    SELECT m.player_tag,count(*) AS memberships,count(m.requested_at) AS requests
+    SELECT m.player_tag,count(*) AS memberships,count(m.requested_at) FILTER(WHERE d.state IS NULL) AS requests,
+           count(*) FILTER(WHERE d.state='approved') AS authorized,
+           count(*) FILTER(WHERE d.state='denied') AS denied,
+           count(*) FILTER(WHERE d.state='suspended') AS suspended
     FROM esport_members m JOIN esport_rosters r ON r.id=m.roster_id
     JOIN esport_organizations o ON o.id=r.org_id
+    LEFT JOIN coach_admissions d ON d.member_id=m.id
     WHERE m.left_at IS NULL AND r.archived_at IS NULL AND o.archived_at IS NULL
       AND o.owner_id IS NOT NULL AND m.player_tag IS NOT NULL AND visible(m.player_tag)
 """
@@ -88,23 +94,27 @@ def overview(collector, session, fields):
                       inactive=first["inactive_count"], anomalies=first["anomalies"],
                       rosters=first["roster_count"], pending=first["pending_count"])
         rows = result if total else []
-        unique, multiple, extra = db.execute("""
-            SELECT count(*),count(*) FILTER(WHERE memberships>1),
-                   count(*) FILTER(WHERE requests>0 AND NOT tracked(player_tag))
+        stats = db.execute("""
+            SELECT count(*) AS players,count(*) FILTER(WHERE memberships>1) AS multiple,
+                   count(*) FILTER(WHERE tracked(player_tag)) AS covered,
+                   count(*) FILTER(WHERE requests>0 AND NOT tracked(player_tag) AND authorized=0) AS extra,
+                   coalesce(sum(authorized),0) AS authorized,coalesce(sum(denied),0) AS denied,
+                   coalesce(sum(suspended),0) AS suspended
             FROM (""" + ACTIVE_PLAYERS + " GROUP BY m.player_tag)").fetchone()
         audit(db, user, None, "admin_list", now)
         for row in rows:
             audit(db, user, row["id"], "admin_summary", now)
         return dict(totals=totals, organizations=rows, total=total, page=page, pages=pages,
                     states=STATES, visibilities=VISIBILITY, state=state, visibility=visibility,
-                    query=query, unique=unique, multiple=multiple,
-                    scheduled_count=len(tracked), extra=extra)
+                    query=query, unique=stats["players"], multiple=stats["multiple"], stats=stats,
+                    scheduled_count=len(tracked), extra=stats["extra"], beta=budget(db, collector, tracked))
 
 
 def _authorize(db, user):
     # Le routeur exige déjà require_admin. Revérifier dans la transaction d'audit.
     if not admin_granted(db, user):
         raise HTTPException(403, "Accès réservé à l’administrateur.")
+    bound_admin_query(db)
     tracked = scheduled(db)
     db.create_function("visible", 1, lambda tag: not withdrawn(tag))
     db.create_function("tracked", 1, lambda tag: tag in tracked)
@@ -134,4 +144,5 @@ def inspect(collector, session, org_id):
                           (org_id, now - DAY)).fetchone()[0]
         audit(db, user, org_id, "admin_detail", now)
         return dict(org=org, admins=administrators(db, org_id), rosters=rosters,
-                    used=used, limit=MAX_REQUESTS)
+                    used=used, limit=MAX_REQUESTS, beta=budget(db, collector, tracked),
+                    labels=LABELS, transitions=TRANSITIONS)

@@ -32,6 +32,18 @@ def history(db, org_id, roster_id, *, since=0, until=2**63-1, limit=None):
             yield Membership(tag, start, min((v for v in (left, archived, closed) if v is not None), default=None))
 
 
+def role_changes(db, member_id, limit=8):
+    """Chaque changement V1.1/V1.2 sans preuve de rôle coupe aussi la série connue."""
+    if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='coach_roles'").fetchone():
+        return []
+    return db.execute("""
+        SELECT a.happened_at,h.role FROM esport_audit a
+        LEFT JOIN coach_roles h ON h.audit_id=a.id AND h.member_id=a.target_id
+        WHERE a.target_id=? AND a.event IN ('add','role')
+        ORDER BY a.id DESC LIMIT ?
+    """, (member_id, limit)).fetchall()
+
+
 def players_at(intervals, stamp):
     return frozenset(m.tag for m in intervals if m.start <= stamp and
                      (m.end is None or stamp < m.end) and not withdrawn(m.tag))
