@@ -284,6 +284,41 @@ def open_read_only(path: Path) -> sqlite3.Connection:
     return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
 
 
+ROTATION_SCHEMA = (
+    """CREATE TABLE occurrence(
+        id INTEGER PRIMARY KEY, slot INTEGER, event_id INTEGER, mode TEXT NOT NULL,
+        mode_id INTEGER, name TEXT NOT NULL, season TEXT,
+        start TEXT NOT NULL, end TEXT NOT NULL, first_seen INTEGER NOT NULL,
+        last_seen INTEGER NOT NULL, source TEXT NOT NULL,
+        CHECK(start < end AND first_seen <= last_seen))""",
+    "CREATE INDEX lane ON occurrence(slot,mode,event_id,start)",
+    "CREATE INDEX lane_end ON occurrence(slot,mode,event_id,end)",
+    """CREATE TABLE revision(
+        occurrence_id INTEGER NOT NULL REFERENCES occurrence(id),
+        observed INTEGER NOT NULL, old_start TEXT NOT NULL, old_end TEXT NOT NULL,
+        PRIMARY KEY(occurrence_id,observed))""",
+    """CREATE TABLE coverage(
+        first_seen INTEGER PRIMARY KEY, last_seen INTEGER NOT NULL,
+        batches INTEGER NOT NULL, CHECK(first_seen <= last_seen AND batches>0))""",
+)
+
+
+def check_rotation_schema(db):
+    objects = {row[0] for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")}
+    if db.execute("PRAGMA user_version").fetchone()[0] != 1 or objects != set(ROTATION_SCHEMA):
+        raise InvalidBackup("Schéma des rotations incompatible.")
+
+
+def verify_rotations(path):
+    with closing(open_read_only(path)) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        check_rotation_schema(db)
+        if (db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]
+                or db.execute("PRAGMA foreign_key_check").fetchone() is not None
+                or not db.execute("SELECT 1 FROM occurrence LIMIT 1").fetchone()):
+            raise InvalidBackup("Historique des rotations vide ou invalide.")
+
+
 def backup_database(source: Path, destination: Path) -> None:
     if destination.exists():
         raise FileExistsError(destination)

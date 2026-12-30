@@ -16,7 +16,8 @@ from app.api_pause import ApiPause, writer_lock
 from app.battle_types import SHOWDOWN_FORMATS
 from app.battle_time import parse_battle_time
 from app.brawl_api import API_BASE_URL, _retry_after_seconds
-from app.config import load_database_path
+from app.config import load_database_path, map_center_auto_enabled, map_center_history_enabled
+from app import rotation_history
 from app.map_previews import find_map_preview
 from app.presentation import present_mode
 from app.trophy_map_stats import MODE_ICONS, MODE_LABELS
@@ -61,8 +62,11 @@ def normalize(rows):
                 raise ValueError
             item["slotId"] = slot
         identity = (slot, key, mode, name.strip(), start, end)
-        if identity not in events or "modeId" not in events[identity]["event"]:
+        previous = events.get(identity)
+        if previous is None or "modeId" not in previous["event"]:
             events[identity] = item
+        elif "modeId" in item["event"] and previous != item:
+            events[identity + (mode_id,)] = item
     return list(events.values())
 
 
@@ -106,7 +110,7 @@ def save_cache(path, state):
         tmp.unlink(missing_ok=True)
 
 
-def refresh(path, client, token, now, pause=None):
+def refresh(path, client, token, now, pause=None, *, archive=None):
     pause = pause or ApiPause(path.with_suffix(".api.pause"))
     try:
         with writer_lock(path) as acquired:
@@ -147,6 +151,8 @@ def refresh(path, client, token, now, pause=None):
                     save_cache(path, dict(updated=now, rows=rows, retry=state["retry"], error=False))
             except (httpx.HTTPError, ValueError, RecursionError):
                 return "error"
+            if archive is not None and map_center_history_enabled():
+                rotation_history.record(archive, rows, now)
             return "updated"
     except OSError:
         return "disk_error"
@@ -154,11 +160,24 @@ def refresh(path, client, token, now, pause=None):
 
 def refresh_automatically(archive, token, pause=None):
     with httpx.Client(trust_env=False) as client:
-        status = refresh(cache_path(archive), client, token, int(datetime.now(timezone.utc).timestamp()), pause)
+        status = refresh(cache_path(archive), client, token, int(datetime.now(timezone.utc).timestamp()), pause, archive=archive)
     if status in {"error", "disk_error"}:
         LOGGER.warning("Rotations Map Center | %s", status)
     elif status == "updated":
         LOGGER.info("Rotations Map Center actualisées.")
+
+
+def monitoring(collector):
+    archive = collector.archive_path
+    state = read_cache(cache_path(archive))
+    return {
+        "Collecte configurée": "Oui" if map_center_auto_enabled() else "Non",
+        "Archivage configuré": "Oui" if map_center_history_enabled() else "Non",
+        "Dernière récupération": rotation_history.stamp(state["updated"]),
+        "Dernière tentative": "Échec ou en cours" if state.get("error") else "Réussie" if state["updated"] else "—",
+        "Pause API partagée (s)": ceil(collector.cooldown),
+        **rotation_history.summary(archive),
+    }
 
 
 def card_key(row):

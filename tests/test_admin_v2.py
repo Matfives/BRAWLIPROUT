@@ -74,6 +74,7 @@ def test_accounts_search_combines_filters_privately_and_orders_by_retained_activ
     assert client.get('/admin').context['growth']['verified'] == 1
     tracking = client.get('/admin/tracking')
     assert tracking.context['tags'] == {'#TAG': 2}
+    assert "Pause API partagée" in tracking.text and "Archivage configuré" in tracking.text
     assert tracking.context['scheduled'] == 2  # le tag historique de la fixture s’ajoute
     assert requests == []
 
