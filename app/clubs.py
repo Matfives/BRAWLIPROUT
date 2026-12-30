@@ -130,7 +130,8 @@ def archive_if_active(path, data, stamp):
 
 
 class ClubService:
-    def __init__(self, path, factory, metrics):
+    def __init__(self, path, factory, metrics, api_pause):
+        self.api_pause = api_pause
         self.path, self.factory, self.metrics = path, factory, metrics
         self.interval = option("INTERVAL_MINUTES", 60, 5)
         self.lock = asyncio.Lock()
@@ -159,7 +160,7 @@ class ClubService:
                 return cached[1]
             while self.requests and self.requests[0] <= now - 60:
                 self.requests.popleft()
-            if now < self.blocked or (not scheduled and len(self.requests) >= 30):
+            if self.api_pause.remaining() or now < self.blocked or (not scheduled and len(self.requests) >= 30):
                 raise BrawlAPIError("Limite temporaire atteinte. Réessaie plus tard.", status_code=429)
             settings = Settings.load(player_tag=tag)
             if not scheduled:
@@ -173,6 +174,7 @@ class ClubService:
                 except BrawlAPIError as error:
                     self.errors += 1
                     if error.status_code == 429:
+                        self.api_pause.defer(error.retry_after or 60)
                         self.blocked = monotonic() + max(error.retry_after or 60, 1)
                     raise
             # Même capacité que le cache de 256 clubs de 30 membres, en mémoire uniquement.
@@ -198,7 +200,7 @@ class ClubService:
             index = tags.index(self.resume_at)
             tags = tags[index:] + tags[:index]
         for tag in tags:
-            if monotonic() < self.blocked:
+            if self.api_pause.remaining() or monotonic() < self.blocked:
                 self.resume_at = tag
                 break
             try:

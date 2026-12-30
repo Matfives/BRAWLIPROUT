@@ -1,10 +1,8 @@
 """Instantané public des rotations et actualisation hors requêtes HTTP."""
-import errno
 import json
 import logging
 import os
 import re
-from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 from math import ceil
@@ -14,6 +12,7 @@ from time import monotonic
 
 import httpx
 
+from app.api_pause import ApiPause, writer_lock
 from app.battle_types import SHOWDOWN_FORMATS
 from app.battle_time import parse_battle_time
 from app.brawl_api import API_BASE_URL, _retry_after_seconds
@@ -36,7 +35,7 @@ def cache_path(archive: Path) -> Path:
 def normalize(rows):
     if not isinstance(rows, list) or not 1 <= len(rows) <= 128:
         raise ValueError
-    events = []
+    events = {}
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get("event"), dict):
             raise ValueError
@@ -52,14 +51,19 @@ def normalize(rows):
             raise ValueError
         item = {"startTime": start.isoformat(), "endTime": end.isoformat(),
                 "event": {"mode": mode, "map": name.strip(), "id": key}}
+        # Extension facultative compatible avec les valeurs inconnues.
+        mode_id = event.get("modeId")
+        if type(mode_id) is int and 0 <= mode_id < 2**31:
+            item["event"]["modeId"] = mode_id
         slot = row.get("slotId")
         if slot is not None:
             if type(slot) is not int or not 0 <= slot < 2**31:
                 raise ValueError
             item["slotId"] = slot
-        if item not in events:
-            events.append(item)
-    return events
+        identity = (slot, key, mode, name.strip(), start, end)
+        if identity not in events or "modeId" not in events[identity]["event"]:
+            events[identity] = item
+    return list(events.values())
 
 
 def read_cache(path):
@@ -102,36 +106,14 @@ def save_cache(path, state):
         tmp.unlink(missing_ok=True)
 
 
-@contextmanager
-def writer_lock(path):
-    """Le noyau libère le verrou à la fermeture. Ne jamais dissocier le fichier."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.with_suffix(".guard").open("a+b") as handle:
-        try:
-            if os.name == "nt":
-                import msvcrt
-
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as exc:
-            if exc.errno not in (errno.EACCES, errno.EAGAIN):
-                raise
-            yield False
-        else:
-            yield True
-
-
-def refresh(path, client, token, now):
+def refresh(path, client, token, now, pause=None):
+    pause = pause or ApiPause(path.with_suffix(".api.pause"))
     try:
         with writer_lock(path) as acquired:
             if not acquired:
                 return "busy"
             state = read_cache(path)
-            if now < state["retry"]:
+            if now < state["retry"] or pause.remaining():
                 return "waiting"
 
             # Réserver la tentative sur disque avant de contacter Supercell.
@@ -144,6 +126,8 @@ def refresh(path, client, token, now):
                                    timeout=httpx.Timeout(10, connect=5), follow_redirects=False) as response:
                     if response.status_code != 200:
                         delay = _retry_after_seconds(response.headers.get("Retry-After"))
+                        if response.status_code == 429:
+                            pause.defer(delay or 60)
                         if delay:
                             retry = min(MAX_TIMESTAMP, now + ceil(monotonic() - started + delay))
                             if retry > state["retry"]:
@@ -168,9 +152,9 @@ def refresh(path, client, token, now):
         return "disk_error"
 
 
-def refresh_automatically(archive, token):
+def refresh_automatically(archive, token, pause=None):
     with httpx.Client(trust_env=False) as client:
-        status = refresh(cache_path(archive), client, token, int(datetime.now(timezone.utc).timestamp()))
+        status = refresh(cache_path(archive), client, token, int(datetime.now(timezone.utc).timestamp()), pause)
     if status in {"error", "disk_error"}:
         LOGGER.warning("Rotations Map Center | %s", status)
     elif status == "updated":
@@ -182,7 +166,8 @@ def card_key(row):
     if event["id"] is not None:
         return f'{event["mode"]}-{event["id"]}'
     # Sans ID, le lien vaut uniquement pour cette occurrence observée.
-    value = json.dumps(row, sort_keys=True, ensure_ascii=False).encode()
+    legacy = dict(row, event={k: v for k, v in event.items() if k != "modeId"})
+    value = json.dumps(legacy, sort_keys=True, ensure_ascii=False).encode()
     return sha256(value).hexdigest()
 
 

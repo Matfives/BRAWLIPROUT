@@ -47,7 +47,7 @@ with TemporaryDirectory() as folder, sync_playwright() as pw:
               return images.length === count && images.every(img => img.complete && img.naturalWidth > 0);
             }""", arg=expected_images, timeout=10000,
         )
-        page.screenshot(path=out / f"{name}-{width}.png", full_page=True, animations="disabled")
+        page.screenshot(path=out / f"{name}-{width}.png", full_page=width >= 900, animations="disabled")
 
     for width in (320, 375, 390, 1440):
         page.set_viewport_size(dict(width=width, height=900))
@@ -57,24 +57,41 @@ with TemporaryDirectory() as folder, sync_playwright() as pw:
         page.keyboard.press("Enter")
         assert page.locator(".mc article:visible").count() == 4
         capture("rotations", width, 4)
+        page.locator("#mc-sort").select_option("name")
+        assert page.locator(".mc article:visible h2").first.inner_text() == "Backyard Bowl"
+        page.locator("#mc-mode").select_option("gemGrab")
+        assert page.locator(".mc article:visible").count() == 1
+        page.locator("#mc-sort").select_option("time")
         page.locator("[data-tab=next]").press("Space")
         assert page.get_by_role("link", name="Shooting Star", exact=False).is_visible()
         capture("a-venir", width, 1)
         page.locator("[data-tab=rank]").press("Enter")
         assert page.get_by_text("La liste officielle de la saison", exact=False).is_visible()
         live.press("Enter")
+        page.locator("#mc-mode").select_option("gemGrab")
         link = page.get_by_role("link", name="Hard Rock Mine", exact=False)
         link.focus()
         link.press("Enter")
         assert page.get_by_role("heading", name="Hard Rock Mine").is_visible()
         assert page.get_by_text("Expiré", exact=True).is_visible()
         capture("fiche", width, 1)
+        page.get_by_text("Agrandir le plan").press("Enter")
+        assert page.get_by_role("dialog").is_visible()
+        page.keyboard.press("Escape")
+        assert not page.get_by_role("dialog").is_visible()
         page.get_by_role("link", name="Map Center", exact=False).filter(has_text="←").press("Enter")
+
+        page.wait_for_load_state()
+        assert page.locator("#mc-mode").input_value() == "gemGrab"
+        page.goto("http://testserver/map-center")
 
     page.clock.install()
     page.reload()
     page.clock.fast_forward(3601000)
     assert page.get_by_text("Shooting Star").is_visible()
     assert page.get_by_text("Données anciennes", exact=False).is_visible()
+    page.locator("[data-tab=next]").press("Enter")
+    assert page.get_by_text("Aucune rotation à venir annoncée.").is_visible()
+    capture("sans-annonce", 1440, 0)
     assert not errors, errors
     browser.close()

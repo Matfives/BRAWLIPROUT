@@ -222,7 +222,7 @@ def test_integrates_only_with_automatic_cycle(collector_factory, monkeypatch):
     monkeypatch.delenv("BRAWL_PLAYER_TAG")
     attempts = []
 
-    def fixture_refresh(archive, token):
+    def fixture_refresh(archive, token, pause):
         status = update(mc.cache_path(archive), lambda request: attempts.append(request.url.path) or ok(request))
         return status
 
@@ -310,3 +310,97 @@ def test_normal_budget_and_ignored_upstream_fields(tmp_path):
     card, = mc.view(path, NOW + 3599)["cards"]
     assert card["slot"] == 17
     assert b"private-fixture" not in path.read_bytes() and b"fake-token" not in path.read_bytes()
+
+
+def test_optional_mode_id_legacy_identity():
+    row = dict(ROW, event=dict(ROW["event"], id=None))
+    old, = mc.normalize([row])
+    new, = mc.normalize([dict(row, event=dict(row["event"], modeId=42))])
+    assert new["event"]["modeId"] == 42
+    assert mc.card_key(old) == mc.card_key(new)
+    assert mc.normalize([old, new, old]) == [new]
+    for value in (None, True, -1, 2**31, "unknown", {"secret": 3}):
+        assert mc.normalize([dict(row, event=dict(row["event"], modeId=value))]) == [old]
+
+
+def test_rotation_429_blocks_other_routes_and_restarts(collector_factory, archive_path, caplog):
+    import asyncio
+    from app.brawl_api import BrawlAPIError
+    from app.config import Settings
+
+    collector, calls = collector_factory()
+    path = mc.cache_path(archive_path)
+    assert update(path, lambda _: httpx.Response(429, headers={"Retry-After": "75"}, text="secret")) == "error"
+    assert 70 < collector.cooldown <= 75
+    assert mc.read_cache(path)["retry"] == NOW + 900
+    for origin in ("automatique", "streaming", "recherche", "manuelle"):
+        result = asyncio.run(collector.collect(Settings("fixture", "#ABC"), origin))
+        assert result.retry_after > 0
+    assert not calls
+    restarted, calls = collector_factory()
+    with pytest.raises(BrawlAPIError):
+        asyncio.run(restarted.clubs.fetch("#ABC"))
+    assert not calls and 70 < restarted.cooldown <= 75
+    assert "secret" not in caplog.text and "fake-token" not in caplog.text
+
+
+@pytest.mark.parametrize("route", ["club", "profil", "journal"])
+def test_other_429_blocks_rotations(collector_factory, archive_path, route):
+    import asyncio
+    from app.brawl_api import BrawlAPIError
+    from app.config import Settings
+
+    def reply(request):
+        target = request.url.path
+        limited = route == ("club" if "/clubs/" in target else "journal" if target.endswith("battlelog") else "profil")
+        if limited:
+            return httpx.Response(429, headers={"Retry-After": "1500"})
+        return httpx.Response(503)
+
+    collector, calls = collector_factory(reply)
+    if route == "club":
+        with pytest.raises(BrawlAPIError):
+            asyncio.run(collector.clubs.fetch("#ABC"))
+    else:
+        asyncio.run(collector.collect(Settings("fixture", "#ABC"), "automatique"))
+    assert calls and collector.cooldown > 1490
+    assert update(mc.cache_path(archive_path), lambda _: pytest.fail("rotation during pause")) == "waiting"
+
+
+def test_concurrent_retry_after_and_disk_failure(tmp_path, monkeypatch):
+    from app.api_pause import ApiPause
+    path = tmp_path / "test.pause"
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda s: ApiPause(path).defer(s), [60, 120, 10, 5]))
+    pause = ApiPause(path)
+    assert 110 < pause.remaining() <= 120
+
+    def fail(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(type(path), "replace", fail)
+    pause.defer(900)
+    assert pause.remaining() > 899
+    assert 110 < ApiPause(path).remaining() <= 120
+
+
+def test_skip_rotation_if_player_or_club_busy(collector_factory, monkeypatch):
+    import asyncio
+    from app import collection
+
+    collector, calls = collector_factory()
+    monkeypatch.delenv("BRAWL_PLAYER_TAG")
+    monkeypatch.setenv("BRAWL_MAP_CENTER_AUTO_ENABLED", "1")
+    monkeypatch.setattr(collection, "refresh_automatically", lambda *_: pytest.fail("occupied"))
+
+    async def simulate():
+        async with collector.clubs.lock:
+            await collection._collect_cycle(collector, 10)
+        collector._in_flight["#ABC"] = asyncio.current_task()
+        try:
+            await collection._collect_cycle(collector, 10)
+        finally:
+            collector._in_flight.clear()
+
+    asyncio.run(simulate())
+    assert not calls

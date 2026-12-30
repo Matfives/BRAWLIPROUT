@@ -9,12 +9,22 @@
 <section class="mc" data-now="{{ now }}" data-updated="{{ updated }}" data-ttl="{{ ttl }}">
   <a class="mc-back" href="{{ request.url_for('map_center_page').path }}">← Map Center</a>
   {{ freshness(updated, now, ttl, error, updated_iso, updated_utc) }}
-  <header class="mc-detail">
-    {{ picture(card, false) }}
+  <header class="mc-detail" data-mode="{{ card.mode }}">
+    <div class="mc-plan">
+      {{ picture(card, false) }}
+      {% if card.preview %}
+      <button type="button" aria-haspopup="dialog" hidden>Agrandir le plan</button>
+      <dialog aria-label="Plan de {{ card.name }}">
+        <form method="dialog"><button>Fermer ×</button></form>
+        <img src="/cartes/apercu/{{ card.preview.image }}.webp" alt="Plan de {{ card.name }}">
+      </dialog>
+      {% endif %}
+    </div>
     <div class="mc-info">
       {{ mode(card) }}
       <h1>{{ card.name }}</h1>
-      <p>{{ 'Identifiant de carte · #' ~ card.map_id if card.map_id else 'Identifiant de carte indisponible' }}</p>
+      <p class="mc-id">{{ 'Identifiant de carte · #' ~ card.map_id if card.map_id else 'Identifiant de carte indisponible' }}</p>
+      <p>Rotation officielle · Supercell</p>
     </div>
   </header>
   <div class="mc-detail-sections">
@@ -30,7 +40,7 @@
     </section>
     <section aria-labelledby="mc-stats-title">
       <h2 id="mc-stats-title">Analyses personnelles</h2>
-      <p>Les statistiques par carte sont indisponibles sur cette fiche.</p>
+      <p>Retrouve tes parties et tes résultats dans ton profil.</p>
       {% if personal_links %}
       <ul>
         <li><a href="{{ trophy_mode_url or request.url_for('trophy_modes').path }}">{{ 'Historique trophées du mode' if trophy_mode_url else 'Historique trophées par mode' }}</a></li>

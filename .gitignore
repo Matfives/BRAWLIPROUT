@@ -12,6 +12,8 @@ venv/
 *.rotations.json
 *.rotations.lock
 *.rotations.guard
+*.rotations.api.pause
+*.rotations.api.guard
 *.sqlite3-*
 *.sqlite3.gz
 *.sqlite3.gz.sha256

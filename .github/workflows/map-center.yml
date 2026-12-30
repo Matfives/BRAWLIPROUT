@@ -5,6 +5,9 @@ on:
     paths:
       - "app/map_center.py"
       - "app/collection.py"
+      - "app/api_pause.py"
+      - "app/clubs.py"
+      - "docs/map-center-v1.2.1/**"
       - "app/templates/map_center*.html"
       - "app/static/map-center.*"
       - "tests/test_map_center.py"
@@ -28,7 +31,7 @@ jobs:
       - name: Fixtures, concurrence et benchmarks
         run: |
           python -m pip install -r requirements-dev.txt playwright
-          python -m pytest -q tests/test_map_center.py tests/test_auto_collect.py
+          python -m pytest -q tests/test_map_center.py tests/test_auto_collect.py tests/test_primary_collect.py tests/test_clubs.py tests/test_stream_engine.py tests/test_stream_multi.py docs/map-center-v1.2.1/test_lab.py
           PYTHONPATH=. python docs/map-center-v1.2/bench.py
       - name: Chromium et navigation clavier aux quatre largeurs
         run: |

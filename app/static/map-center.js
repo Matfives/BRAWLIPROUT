@@ -1,8 +1,11 @@
 (() => {
   const root = document.querySelector(".mc");
   if (!root) return;
-  const buttons = root.querySelectorAll("[data-tab]");
-  const empty = root.querySelector("#mc-empty");
+  const one = selector => root.querySelector(selector);
+  const tabs = [...root.querySelectorAll("[data-tab]")];
+  const empty = one("#mc-empty");
+  const mode = one("#mc-mode");
+  const sort = one("#mc-sort");
   const updated = Number(root.dataset.updated) * 1000;
   const clock = new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZoneName: "short"
@@ -13,68 +16,141 @@
     node.querySelectorAll(".mc-hours time").forEach((field, index) => {
       field.textContent = (index ? "Fin · " : "Début · ") + clock.format(index ? end : start);
     });
-    return {node, start, end, timer: node.querySelector("strong")};
+    return {node, start, end, timer: node.querySelector("strong"), bar: node.querySelector("progress"),
+      name: node.querySelector("h2")?.textContent};
   });
-  const detail = !empty;
-  const tabs = root.querySelector(".mc-tabs");
-  if (tabs) tabs.hidden = false;
-  const ageField = root.querySelector("#mc-age");
-  for (const img of root.querySelectorAll(".mc-picture img")) {
-    if (img) {
-      const fallback = () => { img.hidden = true; img.nextElementSibling.hidden = false; };
-      img.onerror = fallback;
-      if (img.complete && !img.naturalWidth) fallback();
-    }
+  const enlarge = one(".mc-plan > button");
+  if (enlarge) {
+    enlarge.hidden = false;
+    enlarge.onclick = () => one("dialog").showModal();
   }
-  let tab = "live";
-  // Référence serveur, sans dépendre du réglage initial de l’horloge du téléphone.
+  for (const img of root.querySelectorAll(".mc-picture img")) {
+    const fallback = () => {
+      img.hidden = true;
+      img.nextElementSibling.hidden = false;
+      if (enlarge) enlarge.hidden = true;
+    };
+    img.onerror = fallback;
+    if (img.complete && !img.naturalWidth) fallback();
+  }
+  const filters = one(".mc-filters");
+  const ageField = one("#mc-age");
   const baseline = Number(root.dataset.now) * 1000;
   const loaded = performance.now();
+  let tab = "live";
+
+  function changeText(field, value) {
+    if (field.textContent !== value) field.textContent = value;
+  }
+
+  function showEmpty(valid, filtered) {
+    let title = "Aucune rotation reçue.";
+    let help = "Les cartes et leurs horaires apparaîtront ici dès la première mise à jour.";
+    if (filtered) {
+      title = "Aucune carte pour ce mode";
+      help = "Essaie un autre mode ou affiche toutes les cartes de cet onglet.";
+    } else if (empty.dataset.error === "1" && !updated) {
+      title = "Rotations indisponibles.";
+      help = "La dernière mise à jour a échoué. Réessaie plus tard.";
+    } else if (tab === "next") {
+      title = "Aucune rotation à venir annoncée.";
+      help = "Supercell n’a communiqué aucune prochaine carte dans les données reçues. L’heure de fin d’une rotation ne dit pas quelle carte suivra.";
+      if (!updated) help = "Aucune donnée reçue pour le moment. Seules les cartes annoncées par Supercell apparaîtront ici.";
+    } else if (updated && !valid) {
+      title = "Rotations expirées.";
+      help = "Les dernières cartes connues ne sont plus actives. Les prochains horaires ne sont pas encore disponibles.";
+    } else if (valid) {
+      title = "Aucun événement en cours.";
+      help = "Consulte l’onglet À venir pour voir les prochaines cartes annoncées.";
+    }
+    changeText(empty.querySelector("h2"), title);
+    changeText(empty.querySelector("p"), help);
+    empty.querySelector("button").hidden = !filtered;
+  }
+
   function render() {
     const now = baseline + performance.now() - loaded;
-    if (updated) {
+    if (ageField) {
       const age = Math.floor((now - updated) / 60000);
       const stale = now - updated >= Number(root.dataset.ttl) * 1000 || age < 0;
-      ageField.textContent = stale
-        ? "Données anciennes · " + clock.format(updated)
-        : "Mis à jour " + (age ? "il y a " + age + " min" : "à l’instant");
+      ageField.classList.toggle("mc-stale", stale);
+      changeText(ageField, stale ? "Données anciennes · " + clock.format(updated)
+        : "Mis à jour " + (age ? "il y a " + age + " min" : "à l’instant"));
     }
-    if (tab === "rank") return;
+    const counts = {live: 0, next: 0};
     let visible = 0;
-    let valid = false;
-    for (const {node, start, end, timer} of cards) {
-      const future = start > now;
-      valid ||= end > now;
-      const expired = end <= now;
-      node.hidden = !detail && (expired || future !== (tab === "next"));
-      if (expired && detail) {
-        timer.textContent = "Expiré";
-        continue;
-      }
+    for (const {node, start, end, timer, bar} of cards) {
+      const state = end <= now ? "expired" : start > now ? "next" : "live";
+      if (state !== "expired") counts[state]++;
+      node.hidden = !!empty && (state !== tab || !!mode.value && mode.value !== node.dataset.mode);
       if (node.hidden) continue;
       visible++;
+      node.dataset.state = state;
+      bar.hidden = state !== "live";
+      if (state === "expired") {
+        changeText(timer, "Expiré");
+        continue;
+      }
+      const future = state === "next";
+      if (!future) bar.value = (now - start) / (end - start);
       const seconds = Math.ceil(((future ? start : end) - now) / 1000);
-      const time = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
-      const status = future ? "À venir · début dans " : "En cours · fin dans ";
-      timer.textContent = status +
-        time.map(n => String(n).padStart(2, "0")).join(":");
+      const days = Math.floor(seconds / 86400);
+      const time = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60];
+      changeText(timer, (future ? "Début dans " : "Fin dans ") + (days ? days + " j " : "") +
+        time.map(n => String(n).padStart(2, "0")).join(":"));
     }
-    if (detail) return;
+    if (!empty) return;
+    for (const button of tabs) {
+      if (button.dataset.tab !== "rank") changeText(button.querySelector("span"), String(counts[button.dataset.tab]));
+    }
+    filters.hidden = !counts[tab];
     empty.hidden = visible > 0;
-    if (!visible) {
-      const message = !updated ? (empty.dataset.error === "1" ? "Rotations indisponibles." : "Aucune rotation reçue.")
-        : !valid ? "Rotations expirées." : tab === "next" ? "Aucune rotation à venir annoncée." : "Aucun événement en cours.";
-      if (empty.textContent !== message) empty.textContent = message;
-    }
+    if (!visible && tab !== "rank") showEmpty(counts.live + counts.next, counts[tab] > 0);
   }
-  buttons.forEach(button => button.addEventListener("click", () => {
-    tab = button.dataset.tab;
-    buttons.forEach(b => b.setAttribute("aria-pressed", String(b === button)));
-    root.querySelector("#mc-events").hidden = tab === "rank";
-    root.querySelector("#mc-ranked").hidden = tab !== "rank";
+
+  if (empty) {
+    one(".mc-tools").hidden = false;
+    function selectTab(value) {
+      tab = value;
+      tabs.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === tab)));
+      one("#mc-events").hidden = tab === "rank";
+      one("#mc-ranked").hidden = tab !== "rank";
+      sort.options[0].text = tab === "next" ? "Début le plus proche" : "Fin la plus proche";
+      const field = tab === "next" ? "start" : "end";
+      cards.sort((a, b) => sort.value === "name" ? a.name.localeCompare(b.name, "fr") : a[field] - b[field]);
+      const grid = one(".mc-grid");
+      for (const card of cards) grid.append(card.node);
+      render();
+    }
+    tabs.forEach(b => b.onclick = () => {
+      mode.value = "";
+      selectTab(b.dataset.tab);
+    });
+    sort.onchange = () => selectTab(tab);
+    mode.onchange = render;
+    empty.querySelector("button").onclick = () => {
+      mode.value = "";
+      render();
+      mode.focus();
+    };
+    // Retour depuis la fiche, sans envoyer les filtres au serveur.
+    const params = new URLSearchParams(location.hash.slice(1));
+    if (params.get("tri") === "name") sort.value = "name";
+    mode.value = params.get("mode") || "";
+    if (!mode.value) mode.value = "";
+    selectTab(params.get("onglet") === "next" ? "next" : "live");
+    function remember() {
+      const state = new URLSearchParams({onglet: tab, mode: mode.value, tri: sort.value});
+      for (const link of root.querySelectorAll(".mc-card")) link.hash = state.toString();
+    }
+    one(".mc-tools").addEventListener("change", remember);
+    one(".mc-tools").addEventListener("click", remember);
+    empty.querySelector("button").addEventListener("click", remember);
+    remember();
+  } else {
+    if (location.hash) one(".mc-back").hash = location.hash;
     render();
-  }));
-  render();
+  }
   setInterval(render, 1000);
   document.addEventListener("visibilitychange", render);
 })();

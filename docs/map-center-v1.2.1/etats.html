@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Center · Maquette hors ligne</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:24px 16px;max-width:900px;background:#111218;color:#f8f8ff;font:16px/1.5 system-ui}
+header{background:#242434 url(../../app/static/map-center.svg) right center/auto 90% no-repeat;border-radius:20px;padding:24px}
+h1,h2,p{margin:0}h1 span{color:#ffd15a}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px;margin-top:24px}
+article{border:1px solid #363746;border-top:4px solid var(--tone);background:#1b1d27;padding:20px;border-radius:16px}
+strong{color:var(--tone);font-size:14px}
+h2{font-size:22px;margin:8px 0}
+p{color:#c1c6d8}
+@media(max-width:680px){header{background-image:none}}
+</style>
+<header><h1>Map <span>Center</span></h1><p>Maquette hors ligne · données fictives</p></header>
+<main>
+<article style="--tone:#7ae7ad"><strong>En cours · Rotation officielle</strong><h2>Vallée verte</h2><p>Fin à 18 h · Horaire communiqué par Supercell</p></article>
+<article style="--tone:#75d8ff"><strong>À venir · Rotation officielle</strong><h2>Îles jumelles</h2><p>Début à 18 h · Horaire communiqué par Supercell</p></article>
+<article style="--tone:#ffd15a"><strong>Estimation · Non officielle</strong><h2>Désert bleu</h2><p>Retour possible vers 20 h d’après les rotations observées. Aucune confirmation de Supercell.</p></article>
+<article style="--tone:#c7c9dc"><strong>Données insuffisantes</strong><h2>Prochaine carte inconnue</h2><p>Il manque des rotations pour identifier un cycle.</p></article>
+<article style="--tone:#ff9e92"><strong>Estimation invalidée</strong><h2>Le cycle a changé</h2><p>La dernière estimation a été retirée. De nouvelles observations sont nécessaires.</p></article>
+</main>
+</html>
