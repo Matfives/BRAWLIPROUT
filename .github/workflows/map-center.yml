@@ -8,6 +8,10 @@ on:
       - "app/sqlite_backup.py"
       - "scripts/brawliprout_backup.py"
       - "scripts/check_rotation_rollback.py"
+      - "scripts/check_rotation_compose.sh"
+      - "compose.yaml"
+      - "compose.prod.yaml"
+      - "compose.discord.yaml"
       - "tests/test_rotation_history.py"
       - "docs/map-center-v1.2.2/**"
       - "app/collection.py"
@@ -94,3 +98,5 @@ jobs:
         run: |
           docker build --tag bstracker-before-rotations before
           sudo python3 -m scripts.check_rotation_rollback
+      - name: Configuration complète et liaison privée Discord sur projet isolé
+        run: bash scripts/check_rotation_compose.sh

@@ -18,3 +18,9 @@ Depuis la racine avec PYTHONPATH=. exécuter `python docs/map-center-v1.2.2/benc
 | 2 h | 1 095 | 183 960 | 42 909 696 | 41,725 | 2,897 | 308,20 |
 
 Ces scénarios bornent uniquement la simulation. Réserver en plus le WAL, les index futurs, révisions, copies temporaires, archives locales et lots chiffrés. Mesurer à nouveau sur le stockage cible après autorisation.
+
+## Correction de la procédure avec Discord · PR #84
+
+Sur Windows, syntaxe des blocs Bash vérifiée sans exécuter les instructions VPS. Les 66 tests de test_map_center, test_rotation_history et test_automated_backup ont réussi. Les chemins ont été recoupés avec les guides du dépôt et les unités systemd versionnées. L’état réel de la machine reste à confirmer par Mathis avant toute opération.
+
+Le [test Compose](../../scripts/check_rotation_compose.sh) du workflow Qualification Map Center vérifie le rendu de la configuration complète avec un .env et deux secrets fictifs. Le nom de production sert uniquement à config. Pour la partie dynamique, un projet temporaire distinct utilise les deux images locales de l’application sans planificateur, des réseaux internes et des conteneurs témoins à la place du bot connecté et de Caddy. Le test exige une réponse HTTP 204 du backend depuis le réseau du bot, la stabilité des identifiants des deux témoins et le retour à l’image antérieure. Il ne valide ni une connexion à Discord ni les secrets de production. Les [contrôles de la PR](https://github.com/Matfives/BRAWLIPROUT/pull/84/checks) font foi pour chaque commit.
