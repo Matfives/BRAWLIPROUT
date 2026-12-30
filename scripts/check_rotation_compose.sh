@@ -79,7 +79,11 @@ services:
     entrypoint: ["sleep", "900"]
     command: []
     healthcheck:
-      disable: true
+      test: ["CMD", "sh", "-ec", "test -s /run/secrets/discord_api && test -s /run/secrets/discord_bot"]
+      interval: 2s
+      timeout: 2s
+      retries: 5
+      start_period: 2s
   caddy:
     image: bstracker-map-center
     entrypoint: ["sleep", "900"]
