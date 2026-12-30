@@ -78,10 +78,12 @@
         : "Mis à jour " + (age ? "il y a " + age + " min" : "à l’instant"));
     }
     const counts = {live: 0, next: 0};
+    const available = new Set();
     let visible = 0;
     for (const {node, start, end, timer, bar} of cards) {
       const state = end <= now ? "expired" : start > now ? "next" : "live";
       if (state !== "expired") counts[state]++;
+      if (state === tab) available.add(node.dataset.mode);
       node.hidden = !!empty && (state !== tab || !!mode.value && mode.value !== node.dataset.mode);
       if (node.hidden) continue;
       visible++;
@@ -103,7 +105,10 @@
     for (const button of tabs) {
       if (button.dataset.tab !== "rank") changeText(button.querySelector("span"), String(counts[button.dataset.tab]));
     }
-    filters.hidden = !counts[tab];
+    filters.hidden = !counts[tab] || (counts[tab] === 1 && !mode.value);
+    for (const option of mode.options) {
+      option.hidden = !!option.value && option.value !== mode.value && !available.has(option.value);
+    }
     empty.hidden = visible > 0;
     if (!visible && tab !== "rank") showEmpty(counts.live + counts.next, counts[tab] > 0);
   }
@@ -115,7 +120,7 @@
       tabs.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === tab)));
       one("#mc-events").hidden = tab === "rank";
       one("#mc-ranked").hidden = tab !== "rank";
-      sort.options[0].text = tab === "next" ? "Début le plus proche" : "Fin la plus proche";
+      sort.options[0].text = tab === "next" ? "Heure de début" : "Heure de fin";
       const field = tab === "next" ? "start" : "end";
       cards.sort((a, b) => sort.value === "name" ? a.name.localeCompare(b.name, "fr") : a[field] - b[field]);
       const grid = one(".mc-grid");

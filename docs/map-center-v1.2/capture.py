@@ -56,6 +56,7 @@ with TemporaryDirectory() as folder, sync_playwright() as pw:
         live.focus()
         page.keyboard.press("Enter")
         assert page.locator(".mc article:visible").count() == 4
+        assert page.locator("#mc-mode option[value=bounty]").get_attribute("hidden") is not None
         capture("rotations", width, 4)
         page.locator("#mc-sort").select_option("name")
         assert page.locator(".mc article:visible h2").first.inner_text() == "Backyard Bowl"
@@ -64,6 +65,7 @@ with TemporaryDirectory() as folder, sync_playwright() as pw:
         page.locator("#mc-sort").select_option("time")
         page.locator("[data-tab=next]").press("Space")
         assert page.get_by_role("link", name="Shooting Star", exact=False).is_visible()
+        assert page.locator(".mc-filters").is_hidden()
         capture("a-venir", width, 1)
         page.locator("[data-tab=rank]").press("Enter")
         assert page.get_by_text("La liste officielle de la saison", exact=False).is_visible()
