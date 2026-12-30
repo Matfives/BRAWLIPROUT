@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from app.battle_types import SHOWDOWN_FORMATS, TROPHY_MODES
 from app.brand import site_brand
 from app.discord_api import router as discord_router
 from app.domain_migration import public_redirect
@@ -791,6 +792,29 @@ def map_center_page(request: Request):
     return templates.TemplateResponse(
         request=request, name="map_center.html", headers={"Cache-Control": "private, no-store"},
         context=map_center.view(path, datetime.now(timezone.utc).timestamp()),
+    )
+
+
+@app.get("/map-center/cartes/{key}", response_class=HTMLResponse)
+def map_center_card(request: Request, key: str):
+    if len(key) > 75:
+        raise HTTPException(404, "Carte indisponible.", headers=NO_STORE)
+    path = map_center.cache_path(request.app.state.collector.archive_path)
+    context = map_center.view(path, datetime.now(timezone.utc).timestamp(), key)
+    cards = context["cards"]
+    if not cards:
+        raise HTTPException(404, "Carte absente du dernier instantané.", headers=NO_STORE)
+
+    card = cards[-1] if cards[0]["status"] == "expired" else cards[0]
+    scope = account_player(request)
+    context.update(card=card, personal_links=bool(scope and scope.tag and not withdrawn(scope.tag)))
+    if card["mode"] in TROPHY_MODES:
+        mode = "showdown" if card["mode"] in SHOWDOWN_FORMATS else card["mode"]
+        params = {"format": SHOWDOWN_FORMATS[card["mode"]]} if card["mode"] in SHOWDOWN_FORMATS else {}
+        url = request.url_for("trophy_mode", mode=mode).path
+        context["trophy_mode_url"] = f"{url}?{urlencode(params)}" if params else url
+    return templates.TemplateResponse(
+        request=request, name="map_center_card.html", context=context, headers=NO_STORE,
     )
 
 

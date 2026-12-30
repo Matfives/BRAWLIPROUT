@@ -31,6 +31,7 @@ def isolated_config(monkeypatch, tmp_path):
     monkeypatch.setenv("BRAWL_PLAYER_TAG", "2abc123")
     monkeypatch.delenv("BRAWL_DB_PATH", raising=False)
     monkeypatch.delenv("BRAWL_COLLECT_INTERVAL_SECONDS", raising=False)
+    monkeypatch.delenv("BRAWL_MAP_CENTER_AUTO_ENABLED", raising=False)
     monkeypatch.delenv("BRAWL_LOCAL_DASHBOARD_ENABLED", raising=False)
     monkeypatch.delenv("BRAWL_SECURE_COOKIES", raising=False)
     monkeypatch.delenv("BRAWL_EMAIL_CODE_SECRET", raising=False)

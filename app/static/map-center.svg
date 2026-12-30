@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 168" fill="none">
+  <defs>
+    <linearGradient id="land" x2="1" y2="1">
+      <stop stop-color="#6c7395"/><stop offset="1" stop-color="#292942"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".3" y2="1">
+      <stop stop-color="#fff194"/><stop offset="1" stop-color="#ffac12"/>
+    </linearGradient>
+    <pattern id="grid" width="48" height="24" patternUnits="userSpaceOnUse">
+      <path d="M0 12 24 0 48 12 24 24Z" stroke="#cbcfff" stroke-opacity=".15"/>
+    </pattern>
+    <g id="wall">
+      <path fill="#8d422d" d="M0 0v15l12 6 12-6V0Z"/>
+      <path fill="#ce6728" d="M0 0v15l12 6V6Z"/>
+      <path fill="url(#gold)" stroke="#ffe8a6" d="M0 0 12-6 24 0 12 6Z"/>
+    </g>
+    <g id="bush">
+      <path fill="#134949" d="m0 0 3-10 5 1 4-6 4 5 5-2 3 12-12 6Z"/>
+      <path fill="#34ac85" d="m0-4 3-10 5 1 4-6 4 5 5-2 3 12-12 6Z"/>
+      <path fill="#8ce499" d="m3-14 5 1 4-6 4 5 5-2-2 7-5-1-3 5-2-5-4 2Z"/>
+    </g>
+    <g id="spark" fill="#ffdf73"><path d="M0-9 2-2 8 0 2 2 0 9-2 2-8 0-2-2Z"/></g>
+  </defs>
+  <path fill="#0b0c19" d="m72 92 180-81 167 78-177 79Z"/>
+  <path fill="#252641" stroke="#797896" d="m72 72 180-60 168 60v12l-180 84L72 84Z"/>
+  <path fill="#353854" d="M72 72v12l168 84v-12Z"/>
+  <path fill="url(#land)" stroke="#9698b4" d="M72 72 240-12 420 72 240 156Z"/>
+  <path fill="url(#grid)" d="M72 72 240-12 420 72 240 156Z"/>
+  <path fill="#1e243b" d="m156 78 48-24 36 18-48 24Zm108 18 48-24 24 12-48 24Z"/>
+  <path fill="#519eda" d="m159 80 45-22 33 16-45 22Zm108 18 45-22 21 10-45 22Z"/>
+  <path stroke="#acf0ff" stroke-width="2" d="m182 82 10-5m13-5 5-2m83 25 7-4"/>
+  <use href="#wall" x="144" y="46"/><use href="#wall" x="156" y="52"/><use href="#wall" x="168" y="58"/>
+  <use href="#wall" x="180" y="52"/><use href="#wall" x="192" y="46"/>
+  <use href="#wall" x="324" y="53"/><use href="#wall" x="336" y="59"/><use href="#wall" x="348" y="65"/>
+  <use href="#bush" x="201" y="34"/><use href="#bush" x="213" y="40"/><use href="#bush" x="225" y="46"/>
+  <use href="#bush" x="107" y="78"/><use href="#bush" x="119" y="84"/><use href="#bush" x="131" y="90"/>
+  <use href="#bush" x="323" y="96"/><use href="#bush" x="311" y="102"/>
+  <path d="M4 123C99 139 58 45 116 61S191 143 242 87Q256 69 282 66" stroke="#fff4be" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 8"/>
+  <use href="#wall" x="228" y="108"/><use href="#wall" x="240" y="114"/><use href="#wall" x="252" y="108"/>
+  <use href="#bush" x="208" y="119"/><use href="#bush" x="222" y="126"/>
+  <ellipse cx="288" cy="66" rx="22" ry="10" stroke="#ffdc64" stroke-width="2" fill="#36283a"/>
+  <path fill="url(#gold)" stroke="#3d2430" stroke-width="4" d="M288 65Q264 42 264 26a24 24 0 0 1 48 0q0 16-24 39Z"/>
+  <circle cx="288" cy="26" r="10" fill="#282236"/>
+  <use href="#spark" x="115" y="29"/><use href="#spark" x="358" y="28"/><use href="#spark" x="381" y="116"/>
+</svg>
