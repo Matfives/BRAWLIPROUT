@@ -4,6 +4,12 @@ on:
     branches: [dev, main]
     paths:
       - "app/map_center.py"
+      - "app/rotation_history.py"
+      - "app/sqlite_backup.py"
+      - "scripts/brawliprout_backup.py"
+      - "scripts/check_rotation_rollback.py"
+      - "tests/test_rotation_history.py"
+      - "docs/map-center-v1.2.2/**"
       - "app/collection.py"
       - "app/api_pause.py"
       - "app/clubs.py"
@@ -30,8 +36,10 @@ jobs:
           python-version: "3.14"
       - name: Fixtures, concurrence et benchmarks
         run: |
+          sudo apt-get update
+          sudo apt-get install -y age
           python -m pip install -r requirements-dev.txt playwright
-          python -m pytest -q tests/test_map_center.py tests/test_auto_collect.py tests/test_primary_collect.py tests/test_clubs.py tests/test_stream_engine.py tests/test_stream_multi.py docs/map-center-v1.2.1/test_lab.py
+          python -m pytest -q tests/test_rotation_history.py tests/test_map_center.py tests/test_auto_collect.py tests/test_primary_collect.py tests/test_clubs.py tests/test_stream_engine.py tests/test_stream_multi.py docs/map-center-v1.2.1/test_lab.py
           PYTHONPATH=. python docs/map-center-v1.2/bench.py
       - name: Chromium et navigation clavier aux quatre largeurs
         run: |
@@ -76,3 +84,13 @@ jobs:
                   finally:
                       server.terminate()
           PY
+      - name: Préparer l’image précédente de dev
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: a27af8846889c8ac837a5a275c915f6ca154068b
+          path: before
+      - name: Chiffrer, restaurer sur volume vierge et revenir à l’image précédente
+        run: |
+          docker build --tag bstracker-before-rotations before
+          sudo python3 -m scripts.check_rotation_rollback
