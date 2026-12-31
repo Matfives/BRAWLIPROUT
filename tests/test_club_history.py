@@ -12,7 +12,16 @@ from app import accounts
 from app.club_history import movements, standings
 from app.club_rankings import cycle, save
 from app.clubs import change, snapshot, utcnow
+from app import rotation_history
+from app.sqlite_backup import (
+    CLUB_RANK_SCHEMA, InvalidBackup, backup_database, prepare_restored_database,
+    verify_database, verify_rotations,
+)
+from scripts import brawliprout_backup as backups
+from test_automated_backup import PLAN, WHEN, read_database, source_database
 from test_clubs import PASSWORD, sample
+from test_encrypted_backup import age_keys, sealed_bundle
+from test_rotation_history import populate
 
 
 def test_roster_history():
@@ -98,24 +107,103 @@ def test_local_views(archive_path, client_factory):
             Path(os.environ["CLUB_OUT"], name + ".html").write_text(page.text, encoding="utf8")
 
 
-def test_backup_gate(archive_path, tmp_path, collector_factory, monkeypatch):
-    from app.battle_archive import save_battles
-    from app.club_rankings import run
-    from app.sqlite_backup import InvalidBackup, backup_database, verify_database
+def add_rankings(path):
+    save(path, "FR", 123, "ok", [("#ABC", 1, 1500000), ("#XYZ", 2, 1490000)])
+    save(path, "global", 123, "ok", [("#ABC", 7, 1500000)])
+    save(path, "FR", 456, "error", [])
+
+
+@pytest.mark.parametrize("has_rankings", [False, True])
+@pytest.mark.parametrize("rotations", [False, True])
+def test_encrypted_quarantine_round_trip(tmp_path, source_database, age_keys, has_rankings, rotations):
+    source, session, _ = source_database
+    if has_rankings:
+        add_rankings(source.path)
+    if rotations:
+        original = rotation_history.history_path(source.path)
+        with closing(rotation_history.connect(original)) as db:
+            populate(db)
+
+        def copy_rotations(output):
+            backup_database(original, output)
+            return True
+
+        source.snapshot_rotations = copy_rotations
+
+    identity, recipient = age_keys[0]
+    root = tmp_path / "archives"
+    [plain] = backups.create_backup(root, "pre-deploy", PLAN, source, now=WHEN, age_recipient=recipient)
+    sealed = sealed_bundle(root, plain)
+    sealed.verify_digest()
+    recovered = backups.recover_backup(sealed.archive, identity, tmp_path / "recovery", reserve=1, timeout=30)
+    # recover_backup neutralise déjà les accès. Vérifier aussi la seconde préparation
+    # effectuée par restore_backup avant le transfert sur un volume vide.
+    class EmptyVolume:
+        def restore(self, snapshot, *, quarantine, min_free_bytes):
+            assert quarantine and min_free_bytes == 1
+            directory = tmp_path / "isolated"
+            directory.mkdir()
+            for name in (backups.SQLITE_NAME, backups.ROTATIONS):
+                if snapshot.with_name(name).exists():
+                    backup_database(snapshot.with_name(name), directory / name)
+            return directory
+
+    volume = backups.restore_backup(root, recovered, EmptyVolume(), min_free_bytes=1, quarantine=True)
+    restored = volume / backups.SQLITE_NAME
+    verify_database(restored, quarantine=True)
+    assert accounts.read_account(source.path, session) and not accounts.read_account(restored, session)
+    assert read_database(restored, "SELECT favorite,tracking FROM club_preferences") == [(1, 0)]
+    assert read_database(source.path, "SELECT favorite,tracking FROM club_preferences") == [(1, 1)]
+    for table in CLUB_RANK_SCHEMA:
+        if has_rankings:
+            query = f"SELECT * FROM {table} ORDER BY 1,2,3"
+            assert read_database(restored, query) == read_database(source.path, query)
+        else:
+            assert not read_database(restored, f"PRAGMA table_info({table})")
+    other = volume / backups.ROTATIONS
+    assert other.exists() == rotations
+    if rotations:
+        verify_rotations(other)
+        for table in ("occurrence", "revision", "coverage"):
+            query = f"SELECT * FROM {table} ORDER BY 1,2"
+            assert read_database(other, query) == read_database(original, query)
+
+
+@pytest.mark.parametrize("ddl", [
+    "DROP TABLE club_rank_runs",
+    "DROP TABLE club_rank_points",
+    "ALTER TABLE club_rank_runs ADD COLUMN extra TEXT",
+    "ALTER TABLE club_rank_points ADD COLUMN extra TEXT",
+    "DROP TABLE club_rank_runs; CREATE VIEW club_rank_runs AS SELECT 1",
+    "DROP TABLE club_rank_points; " + CLUB_RANK_SCHEMA["club_rank_points"].replace("rank INTEGER", "rank TEXT"),
+    "DROP TABLE club_rank_points; " + CLUB_RANK_SCHEMA["club_rank_points"].replace("tag, zone", "zone, tag"),
+    "DROP TABLE club_rank_runs; " + CLUB_RANK_SCHEMA["club_rank_runs"].replace(" WITHOUT ROWID", ""),
+    "DROP TABLE club_rank_runs; " + CLUB_RANK_SCHEMA["club_rank_runs"].replace("state TEXT NOT NULL", "state TEXT"),
+])
+def test_invalid_rank_schema_fails_before_changes(source_database, ddl):
+    source, session, _ = source_database
+    add_rankings(source.path)
+    with closing(sqlite3.connect(source.path)) as db, db:
+        db.executescript(ddl)
+    with pytest.raises(InvalidBackup):
+        verify_database(source.path)
+    with pytest.raises(InvalidBackup):
+        prepare_restored_database(source.path, quarantine=True)
+    assert accounts.read_account(source.path, session)
+
+
+def test_scheduler_checks_quarantine_and_live_schema(collector_factory, monkeypatch, archive_path):
+    from app import club_rankings, sqlite_backup
 
     collector, calls = collector_factory()
-    monkeypatch.setenv("BRAWL_CLUB_RANK_ENABLED", "1")
-    asyncio.run(asyncio.wait_for(run(collector.clubs), timeout=2))
+    club_rankings.check_restore_support()
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite_backup, "APPLICATION_TABLES", sqlite_backup.APPLICATION_TABLES - {"club_rank_runs"})
+        with pytest.raises(InvalidBackup):
+            club_rankings.check_restore_support()
+    with closing(sqlite3.connect(archive_path)) as db:
+        db.execute(CLUB_RANK_SCHEMA["club_rank_runs"])
+    with pytest.raises(InvalidBackup):
+        asyncio.run(cycle(collector.clubs))
     assert not calls
-    accounts.create_account(archive_path, "Capitaine", PASSWORD)
-    save_battles(archive_path, "#ABC0", [])
-    verify_database(archive_path, quarantine=True)
-    save(archive_path, "FR", 123, "ok", [("#ABC", 1, 1500000)])
-    copy = tmp_path / "clubs.sqlite3"
-    backup_database(archive_path, copy)
-    verify_database(copy)
-    with closing(sqlite3.connect(copy)) as db:
-        assert db.execute("SELECT * FROM club_rank_points").fetchone() == ("#ABC", "FR", 123, 1, 1500000)
-    # À remplacer par un aller-retour en quarantaine après validation du schéma.
-    with pytest.raises(InvalidBackup, match="non reconnue"):
-        verify_database(copy, quarantine=True)
+    assert not read_database(archive_path, "PRAGMA table_info(club_rank_points)")

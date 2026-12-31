@@ -8,21 +8,12 @@ from urllib.parse import urlencode
 
 from app.brawl_api import BrawlAPIError, BrawlClient
 from app.api_pause import writer_lock
-from app.sqlite_backup import APPLICATION_TABLES
+from app.sqlite_backup import (
+    CLUB_RANK_SCHEMA as SCHEMA, InvalidBackup, open_read_only, verify_club_rank_schema, verify_quarantine_schema,
+)
 from app.clubs import option, utcnow
 from app.config import ConfigurationError, Settings, load_automatic_config, normalize_tag
 
-SCHEMA = {
-    "club_rank_runs": """CREATE TABLE club_rank_runs (
-        zone TEXT NOT NULL, stamp INTEGER NOT NULL, state TEXT NOT NULL,
-        PRIMARY KEY(zone, stamp)
-    ) WITHOUT ROWID""",
-    "club_rank_points": """CREATE TABLE club_rank_points (
-        tag TEXT NOT NULL, zone TEXT NOT NULL, stamp INTEGER NOT NULL,
-        rank INTEGER NOT NULL, trophies INTEGER NOT NULL,
-        PRIMARY KEY(tag, zone, stamp)
-    ) WITHOUT ROWID""",
-}
 ZONES = {"FR": "France", "global": "Monde"}
 
 
@@ -33,8 +24,9 @@ def interval():
 def save(path, zone, stamp, state, rows):
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        for sql in SCHEMA.values():
-            db.execute(sql.replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS "))
+        if not verify_club_rank_schema(db):
+            for sql in SCHEMA.values():
+                db.execute(sql)
         db.execute("INSERT INTO club_rank_runs VALUES(?,?,?)", (zone, stamp, state))
         db.executemany("INSERT INTO club_rank_points VALUES(?,?,?,?,?)",
                        ((tag, zone, stamp, rank, trophies) for tag, rank, trophies in rows))
@@ -78,8 +70,8 @@ async def top(api, zone, pause):
 def due(path, stamp):
     if not path.is_file():
         return True
-    with closing(sqlite3.connect(path)) as db:
-        if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='club_rank_runs'").fetchone():
+    with closing(open_read_only(path)) as db:
+        if not verify_club_rank_schema(db):
             return True
         last = db.execute("SELECT max(stamp) FROM club_rank_runs WHERE zone='FR'").fetchone()[0]
         return last is None or stamp - last >= interval()
@@ -106,16 +98,25 @@ async def cycle(service):
                 await asyncio.to_thread(save, service.path, zone, stamp, state, rows)
 
 
+def check_restore_support():
+    # Tester le véritable validateur embarqué sans écrire dans la base applicative.
+    with closing(sqlite3.connect(":memory:")) as db:
+        for sql in SCHEMA.values():
+            db.execute(sql)
+        verify_quarantine_schema(db)
+
+
 async def run(service):
     while True:
         try:
             if option("RANK_ENABLED", 0, 0) == 1:
-                if not SCHEMA.keys() <= APPLICATION_TABLES:
-                    logging.getLogger(__name__).error("Classements bloqués : restauration non validée")
-                    return
+                check_restore_support()
                 with writer_lock(service.path.with_suffix(".rankings.lock")) as acquired:
                     if acquired:
                         await cycle(service)
+        except InvalidBackup:
+            logging.getLogger(__name__).error("Classements bloqués : schéma de restauration incompatible")
+            return
         except (ConfigurationError, sqlite3.Error, OSError):
             logging.getLogger(__name__).warning("Classements clubs indisponibles")
         await asyncio.sleep(interval())
