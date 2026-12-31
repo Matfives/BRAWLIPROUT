@@ -13,11 +13,13 @@ from app.battle_time import parse_battle_time
 from app.battle_types import grouped_trophy_mode
 from app.brawler_catalog import brawler_name_key
 from app.config import withdrawn, ConfigurationError, normalize_tag
+from app.daily import DAILY, calendar_day
 from app.ranked_history import RankedHistory, read_ranked_history
 from app.presentation import as_dict, battle_mode, integer_or_none, present_mode, text_or
 
 RANKED_PERIODS = {
     "all": ("Tout l’historique", None),
+    **DAILY,
     "7": ("7 jours", 7),
     "30": ("30 jours", 30),
 }
@@ -92,19 +94,20 @@ def read_ranked_report(
     *,
     comparison_sort: str = "volume",
     page: int = 1,
-    now: datetime | None = None,
+    day=None, now: datetime | None = None,
 ) -> RankedReport:
     """Construit choix, bilan, comparaison et lignes récentes depuis la même lecture SQLite."""
     player_tag = normalize_tag(player_tag)
-    items = read_ranked_battles(path, player_tag, limit=None)
+    day = day or calendar_day(filters.period, now=now)
+    items = read_ranked_battles(path, player_tag, limit=None, window=day.window if day else None)
     return summarize_entries(items, player_tag, filters, comparison_sort=comparison_sort, page=page,
-                             now=now, history_path=path)
+                             now=now, day=day, history_path=path)
 
 
 def summarize_entries(
     items: list[dict], player_tag: str, filters: RankedFilters, *,
     comparison_sort: str = "volume", page: int = 1,
-    now: datetime | None = None, history_path: Path | None = None, trophy_modes: bool = False,
+    day=None, now: datetime | None = None, history_path: Path | None = None, trophy_modes: bool = False,
 ) -> RankedReport:
     """Agrège aussi une sélection calendaire déjà bornée, sans relire le journal."""
     modes: dict[str, str] = {}
@@ -136,6 +139,9 @@ def summarize_entries(
     now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     days = RANKED_PERIODS.get(filters.period, RANKED_PERIODS["all"])[1]
     cutoff = now_utc - timedelta(days=days) if days is not None else None
+    day = day or calendar_day(filters.period, now=now)
+    if day:
+        cutoff, now_utc = day.window
     counts: Counter[str] = Counter()
     brawler_counts: dict[str, Counter[str]] = defaultdict(Counter)
     teammate_counts: dict[str, Counter[str]] = defaultdict(Counter)
@@ -222,7 +228,7 @@ def summarize_entries(
     current_page = min(max(1, page), page_count)
     start = (current_page - 1) * RANKED_HISTORY_LIMIT
     return RankedReport(
-        history=read_ranked_history(history_path, player_tag, cutoff) if history_path else RankedHistory(),
+        history=read_ranked_history(history_path, player_tag, cutoff, day=day) if history_path else RankedHistory(),
         archive_has_ranked=bool(items),
         totals=RankedTotals.from_counts(counts),
         recent=[visible_entry(item) for item in matching[start:start + RANKED_HISTORY_LIMIT]],

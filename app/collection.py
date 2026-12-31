@@ -16,11 +16,13 @@ import httpx
 
 from app.account_prestige_trophies import save_account_prestige_trophies
 from app.accounts import read_primary_tags
+from app.api_pause import ApiPause
 from app.battle_archive import ArchiveWrite, save_battles
 from app.brawl_api import BrawlAPIError, BrawlClient
-from app.config import ConfigurationError, Settings, load_automatic_config, withdrawn
+from app.config import ConfigurationError, Settings, load_automatic_config, map_center_auto_enabled, withdrawn
 from app.clubs import ClubService
 from app.collection_metrics import CollectionMetrics, Cycle
+from app.map_center import cache_path, refresh_automatically
 from app.prestige_goals import mark_reached_goals
 from app.ranked_history import save_ranked_profile
 from app.stream_engine import StreamingEngine
@@ -69,10 +71,12 @@ def log_collection(origin: Origin, profile_status: str, journal_status: str, *, 
     )
 
 
-async def _fetch_section(coroutine):
+async def _fetch_section(coroutine, on_limit):
     try:
         return await coroutine, None
     except BrawlAPIError as error:
+        if error.status_code == 429:
+            on_limit(error.retry_after)
         return None, error
     except Exception:
         # Une erreur de transport inattendue ne doit ni exposer ses en-têtes,
@@ -111,7 +115,8 @@ class Collector:
         self._slots = asyncio.Semaphore(4)
         self._pace = asyncio.Lock()
         self._next_request = 0.0
-        self.clubs = ClubService(archive_path, client_factory, self.metrics)
+        self.api_pause = ApiPause(cache_path(archive_path).with_suffix(".api.pause"), lambda: self.timer())
+        self.clubs = ClubService(archive_path, client_factory, self.metrics, self.api_pause)
 
     def is_collecting(self, player_tag: str) -> bool:
         return player_tag in self._in_flight
@@ -132,7 +137,7 @@ class Collector:
 
     @property
     def cooldown(self):
-        return max(0, self.resume_at - self.timer())
+        return max(self.api_pause.remaining(), self.resume_at - self.timer())
 
     def can_stream(self):
         # Deux places restent disponibles pour le cycle normal et les consultations.
@@ -216,8 +221,18 @@ class Collector:
                     return CollectionResult(profile_error="Session terminée.")
                 async with self._client_factory() as client:
                     api = BrawlClient(client, settings, partial(self.metrics.record_api, origin))
+                    limited = False
+
+                    def on_limit(delay):
+                        # Publier le 429 sans attendre la seconde réponse du même joueur.
+                        nonlocal limited
+                        if not limited:
+                            self.backoff = min(8, self.backoff + 1)
+                            limited = True
+                        self.api_pause.defer(delay or min(900, self.retry_base * 2**(self.backoff-1)))
+
                     (profile, profile_error), (items, battles_error) = await asyncio.gather(
-                        _fetch_section(api.profile()), _fetch_section(api.battlelog())
+                        _fetch_section(api.profile(), on_limit), _fetch_section(api.battlelog(), on_limit)
                     )
             result = CollectionResult(
                 profile=profile, profile_error=str(profile_error) if profile_error else None,
@@ -229,11 +244,7 @@ class Collector:
                     default=None,
                 ),
             )
-            if result.retry_after is not None:
-                self.backoff = min(8, self.backoff + 1)
-                delay = result.retry_after or min(900, self.retry_base * 2**(self.backoff-1))
-                self.resume_at = max(self.resume_at, self.timer() + delay)
-            elif not self.cooldown and profile is not None and items is not None:
+            if not self.cooldown and profile is not None and items is not None:
                 self.backoff = 0
             if profile is not None or items is not None:
                 result.fetched_at = datetime.now(timezone.utc)
@@ -361,6 +372,11 @@ async def _collect_cycle(collector: Collector, interval_seconds: float) -> float
         if result.retry_after is not None:
             pause = result.retry_after or collector.cooldown
             LOGGER.info("Limite Supercell pour %s | attente d’au moins %g s", tag, pause)
+    if (map_center_auto_enabled() and not pause and not collector.cooldown
+            and not collector._in_flight and not collector.clubs.lock.locked()):
+        async with collector._slots:
+            if not collector.cooldown and not collector._in_flight:
+                await _finish_archive_write(refresh_automatically, collector.archive_path, token, collector.api_pause)
     return max(interval_seconds, pause)
 
 

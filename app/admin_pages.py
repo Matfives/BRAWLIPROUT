@@ -210,6 +210,8 @@ def admin_router(templates) -> APIRouter:
         if section == 'tracking':
             data = await _read_stats(read_overview, collector.archive_path, now)
             data['club_counts'] = await asyncio.to_thread(club_admin, collector.archive_path)
+            from app.map_center import monitoring
+            data['rotations'] = await asyncio.to_thread(monitoring, collector)
             data['club_service'] = collector.clubs
             data.update(_tracked_state(collector, data['tags'], now))
         elif section == 'donnees':

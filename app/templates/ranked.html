@@ -33,10 +33,10 @@
       {{ game_icon(cached_icon(request, player_scope.tag), "Joueur", 68) }}
       <div class="rank-level">
         {% if ux_v2 %}{% include 'ux/ring.html' %}{% else %}{{ game_icon(emblem, rank or "?", 68) }}{% endif %}
-        <div><small>Rang actuel · ELO global</small><strong>{{ rank or 'Rang indisponible' }}</strong></div>
+        <div><small>{{ 'Dernier rang de la journée' if rush_day else 'Rang actuel · ELO global' }}</small><strong>{{ rank or 'Rang indisponible' }}</strong></div>
       </div>
       <div><strong>{{ history.elo | format_number ~ ' ELO' if history.elo is not none else 'ELO indisponible' }}</strong>
-        {% if history.observed_at %}<small>Relevé du {{ history.observed_at | paris_datetime }}</small>{% endif %}
+        {% if history.observed_at %}<small>{{ 'Relevé à ' ~ rush_day.stamp(history.observed_at) if rush_day else 'Relevé du ' ~ (history.observed_at | paris_datetime) }}</small>{% endif %}
       </div>
     </section>
   {% endif %}
@@ -97,11 +97,14 @@
   </section>
 
   {% endif %}
+  {% if rush_day %}
+  <p class="comparison-hint">Variation ELO · {% if history.delta is not none %}<strong>{{ '%+d'|format(history.delta) }}</strong> · {{ rush_day.stamp(history.points[0].recorded_at) }} – {{ rush_day.stamp(history.observed_at) }}{% else %}— · Deux relevés complets d’une même saison confirmée sont nécessaires.{% endif %}</p>
+  {% endif %}
   {% if chart and chart.points | length > 1 %}
   <section class="history chart-panel" aria-labelledby="elo-title">
     <h2 id="elo-title">Évolution de l’ELO</h2>
     <p class="comparison-hint">Relevés du profil sur la période choisie, tous brawlers, modes, cartes et coéquipiers confondus.</p>
-    {% if history.season_breaks %}<p class="comparison-hint">La courbe s’interrompt à chaque changement de saison confirmé.</p>{% endif %}
+    {% if history.season_breaks %}<p class="comparison-hint">La courbe s’interrompt si la saison change ou reste inconnue.</p>{% endif %}
     {% set chart_title = 'Évolution de l’ELO' %}
     {% set chart_unit = 'ELO' %}
     {% set chart_gap_label = 'ELO indisponible' %}
@@ -138,7 +141,7 @@
       {% if report.page < report.page_count %}<a href="{{ ranked_url }}?{{ dict(ranked_query, page=report.page + 1) | urlencode }}#ranked-recent">Suivante</a>{% endif %}
     </nav>
     {% endif %}
-    <div class="history-meta"><span>Heures affichées en Europe/Paris</span></div>
+    <div class="history-meta"><span>Heures affichées en {{ rush_day.zone.key if rush_day else "Europe/Paris" }}</span></div>
     {% else %}
     <div class="empty-state"><p>Aucune entrée classée avec ce coéquipier pour ces filtres.</p></div>
     {% endif %}
@@ -150,7 +153,7 @@
     <h2>Aucune entrée classée ne correspond aux filtres</h2>
     <p>Modifie les sélections ou réinitialise les filtres.</p>
     {% else %}
-    <h2>Aucune entrée classée reconnue dans l’archive</h2>
+    <h2>Aucune entrée classée reconnue {{ "sur cette journée" if rush_day else "dans l’archive" }}</h2>
     {% if not public_stats_tag %}
     <p>Après une partie en mode Classé, clique sur « Actualiser » depuis ton tableau de bord.</p>
     {% endif %}

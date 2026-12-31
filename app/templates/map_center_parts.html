@@ -1,0 +1,26 @@
+{% macro picture(card, lazy=true) -%}
+<div class="mc-picture">
+  {% if card.preview %}<img {% if lazy %}loading="lazy"{% endif %} src="/cartes/apercu/{{ card.preview.image }}.webp" alt="Plan de {{ card.name }}">{% endif %}
+  <span {% if card.preview %}hidden{% endif %}>Aperçu indisponible</span>
+</div>
+{%- endmacro %}
+{% macro mode(card) -%}
+<div class="mc-mode">{% if card.icon %}<img src="/static/mode-icons/{{ card.icon }}.webp" alt="">{% endif %}{{ card.label }}</div>
+{%- endmacro %}
+{% macro schedule(card) -%}
+<div class="mc-countdown">
+  <strong class="mc-timer">{{ {'live':'En cours','next':'À venir','expired':'Expiré'}[card.status] }}</strong>
+  <progress max="1" aria-label="Durée écoulée" hidden></progress>
+</div>
+<div class="mc-hours">
+  <time datetime="{{ card.start }}">Début · {{ card.start_utc }}</time>
+  <time datetime="{{ card.end }}">Fin · {{ card.end_utc }}</time>
+</div>
+{%- endmacro %}
+{% macro freshness(updated, now, ttl, error, updated_iso, updated_utc) -%}
+{% if updated %}<small id="mc-age">
+  {{ "Données anciennes" if now - updated >= ttl else "Dernière mise à jour" }}
+  <time datetime="{{ updated_iso }}">{{ updated_utc }}</time>
+</small>{% endif %}
+{% if error %}<p role="status" class="mc-error">Mise à jour impossible.{% if updated %} Dernières données connues.{% endif %}</p>{% endif %}
+{%- endmacro %}

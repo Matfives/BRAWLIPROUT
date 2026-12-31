@@ -13,6 +13,10 @@
   {{ metric('Tags sans résultat daté connu', unknown) }}
 </dl>
 <p>Une recherche ou un favori ne rend pas un tag éligible aux cycles. Le dernier résultat en mémoire peut provenir d’un cycle, d’une actualisation ou d’une recherche. Une réussite est considérée ancienne après deux fois le délai configuré.</p>
+<h3>Map Center · Rotations</h3>
+<dl class="admin-metrics">
+  {% for label, value in rotations.items() %}{{ metric(label, value) }}{% endfor %}
+</dl>
 <h3>Ordonnanceur du processus</h3>
 <dl class="admin-metrics">
   {{ metric('État', 'Collecte en cours' if metrics.active else 'En attente' if metrics.running else 'Arrêté') }}

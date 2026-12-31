@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "map_center_parts.html" import picture, mode, schedule, freshness %}
+{% block title %}Map Center · {{ site_brand.name }}{% endblock %}
+{% block page_scripts %}
+<link rel="stylesheet" href="/static/map-center.css">
+<script defer src="/static/map-center.js"></script>
+{% endblock %}
+{% block content %}
+<section class="mc" data-now="{{ now }}" data-updated="{{ updated }}" data-ttl="{{ ttl }}">
+  <header class="mc-head">
+    <h1>Map <span>Center</span></h1>
+    <p>Cartes et horaires des rotations officielles</p>
+    {{ freshness(updated, now, ttl, error, updated_iso, updated_utc) }}
+  </header>
+  <div class="mc-tools" hidden>
+    <div class="mc-tabs" role="group" aria-label="Rotations">
+      {% for key, label in [('live','En cours'),('next','À venir'),('rank','Classé')] %}
+      <button type="button" data-tab="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}"
+              aria-controls="{{ 'mc-ranked' if key == 'rank' else 'mc-events' }}">
+        {{ label }}{% if key != 'rank' %}<span></span>{% else %}{{ icon('trophy',16) }}{% endif %}
+      </button>
+      {% endfor %}
+    </div>
+    <div class="mc-filters" hidden>
+      <select aria-label="Filtrer par mode" id="mc-mode">
+        <option value="">Tous les modes</option>
+        {% for card in cards|sort(attribute='label')|unique(attribute='mode') %}
+        <option value="{{ card.mode }}">{{ card.label }}</option>
+        {% endfor %}
+      </select>
+      <select aria-label="Trier les cartes" id="mc-sort">
+        <option value="time">Heure de fin</option>
+        <option value="name">Carte de A à Z</option>
+      </select>
+    </div>
+  </div>
+  <div id="mc-events">
+    <div class="mc-grid">
+      {% for card in cards %}
+      <article data-start="{{ card.start }}" data-end="{{ card.end }}" data-mode="{{ card.mode }}">
+        <a class="mc-card" href="{{ request.url_for('map_center_card', key=card.key).path }}">
+          {{ picture(card) }}
+          <div class="mc-info">
+            {{ mode(card) }}
+            <h2>{{ card.name }}</h2>
+            {{ schedule(card) }}
+          </div>
+        </a>
+      </article>
+      {% endfor %}
+    </div>
+    <section id="mc-empty" class="mc-blank" role="status" data-error="{{ 1 if error else 0 }}" {% if cards %}hidden{% endif %}>
+      {{ icon('clock',32) }}
+      <h2>{{ 'Rotations indisponibles.' if error and not updated else 'Rotations expirées.' if updated else 'Aucune rotation reçue.' }}</h2>
+      <p>Les cartes et leurs horaires apparaîtront ici dès la première mise à jour.</p>
+      <button type="button" hidden>Voir tous les modes</button>
+    </section>
+  </div>
+  <section id="mc-ranked" class="mc-blank" hidden>
+    {{ icon('trophy',32) }}<h2>Cartes classées</h2>
+    <p>La liste officielle de la saison n’est pas disponible. Consulte le mode Classé dans le jeu pour vérifier les cartes.</p>
+  </section>
+</section>
+{% endblock %}

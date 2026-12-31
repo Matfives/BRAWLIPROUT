@@ -50,6 +50,8 @@ class BrawlClient:
     async def _get(self, path: str) -> dict:
         started = monotonic()
         endpoint = "battlelog" if path.endswith("/battlelog") else "profil"
+        if path.startswith("rankings/"):
+            endpoint = "classement clubs"
         if path.startswith("clubs/"):
             endpoint = "club"
         try:

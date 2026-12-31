@@ -136,8 +136,8 @@ def _iter_matching_battles(
     criteria = "player_tag = ?"
     parameters = (player_tag,)
     if window is not None:
-        criteria += " AND battle_time BETWEEN ? AND ?"
-        parameters += tuple(date.astimezone(timezone.utc).isoformat(timespec="microseconds") for date in window)
+        criteria += " AND battle_key BETWEEN ? AND ?"
+        parameters += tuple("time:" + date.astimezone(timezone.utc).isoformat(timespec="microseconds") for date in window)
     uri = path.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as connection:
         try:
@@ -171,12 +171,12 @@ def _brawler_names(brawler_id: int, brawler_name: str) -> set[str]:
 
 
 def _iter_brawler_battles(
-    path: Path, player_tag: str, brawler_id: int, brawler_name: str, *, limit: int | None
+    path: Path, player_tag: str, brawler_id: int, brawler_name: str, *, limit: int | None, window=None
 ) -> Generator[dict, None, None]:
     player_tag = normalize_tag(player_tag)
     names = _brawler_names(brawler_id, brawler_name)
     return _iter_matching_battles(
-        path, player_tag, lambda item: _played_brawler(item, player_tag, brawler_id, names), limit=limit
+        path, player_tag, lambda item: _played_brawler(item, player_tag, brawler_id, names), limit=limit, window=window
     )
 
 
@@ -188,12 +188,12 @@ def read_brawler_battles(
 
 
 def read_brawler_battle_summary(
-    path: Path, player_tag: str, brawler_id: int, brawler_name: str = ""
+    path: Path, player_tag: str, brawler_id: int, brawler_name: str = "", *, window=None
 ) -> tuple[int, list[dict]]:
     """Lit le total à trophées et les dix derniers matchs du brawler dans la même archive."""
     trophy_count = 0
     recent = []
-    with closing(_iter_brawler_battles(path, player_tag, brawler_id, brawler_name, limit=None)) as matches:
+    with closing(_iter_brawler_battles(path, player_tag, brawler_id, brawler_name, limit=None, window=window)) as matches:
         for item in matches:
             if len(recent) < BRAWLER_HISTORY_LIMIT:
                 recent.append(item)
@@ -209,15 +209,15 @@ def _is_ranked_battle(item: dict) -> bool:
 
 
 def read_ranked_battles(
-    path: Path, player_tag: str, *, limit: int | None = RANKED_HISTORY_LIMIT
+    path: Path, player_tag: str, *, limit: int | None = RANKED_HISTORY_LIMIT, window=None
 ) -> list[dict]:
     """Lit les entrées classées de la plus récente à la plus ancienne."""
-    return list(_iter_matching_battles(path, normalize_tag(player_tag), _is_ranked_battle, limit=limit))
+    return list(_iter_matching_battles(path, normalize_tag(player_tag), _is_ranked_battle, limit=limit, window=window))
 
 
-def iter_trophy_battles(path: Path, player_tag: str) -> Generator[dict, None, None]:
+def iter_trophy_battles(path: Path, player_tag: str, *, window=None) -> Generator[dict, None, None]:
     """Évite de conserver les objets JSON une fois leurs indicateurs extraits."""
-    return _iter_matching_battles(path, normalize_tag(player_tag), is_trophy_battle, limit=None)
+    return _iter_matching_battles(path, normalize_tag(player_tag), is_trophy_battle, limit=None, window=window)
 
 
 def read_trophy_battles(path: Path, player_tag: str) -> list[dict]:

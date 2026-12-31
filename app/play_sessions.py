@@ -217,13 +217,13 @@ def _detail_group(db, tag, now, key):
     raise LookupError
 
 
-def report(path, tag, *, days=30, kind="", page=1, keys=(), now=None, deadline=None):
+def report(path, tag, *, days=30, day=None, kind="", page=1, keys=(), now=None, deadline=None):
     """Le serveur appelant doit autoriser le tag. Même instantané pour les comparaisons."""
     tag = normalize_tag(tag)
     if withdrawn(tag) or len(keys) > 2 or len(set(keys)) != len(keys):
         raise LookupError
     now = now or datetime.now(timezone.utc)
-    cutoff = now - timedelta(days=days) if days else None
+    cutoff = day.start if day else now - timedelta(days=days) if days else None
     sessions = []
     missing = 0
     if path.exists():
@@ -246,6 +246,8 @@ def report(path, tag, *, days=30, kind="", page=1, keys=(), now=None, deadline=N
                     # Période appliquée à la fin, jamais au milieu d'une session.
                     if cutoff and group[0].time < cutoff:
                         break
+                    if day and group[0].time > day.end:
+                        continue
                     session = _summary(group[::-1], observations)
                     if not kind or session["kind"] == kind:
                         sessions.append(session)

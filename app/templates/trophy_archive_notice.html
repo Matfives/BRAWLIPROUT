@@ -1,3 +1,4 @@
+{% include 'day_note.html' %}
 {% if config_error %}
   <div class="notice" role="status">{{ icon('alert') }}<div><strong>Tag joueur indisponible</strong><p>{{ config_error }}</p></div></div>
 {% elif archive_error and public_stats_tag %}

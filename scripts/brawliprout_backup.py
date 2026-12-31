@@ -15,7 +15,7 @@ import stat
 import subprocess
 import sys
 import zlib
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -24,7 +24,7 @@ from time import monotonic
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from app.sqlite_backup import InvalidBackup, prepare_restored_database, verify_database
+from app.sqlite_backup import InvalidBackup, prepare_restored_database, verify_database, verify_rotations
 
 TIERS = ("daily", "weekly", "pre-deploy")
 STAMP = "brawliprout-%Y-%m-%d_%H-%M-%S.%fZ"
@@ -205,17 +205,74 @@ def write_checksum(bundle: Bundle) -> None:
     sync_directory(bundle.directory)
 
 
+ROTATIONS = "rotations.sqlite3"
+MAGIC = b"BSTracker/2\n"
+
+
+def manifest(paths):
+    return {"format": 2, "files": [
+        {"name": file.name, "version": version, "size": file.stat().st_size, "sha256": digest(file)}
+        for file, version in zip(paths, (0, 1), strict=True)
+    ]}
+
+
+def read_pair(data, destination, budget):
+    # Noms et ordre imposés localement. Aucune extraction de chemin fourni.
+    try:
+        meta = json.loads(data.readline(4096))
+        files = meta["files"]
+        if meta["format"] != 2 or not isinstance(files, list) or len(files) != 2:
+            raise ValueError
+        for item, name, version in zip(files, (SQLITE_NAME, ROTATIONS), (0, 1)):
+            size = item["size"]
+            if (item["name"] != name or item["version"] != version
+                    or type(size) is not int or size <= 0):
+                raise ValueError
+            budget -= size
+            if budget < 0:
+                raise BackupError("Espace disque insuffisant pour les deux bases.", 73)
+            checksum = hashlib.sha256()
+            with (private_file(destination.with_name(name)) if destination else nullcontext()) as output:
+                while size:
+                    chunk = data.read(min(BLOCK_SIZE, size))
+                    if not chunk:
+                        raise ValueError
+                    checksum.update(chunk)
+                    if output:
+                        output.write(chunk)
+                    size -= len(chunk)
+            if checksum.hexdigest() != item["sha256"]:
+                raise ValueError
+        if data.read(1):
+            raise ValueError
+        return meta
+    except (ValueError, KeyError, TypeError, RecursionError):
+        raise InvalidBackup("Manifeste ou contenu du lot incompatible.") from None
+
+
 def compress_snapshot(snapshot: Path, directory: Path, now: datetime) -> Bundle:
     bundle = Bundle(directory, now)
     directory.mkdir(mode=0o700)
-    original_digest = digest(snapshot)
+    other = snapshot.with_name(ROTATIONS)
+    paths = (snapshot, other)
+    header = manifest(paths) if other.is_file() else None
+    original_digest = None if header else digest(snapshot)
     with snapshot.open("rb") as source, private_file(bundle.archive) as target:
         with gzip.GzipFile(filename="", fileobj=target, mode="wb", compresslevel=6, mtime=0) as compressed:
+            if header:
+                compressed.write(MAGIC + json.dumps(header).encode("ascii") + b"\n")
             shutil.copyfileobj(source, compressed, length=BLOCK_SIZE)
+            if header:
+                with other.open("rb") as second:
+                    shutil.copyfileobj(second, compressed, length=BLOCK_SIZE)
         target.flush()
         os.fsync(target.fileno())
     with gzip.open(bundle.archive, "rb") as restored:
-        if hashlib.file_digest(restored, "sha256").hexdigest() != original_digest:
+        if header:
+            if restored.read(len(MAGIC)) != MAGIC or read_pair(restored, None, sum(
+                    item["size"] for item in header["files"])) != header:
+                raise InvalidBackup("Échec du contrôle du lot double.")
+        elif hashlib.file_digest(restored, "sha256").hexdigest() != original_digest:
             raise InvalidBackup("Le flux gzip ne correspond pas à l’instantané SQLite.")
     write_checksum(bundle)
     return bundle
@@ -387,7 +444,29 @@ def create_backup(root: Path, kind: str, plan: Retention, source, *, now: dateti
             snapshot = source_dir / SQLITE_NAME
             source.snapshot(snapshot)
             verify_database(snapshot)
-            size = snapshot.stat().st_size
+            other = source_dir / ROTATIONS
+            if hasattr(source, "snapshot_rotations"):
+                try:
+                    copied = source.snapshot_rotations(other)
+                    if not copied and configured_int("BRAWL_BACKUP_REQUIRE_ROTATIONS", 0, minimum=0, maximum=1):
+                        raise BackupError("Historique requis absent.", 65)
+                    if copied:
+                        verify_rotations(other)
+                        if age_recipient is None:
+                            raise BackupError("Le lot double exige age.", 2)
+                except (BackupError, InvalidBackup, OSError, sqlite3.Error):
+                    # Aucun lot partiel dans les niveaux soumis à rétention ou export.
+                    other.unlink(missing_ok=True)
+                    rescue = root / "partial"
+                    private_directory(rescue)
+                    fallback = compress_snapshot(snapshot, workspace / name, stamp)
+                    publish_bundles(rescue, ["."], [fallback.directory])
+                    if age_recipient:
+                        publish_encrypted(rescue, Bundle(rescue / name, stamp), ["daily"], workspace,
+                                          age_recipient, reserve=plan.min_free_bytes,
+                                          timeout=age_timeout, reader_gid=None)
+                    raise BackupError("Rotations en échec. Copie joueurs isolée dans partial. Lot incomplet.", 65) from None
+            size = snapshot.stat().st_size + (other.stat().st_size if other.exists() else 0)
             require_space(root, size + size // 1000 + BLOCK_SIZE + plan.min_free_bytes)
             bundle = compress_snapshot(snapshot, workspace / name, stamp)
             pending = [bundle.directory]
@@ -419,12 +498,20 @@ def unpack_gzip(archive: Path, destination: Path, reserve: int) -> None:
     if budget <= 0:
         raise BackupError("Espace disque insuffisant pour la restauration.", 73)
     try:
-        with gzip.open(archive, "rb") as data, private_file(destination) as output:
-            while chunk := data.read(BLOCK_SIZE):
-                budget -= len(chunk)
-                if budget < 0:
-                    raise BackupError("Espace disque insuffisant pour la restauration.", 73)
-                output.write(chunk)
+        with gzip.open(archive, "rb") as data:
+            if data.peek(len(MAGIC)).startswith(MAGIC):
+                data.read(len(MAGIC))
+                if destination.name != SQLITE_NAME:
+                    raise InvalidBackup("La restauration double exige battles.sqlite3.")
+                read_pair(data, destination, budget)
+                verify_rotations(destination.with_name(ROTATIONS))
+                return
+            with private_file(destination) as output:
+                while chunk := data.read(BLOCK_SIZE):
+                    budget -= len(chunk)
+                    if budget < 0:
+                        raise BackupError("Espace disque insuffisant pour la restauration.", 73)
+                    output.write(chunk)
     except (gzip.BadGzipFile, EOFError, zlib.error):
         raise InvalidBackup("Le fichier gzip est corrompu.") from None
 
@@ -481,7 +568,8 @@ def recover_backup(archive: Path, identity: Path, output_root: Path, *, reserve:
         prepare_restored_database(snapshot, quarantine=True)
         if timings is not None:
             timings["controles_sqlite_et_quarantaine"] = monotonic() - start
-        size = snapshot.stat().st_size
+        rotation = snapshot.with_name(ROTATIONS)
+        size = snapshot.stat().st_size + (rotation.stat().st_size if rotation.exists() else 0)
         require_space(output_root, size + size // 1000 + BLOCK_SIZE + reserve)
         quarantined = compress_snapshot(snapshot, workspace / name, encrypted.date)
         quarantined.directory.rename(destination)
@@ -511,6 +599,40 @@ except FileNotFoundError:
     pass
 print(size)
 """
+COPY_ROTATIONS = """
+import os
+import sqlite3
+from pathlib import Path
+from contextlib import closing
+from app.sqlite_backup import backup_database
+
+path = Path('/data/rotations.sqlite3')
+dest = Path('/snapshot/rotations.sqlite3')
+if not os.path.lexists(path):
+    print('absent')
+    raise SystemExit
+if path.is_symlink() or not path.is_file() or not path.stat().st_size:
+    raise SystemExit(1)
+wal = Path(str(path)+'-wal')
+# Un volume en lecture seule ne permet pas à SQLite de recréer le SHM
+# après la fermeture du dernier écrivain. Refuser toute activité concurrente
+# dans cette variante sans WAL.
+if os.path.lexists(wal):
+    backup_database(path, dest)
+else:
+    def signature():
+        info = path.stat()
+        return info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    before = signature()
+    with closing(sqlite3.connect(path.as_uri()+'?mode=ro&immutable=1', uri=True)) as src:
+        with closing(sqlite3.connect(dest)) as out:
+            src.backup(out, pages=256)
+            out.execute('PRAGMA journal_mode=DELETE')
+    if before != signature() or os.path.lexists(wal):
+        raise SystemExit(1)
+dest.chmod(0o600)
+print('copied')
+"""
 INSTALL_SQLITE = """
 import os
 import shutil
@@ -521,19 +643,32 @@ directory = Path('/data')
 if any(directory.iterdir()):
     raise SystemExit(1)
 source = Path('/snapshot/battles.sqlite3')
-if shutil.disk_usage(directory).free < source.stat().st_size + int(sys.argv[1]):
+other = source.with_name('rotations.sqlite3')
+if shutil.disk_usage(directory).free < source.stat().st_size + (other.stat().st_size if other.exists() else 0) + int(sys.argv[1]):
     raise SystemExit(73)
 restored = directory / 'battles.sqlite3'
 backup_database(source, restored)
 restored.chmod(0o600)
 directory.chmod(0o700)
 os.chown(restored, 10001, 10001)
+if other.is_file():
+    rotations = directory / other.name
+    backup_database(other, rotations)
+    rotations.chmod(0o600)
+    os.chown(rotations, 10001, 10001)
 os.chown(directory, 10001, 10001)
 """
 CHECK_INSTALLED = """
 import os
 import sqlite3
 from contextlib import closing
+other = '/data/rotations.sqlite3'
+if os.path.exists(other):
+    if not os.access(other, os.W_OK):
+        raise SystemExit(1)
+    with closing(sqlite3.connect('file:' + other + '?mode=ro', uri=True)) as db:
+        if db.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
+            raise SystemExit(1)
 path = '/data/battles.sqlite3'
 if not os.access('/data', os.W_OK) or not os.access(path, os.W_OK):
     raise SystemExit(1)
@@ -637,6 +772,14 @@ class DockerVolume:
         self.run_image(APP_USER, [self.data_mount(self.volume, read_only=True),
                                   self.bind_mount(output.parent, "/snapshot", read_only=False)],
                        "-m", "app.sqlite_backup", f"/data/{SQLITE_NAME}", f"/snapshot/{SQLITE_NAME}")
+
+    def snapshot_rotations(self, output: Path) -> bool:
+        result = self.run_image(APP_USER, [self.data_mount(self.volume, read_only=True),
+                                self.bind_mount(output.parent, "/snapshot", read_only=False)],
+                                "-c", COPY_ROTATIONS)
+        if result not in {"absent", "copied"} or (result == "copied") != output.is_file():
+            raise BackupError("Instantané de rotations incomplet.")
+        return result == "copied"
 
     def restore(self, snapshot: Path, *, quarantine: bool, min_free_bytes: int) -> str:
         self.select_image(check_source=False)

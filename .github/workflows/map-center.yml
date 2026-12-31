@@ -1,0 +1,102 @@
+name: Qualification Map Center
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - "app/map_center.py"
+      - "app/rotation_history.py"
+      - "app/sqlite_backup.py"
+      - "scripts/brawliprout_backup.py"
+      - "scripts/check_rotation_rollback.py"
+      - "scripts/check_rotation_compose.sh"
+      - "compose.yaml"
+      - "compose.prod.yaml"
+      - "compose.discord.yaml"
+      - "tests/test_rotation_history.py"
+      - "docs/map-center-v1.2.2/**"
+      - "app/collection.py"
+      - "app/api_pause.py"
+      - "app/clubs.py"
+      - "docs/map-center-v1.2.1/**"
+      - "app/templates/map_center*.html"
+      - "app/static/map-center.*"
+      - "tests/test_map_center.py"
+      - "docs/map-center-v1.2/**"
+      - ".github/workflows/map-center.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  map-center-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Fixtures, concurrence et benchmarks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y age
+          python -m pip install -r requirements-dev.txt playwright
+          python -m pytest -q tests/test_rotation_history.py tests/test_map_center.py tests/test_auto_collect.py tests/test_primary_collect.py tests/test_clubs.py tests/test_stream_engine.py tests/test_stream_multi.py docs/map-center-v1.2.1/test_lab.py
+          PYTHONPATH=. python docs/map-center-v1.2/bench.py
+      - name: Chromium et navigation clavier aux quatre largeurs
+        run: |
+          python -m playwright install --with-deps chromium
+          PYTHONPATH=. MAP_CENTER_CAPTURE_DIR="$RUNNER_TEMP/map-center" python docs/map-center-v1.2/capture.py
+      - name: Rotations et fiches dans l’image sans réseau externe
+        if: success() || failure()
+        run: |
+          docker build --tag bstracker-map-center .
+          docker run --rm -i --network none -v "$PWD/docs/map-center-v1.2/demo.py:/tmp/demo.py:ro" bstracker-map-center python - <<'PY'
+          import os
+          import runpy
+          import subprocess
+          import sys
+          import time
+          from tempfile import TemporaryDirectory
+          from urllib.request import urlopen
+
+          demo = runpy.run_path("/tmp/demo.py")
+          with TemporaryDirectory() as folder:
+              db = demo["configure"](folder)
+              os.environ.pop("BRAWL_MAP_CENTER_AUTO_ENABLED")
+              demo["seed"](db)
+              cache = db.with_suffix(".rotations.json")
+              snapshot = cache.read_bytes()
+              with subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app"]) as server:
+                  try:
+                      for _ in range(50):
+                          try:
+                              with urlopen("http://127.0.0.1:8000/map-center", timeout=1) as page:
+                                  assert b"Hard Rock Mine" in page.read()
+                              break
+                          except OSError:
+                              time.sleep(0.2)
+                      else:
+                          raise SystemExit("Application indisponible")
+                      with urlopen("http://127.0.0.1:8000/map-center/cartes/gemGrab-15000007", timeout=2) as page:
+                          assert b"15000007" in page.read()
+                          assert "no-store" in page.headers["Cache-Control"]
+                      assert cache.read_bytes() == snapshot
+                      assert not cache.with_suffix(".guard").exists()
+                  finally:
+                      server.terminate()
+          PY
+      - name: Préparer l’image précédente de dev
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: a27af8846889c8ac837a5a275c915f6ca154068b
+          path: before
+      - name: Chiffrer, restaurer sur volume vierge et revenir à l’image précédente
+        run: |
+          docker build --tag bstracker-before-rotations before
+          sudo python3 -m scripts.check_rotation_rollback
+      - name: Configuration complète et liaison privée Discord sur projet isolé
+        run: bash scripts/check_rotation_compose.sh

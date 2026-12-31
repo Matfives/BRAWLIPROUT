@@ -120,12 +120,14 @@ def _reference_index(points: list[sqlite3.Row], cutoff: str | None) -> int | Non
 
 
 def _brawler_period(
-    points: list[sqlite3.Row], cutoff: str | None
+    points: list[sqlite3.Row], cutoff: str | None, *, day=None
 ) -> tuple[BrawlerProgress, int, dict[int, int]]:
     if len(points) == 1:
         return BrawlerProgress(), 0, {}
 
-    baseline_index = _reference_index(points, cutoff)
+    baseline_index = _reference_index(points, day.start.isoformat(timespec="microseconds") if day else cutoff)
+    if day and (baseline_index == len(points) - 1 or points[0]["recorded_at"] == points[-1]["recorded_at"]):
+        return BrawlerProgress(), baseline_index or 0, {}
     since = None
     if baseline_index is None:
         baseline_index = 0
@@ -164,7 +166,7 @@ def _brawler_period(
 
 
 def _read_brawler_rows(
-    path: Path, player_tag: str, brawler_ids: tuple[int, ...] | None = None
+    path: Path, player_tag: str, brawler_ids: tuple[int, ...] | None = None, *, day=None
 ) -> Iterator[sqlite3.Row]:
     if brawler_ids == () or not path.is_file():
         return
@@ -174,6 +176,13 @@ def _read_brawler_rows(
         placeholders = ", ".join("?" for _ in brawler_ids)
         criteria += f" AND brawler_id IN ({placeholders})"
         parameters += brawler_ids
+    if day:
+        # Conserver les références de prestige, mais seulement pour les brawlers observés du jour.
+        criteria += """ AND recorded_at <= ? AND brawler_id IN (
+            SELECT brawler_id FROM brawler_trophy_points
+            WHERE player_tag = ? AND recorded_at BETWEEN ? AND ?)"""
+        lo, hi = (t.isoformat(timespec="microseconds") for t in day.window)
+        parameters += (hi, normalize_tag(player_tag), lo, hi)
     uri = path.resolve().as_uri() + "?mode=ro"
 
     with closing(sqlite3.connect(uri, uri=True)) as connection:
@@ -274,14 +283,27 @@ def read_brawler_progress(
     return progress_by_id
 
 
+def daily_brawlers(path, tag, day):
+    rows = _read_brawler_rows(path, tag, day=day)
+    results = []
+    for ident, group in groupby(rows, key=lambda row: row["brawler_id"]):
+        points = list(group)
+        progress, index, _ = _brawler_period(points, None, day=day)
+        results.append(dict(id=ident, name=points[-1]["brawler_name"] or str(ident), progress=progress,
+                            first=datetime.fromisoformat(points[index]["recorded_at"]),
+                            last=datetime.fromisoformat(points[-1]["recorded_at"])))
+    return sorted(results, key=lambda r: (r["progress"].delta is None, -(r["progress"].delta or 0), r["id"]))
+
+
 def read_brawler_history(
-    path: Path, player_tag: str, brawler_id: int, *, days: int | None = 7, now: datetime | None = None
+    path: Path, player_tag: str, brawler_id: int, *, days: int | None = 7, now: datetime | None = None, day=None
 ) -> BrawlerHistory:
     """Renvoie les relevés de la période, avec le relevé de référence pour l'écart."""
-    points = list(_read_brawler_rows(path, player_tag, (brawler_id,)))
+    points = list(_read_brawler_rows(path, player_tag, (brawler_id,), day=day))
     if not points:
         return BrawlerHistory()
-    progress, baseline, resets = _brawler_period(points, _cutoff(days, now) if days is not None else None)
+    cutoff = _cutoff(days, now) if days is not None else None
+    progress, baseline, resets = _brawler_period(points, cutoff, day=day)
     return BrawlerHistory(
         points=tuple(
             BrawlerTrophyPoint(datetime.fromisoformat(point["recorded_at"]), point["trophies"], resets.get(index))

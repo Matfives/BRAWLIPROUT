@@ -118,6 +118,35 @@ CLUB_SCHEMA = {
 }
 
 
+CLUB_RANK_SCHEMA = {
+    "club_rank_runs": """CREATE TABLE club_rank_runs (
+        zone TEXT NOT NULL, stamp INTEGER NOT NULL, state TEXT NOT NULL,
+        PRIMARY KEY(zone, stamp)
+    ) WITHOUT ROWID""",
+    "club_rank_points": """CREATE TABLE club_rank_points (
+        tag TEXT NOT NULL, zone TEXT NOT NULL, stamp INTEGER NOT NULL,
+        rank INTEGER NOT NULL, trophies INTEGER NOT NULL,
+        PRIMARY KEY(tag, zone, stamp)
+    ) WITHOUT ROWID""",
+}
+
+
+def verify_club_rank_schema(db: sqlite3.Connection) -> bool:
+    """Les deux tables apparaissent ensemble dans une transaction, ou sont absentes."""
+    objects = db.execute("""
+        SELECT name, type, sql FROM main.sqlite_schema
+        WHERE name COLLATE NOCASE IN (?, ?)
+    """, tuple(CLUB_RANK_SCHEMA)).fetchall()
+    if not objects:
+        return False
+    if len(objects) != len(CLUB_RANK_SCHEMA) or {row[0] for row in objects} != CLUB_RANK_SCHEMA.keys():
+        raise InvalidBackup("Schéma des classements de clubs incomplet ou incompatible.")
+    for name, kind, sql in objects:
+        if kind != "table" or not sql or sql.split() != CLUB_RANK_SCHEMA[name].split():
+            raise InvalidBackup("Schéma des classements de clubs incompatible.")
+    return True
+
+
 RETENTION_TABLES = {
     "retention_accounts": """CREATE TABLE retention_accounts (
  account_id INTEGER PRIMARY KEY REFERENCES brawliprout_accounts(id) ON DELETE CASCADE,
@@ -252,13 +281,14 @@ def verify_optional_tables(db: sqlite3.Connection) -> None:
     overlay = db.execute("SELECT sql FROM sqlite_schema WHERE name='stream_overlays' COLLATE NOCASE").fetchone()
     if overlay and (not overlay[0] or overlay[0].split() != STREAM_SCHEMA.split()):
         raise InvalidBackup("Schéma des overlays incompatible.")
+    verify_club_rank_schema(db)
     for name, sql in CLUB_SCHEMA.items():
         row = db.execute("SELECT sql FROM sqlite_schema WHERE name=? COLLATE NOCASE", (name,)).fetchone()
         if row and (not row[0] or row[0].split() != sql.split()):
             raise InvalidBackup("Schéma de club incompatible.")
 
 
-APPLICATION_TABLES = COACH_TABLES.keys() | ESPORT_TABLES.keys() | RETENTION_TABLES.keys() | CLUB_SCHEMA.keys() | REQUIRED_COLUMNS.keys() | {
+APPLICATION_TABLES = CLUB_RANK_SCHEMA.keys() | COACH_TABLES.keys() | ESPORT_TABLES.keys() | RETENTION_TABLES.keys() | CLUB_SCHEMA.keys() | REQUIRED_COLUMNS.keys() | {
     "stream_sessions", "stream_access", "stream_settings", "stream_quota", "stream_overlays", "ranked_profile_points", "account_trophy_points", "brawler_trophy_points", "account_prestige_trophy_points",
     "account_prestige_trophy_points_v2", "prestige_goals", "account_prestige_goals",
     "player_skins", "account_skin_declarations", "brawliprout_admins", "brawliprout_attempt_limits",
@@ -282,6 +312,41 @@ SAVED_AUTH_TABLES = (
 
 def open_read_only(path: Path) -> sqlite3.Connection:
     return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+
+
+ROTATION_SCHEMA = (
+    """CREATE TABLE occurrence(
+        id INTEGER PRIMARY KEY, slot INTEGER, event_id INTEGER, mode TEXT NOT NULL,
+        mode_id INTEGER, name TEXT NOT NULL, season TEXT,
+        start TEXT NOT NULL, end TEXT NOT NULL, first_seen INTEGER NOT NULL,
+        last_seen INTEGER NOT NULL, source TEXT NOT NULL,
+        CHECK(start < end AND first_seen <= last_seen))""",
+    "CREATE INDEX lane ON occurrence(slot,mode,event_id,start)",
+    "CREATE INDEX lane_end ON occurrence(slot,mode,event_id,end)",
+    """CREATE TABLE revision(
+        occurrence_id INTEGER NOT NULL REFERENCES occurrence(id),
+        observed INTEGER NOT NULL, old_start TEXT NOT NULL, old_end TEXT NOT NULL,
+        PRIMARY KEY(occurrence_id,observed))""",
+    """CREATE TABLE coverage(
+        first_seen INTEGER PRIMARY KEY, last_seen INTEGER NOT NULL,
+        batches INTEGER NOT NULL, CHECK(first_seen <= last_seen AND batches>0))""",
+)
+
+
+def check_rotation_schema(db):
+    objects = {row[0] for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")}
+    if db.execute("PRAGMA user_version").fetchone()[0] != 1 or objects != set(ROTATION_SCHEMA):
+        raise InvalidBackup("Schéma des rotations incompatible.")
+
+
+def verify_rotations(path):
+    with closing(open_read_only(path)) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        check_rotation_schema(db)
+        if (db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]
+                or db.execute("PRAGMA foreign_key_check").fetchone() is not None
+                or not db.execute("SELECT 1 FROM occurrence LIMIT 1").fetchone()):
+            raise InvalidBackup("Historique des rotations vide ou invalide.")
 
 
 def backup_database(source: Path, destination: Path) -> None:

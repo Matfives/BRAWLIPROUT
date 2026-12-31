@@ -117,7 +117,7 @@ def calculate_goal_progress(
 
 
 def calculate_goal_history(
-    timeline: tuple[DatedBrawlerTrophyObservation, ...], *, days: int | None = 7, now: datetime | None = None
+    timeline: tuple[DatedBrawlerTrophyObservation, ...], *, days: int | None = 7, now: datetime | None = None, day=None
 ) -> PrestigeGoalHistory:
     if not timeline:
         return PrestigeGoalHistory()
@@ -132,6 +132,11 @@ def calculate_goal_history(
         points.append(BrawlerTrophyPoint(entry.recorded_at, total))
 
     cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=days) if days is not None else None
+    if day:
+        cutoff = day.start
+        points = [p for p in points if p.recorded_at <= day.end]
+        if not points or points[-1].recorded_at < cutoff:
+            return PrestigeGoalHistory()
     baseline = None
     if cutoff is not None:
         baseline = next((i for i in range(len(points) - 1, -1, -1) if points[i].recorded_at <= cutoff), None)
