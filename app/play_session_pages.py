@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app.config import withdrawn
 from app.play_sessions import KINDS, OUTCOMES, report
 from app.presentation import PARIS
+from app.daily import request_day
 
 # Par processus, laisser des threads aux autres pages et une place aux lectures
 # courtes même si une requête parcourt tout le journal.
@@ -64,14 +65,15 @@ def play_session_router(templates):
     router = APIRouter(prefix="/sessions-jeu")
 
     @router.get("")
-    def session_list(request: Request, days: int = 30, kind: str = "", page: int = 1, pick: str = ""):
-        days = days if days in (7, 30, 90, 0) else 30
+    def session_list(request: Request, days: str = "30", kind: str = "", page: int = 1, pick: str = ""):
+        day = request_day(request, days)
+        days = day.key if day else int(days) if days in ("7", "30", "90", "0") else 30
         kind = kind if kind in KINDS else ""
-        data = _read(request, days=days, kind=kind, page=page)
+        data = _read(request, days=days, day=day, kind=kind, page=page)
         if pick:
             data["picked"] = _read(request, keys=[pick])["details"][0]
         return templates.TemplateResponse(request=request, name="play_sessions.html", headers=PRIVATE,
-            context=dict(data, days=days, kind=kind, kinds=KINDS, stamp=_stamp))
+            context=dict(data, rush_day=day, days=days, kind=kind, kinds=KINDS, stamp=day.stamp if day else _stamp))
 
     @router.get("/{key}")
     def session_detail(request: Request, key: str, compare: str = ""):

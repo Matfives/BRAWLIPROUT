@@ -32,28 +32,29 @@
     <a class="ranked-reset" href="{{ player_url('skin_catalog_page') }}?brawler={{ brawler.id }}">Voir les skins</a>
     {% endif %}
   </div>
+  {% include 'day_note.html' %}
   {% set scope_prefix = '/joueurs/' ~ searched_tag[1:] if searched_tag else '' %}
-  {% set analysis_period = period if period in ['7','30','all'] else 'all' %}
+  {% set analysis_period = period %}
   <nav class="section-jumps" aria-label="Analyses de {{ brawler_name }}">
     <a href="{{ scope_prefix ~ '/ranked' if searched_tag else player_url('ranked_history') }}?brawler={{ brawler.id }}&amp;period={{ analysis_period }}">Classé · {{ brawler_name }}</a>
     <a href="{{ scope_prefix ~ '/cartes' if searched_tag else player_url('trophy_maps') }}?brawler={{ brawler.id }}&amp;period={{ analysis_period }}">Cartes · {{ brawler_name }}</a>
   </nav>
   {% if ux_v2 %}{{ gear(loadouts.get(brawler.id)) }}{% endif %}
-  <dl class="brawler-stats" aria-label="Statistiques actuelles">
+  {% if not rush_day %}<dl class="brawler-stats" aria-label="Statistiques actuelles">
     <div><dt>Trophées actuels</dt><dd>{{ stat(brawler.trophies) }}</dd></div>
     <div><dt>Prestige</dt><dd>{{ stat(brawler.prestige) }}</dd></div>
     <div><dt>Série de victoires actuelle</dt><dd>{{ stat(brawler.current_streak) }}</dd></div>
     <div><dt>Record de série</dt><dd>{{ stat(brawler.record_streak) }}</dd></div>
-  </dl>
+  </dl>{% endif %}
 
   {% if ux_v2 and recent and recent.total %}
   <a class="recent-form" href="#archived-matches-title">
-    <strong>Forme récente · {{ recent.total }} parties archivées</strong>
+    <strong>{{ 'Dernières parties' if rush_day else 'Forme récente' }} · {{ recent.total }} parties archivées</strong>
     <span>{{ recent.victories }} V · {{ recent.defeats }} D · {{ recent.draws }} égalités · {{ recent.unknown }} inconnus</span>
     {% if recent.decisive %}<b>{{ recent.winrate | format_percent }} sur {{ recent.decisive }} décisives</b>{% endif %}
   </a>
   {% endif %}
-  {% if not searched_tag %}
+  {% if not searched_tag and not rush_day %}
   <section class="goal-panel" id="objectif-prestige" aria-labelledby="prestige-goal-title">
     <div>
       <h2 id="prestige-goal-title">Objectif de prestige</h2>
@@ -107,13 +108,13 @@
     {% elif history.points %}
     <div class="chart-panel">
       {% if cumulative_view %}
-      <p class="chart-progress"><span>Variation sur la période</span> {{ trophy_variation(history.variation) }}</p>
+      <p class="chart-progress"><span>Variation sur la période</span> {{ trophy_variation(history.variation, rush_day) }}</p>
       {% else %}
-      <p class="chart-progress"><span>Progression sur la période</span> {{ progress_cell(history.progress, with_unit=true) }}</p>
+      <p class="chart-progress"><span>Progression sur la période</span> {{ progress_cell(history.progress, with_unit=true, day=rush_day) }}</p>
       {% endif %}
       {% set valid = history.points|rejectattr('trophies','none')|list %}
       {% if valid|length > 1 %}
-      <p class="comparison-hint">Du {{ valid[0].recorded_at|paris_datetime }} au {{ valid[-1].recorded_at|paris_datetime }}
+      <p class="comparison-hint">{% if rush_day %}{{ rush_day.stamp(valid[0].recorded_at) }} – {{ rush_day.stamp(valid[-1].recorded_at) }}{% else %}Du {{ valid[0].recorded_at|paris_datetime }} au {{ valid[-1].recorded_at|paris_datetime }}{% endif %}
         {% if period != 'all' %} · {{ 'Période partielle' if (history.variation.since if cumulative_view else history.progress.since) else 'Référence à la limite ou antérieure' }}{% endif %}
       </p>
       {% endif %}

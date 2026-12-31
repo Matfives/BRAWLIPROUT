@@ -360,7 +360,7 @@ def account_router(templates: Jinja2Templates) -> APIRouter:
         except ValueError:
             club = None
         days = fields.get("days", request.query_params.get("days", "7"))
-        days = days if days in ("1", "7", "30") else "7"
+        days = days if days in ("1", "7", "30", "today", "yesterday") else "7"
 
         def destination_for(account):
             if club and not (return_tag or return_dashboard or return_settings):

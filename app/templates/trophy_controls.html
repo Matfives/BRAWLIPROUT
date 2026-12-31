@@ -6,13 +6,13 @@
   </nav>
 {% endmacro %}
 
-{% macro trophy_variation(variation) %}
+{% macro trophy_variation(variation, day=none) %}
   {% if variation.first_reading %}
-  <span class="trophy-variation-status">Premier relevé</span>
+  <span class="trophy-variation-status">{{ "Relevé unique" if day else "Premier relevé" }}</span>
   {% elif variation.delta is none %}
   <span class="trophy-variation-status">Variation indisponible</span>
   {% else %}
   <strong class="{{ 'positive' if variation.delta > 0 else 'negative' if variation.delta < 0 else '' }}">{{ '+' if variation.delta > 0 else '−' if variation.delta < 0 else '' }}{{ variation.delta | abs | format_number }} {{ 'trophée' if variation.delta | abs <= 1 else 'trophées' }}</strong>
-  {% if variation.since %}<span class="trophy-variation-date">depuis le {{ variation.since | paris_date }}</span>{% endif %}
+  {% if variation.since and not day %}<span class="trophy-variation-date">depuis le {{ variation.since | paris_date }}</span>{% endif %}
   {% endif %}
 {% endmacro %}

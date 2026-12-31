@@ -8,8 +8,11 @@ from app.trophy_history import BrawlerTrophyPoint, TrophyPoint
 
 def present_trophy_chart(
     points: tuple[TrophyPoint, ...], *, target_trophies: int | None = None, daily: bool = False,
-    breaks: frozenset[datetime] = frozenset(),
+    breaks: frozenset[datetime] = frozenset(), day=None,
 ) -> dict | None:
+    if day:
+        # La référence antérieure reste datée dans le tableau, sans écraser l’axe horaire.
+        points = tuple(p for p in points if p.recorded_at >= day.start)
     if daily:
         # Les relevés arrivent dans l’ordre chronologique. Le dernier peut être incomplet.
         by_day = {point.recorded_at.astimezone(PARIS).date(): point for point in points}
@@ -75,7 +78,8 @@ def present_trophy_chart(
         "segments": [" ".join(segment) for segment in segments if len(segment) > 1],
         "y_ticks": [(y(value), value) for value in values],
         "x_ticks": [
-            (entry["x"], entry["point"].recorded_at.astimezone(PARIS).strftime(date_format))
+            (entry["x"], entry["point"].recorded_at.astimezone(day.zone).strftime("%H:%M %Z") if day else
+             entry["point"].recorded_at.astimezone(PARIS).strftime(date_format))
             for entry in date_ticks
         ],
         "has_reset": any(entry["reset"] is not None for entry in plotted),

@@ -2,7 +2,7 @@
 
 import json
 from collections import Counter, defaultdict
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import datetime, timedelta, timezone
 
 from app.battle_archive import RANKED_BATTLE_TYPES, trophy_results_by_brawler
@@ -11,9 +11,10 @@ from app.battle_types import grouped_trophy_mode, is_trophy_battle
 from app.club_stats import tables
 from app.game_images import rank_info
 from app.presentation import PARIS, as_dict, battle_mode, present_mode
-from app.ranked_history import RankedHistory
+from app.ranked_history import RankedHistory, day_rankings
 from app.sqlite_backup import open_read_only
-from app.trophy_history import TrophyPoint, select_account_trophy_period
+from app.trophy_history import TrophyPoint, daily_brawlers, select_account_trophy_period
+from app.account_prestige_trophies import AccountPrestigeTrophyHistory
 from app.trophy_map_stats import MODE_LABELS
 from app.weekly import PRESTIGE, RANKS, TROPHIES, WEEK
 
@@ -34,6 +35,42 @@ def readings(db, names, tag, table, start, end):
                           WHERE player_tag=? AND recorded_at BETWEEN ? AND ?
                           ORDER BY recorded_at, rowid""", (tag, stamp(start), stamp(end)))
     return [TrophyPoint(datetime.fromisoformat(t), value) for t, value in (*prior, *rows)]
+
+
+def daily_history(db, names, tag, day, prestige=False):
+    points = readings(db, names, tag, PRESTIGE if prestige else TROPHIES, *day.window) if db else []
+    # Un point antérieur seul ne démontre ni activité ni stagnation.
+    if not any(p.recorded_at >= day.start and p.trophies is not None for p in points):
+        points = [p for p in points if p.recorded_at >= day.start]
+    history = select_account_trophy_period(tuple(points), cutoff=day.start)
+    if prestige:
+        return AccountPrestigeTrophyHistory(history.points, history.variation, history.coverage,
+                                           last_observation=points[-1] if points else None)
+    return history
+
+
+def read_day(path, tag, day, *, overview=False, prestige=False):
+    counts = Counter()
+    rank = RankedHistory()
+    with closing(open_read_only(path)) if path.is_file() else nullcontext() as db:
+        names = set()
+        if db:
+            db.execute("BEGIN")
+            names = tables(db)
+        history = daily_history(db, names, tag, day, prestige)
+        if not overview:
+            return history
+        if RANKS in names:
+            rank = day_rankings(db, [tag], day).get(tag, rank)
+        if "battles" in names:
+            rows = db.execute("""SELECT payload FROM battles
+                WHERE player_tag=? AND battle_key BETWEEN ? AND ?""",
+                (tag, "time:" + stamp(day.start), "time:" + stamp(day.end)))
+            for (raw,) in rows:
+                item = as_dict(json.loads(raw))
+                counts[battle_outcome(as_dict(item.get("battle")), item.get("event"))] += 1
+    return dict(history=history, rank=rank, results=BattleResults.from_counts(counts),
+                progress=daily_brawlers(path, tag, day))
 
 
 def chart_series(points, start):

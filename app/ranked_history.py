@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.config import normalize_tag
-from app.trophy_history import TrophyPoint
+from app.trophy_history import TrophyPoint, select_account_trophy_period
 
 
 @dataclass(frozen=True)
@@ -18,6 +18,7 @@ class RankedHistory:
     observed_at: datetime | None = None
     points: tuple[TrophyPoint, ...] = ()
     season_breaks: frozenset[datetime] = frozenset()
+    delta: int | None = None
 
 
 RANKED_SCHEMA = """
@@ -66,8 +67,14 @@ def save_ranked_profile(path: Path, tag: str, profile: dict, recorded_at: dateti
             """, (tag, stamp, stamp, rank, elo, season))
 
 
-def read_ranked_history(path: Path, tag: str, cutoff: datetime | None) -> RankedHistory:
+def read_ranked_history(path: Path, tag: str, cutoff: datetime | None, *, day=None) -> RankedHistory:
     try:
+        if day and path.is_file():
+            with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
+                tag = normalize_tag(tag)
+                if not db.execute("SELECT 1 FROM sqlite_master WHERE name='ranked_profile_points'").fetchone():
+                    return RankedHistory()
+                return day_rankings(db, [tag], day).get(tag, RankedHistory())
         return _read_points(path, tag, cutoff)
     except sqlite3.Error:
         logging.getLogger(__name__).warning("Lecture des relevés Classé indisponible.")
@@ -102,3 +109,35 @@ def _read_points(path: Path, tag: str, cutoff: datetime | None) -> RankedHistory
         previous_season = season
         points.append(TrophyPoint(stamp, value))
     return RankedHistory(rank, elo, datetime.fromisoformat(last), tuple(points), frozenset(breaks))
+
+
+def day_rankings(db, tags, day):
+    """Deux bornes réelles par relevé compacté, jamais de point extrapolé à minuit."""
+    if not tags:
+        return {}
+    marks = ",".join("?" for _ in tags)
+    params = (*tags, *(t.isoformat(timespec="microseconds") for t in day.window))
+    rows = db.execute(f"""
+        SELECT player_tag, recorded_at, last_seen, rank_name, elo, season
+        FROM ranked_profile_points
+        WHERE player_tag IN ({marks}) AND last_seen >= ? AND recorded_at <= ?
+        ORDER BY player_tag, recorded_at
+    """, params)
+    samples = {}
+    for tag, first, last, name, elo, season in rows:
+        for stamp in sorted({first, last}):
+            at = datetime.fromisoformat(stamp)
+            if day.start <= at <= day.end:
+                samples.setdefault(tag, []).append((TrophyPoint(at, elo), name, season))
+
+    histories = {}
+    for tag, entries in samples.items():
+        points = tuple(point for point, _, _ in entries)
+        seasons = [season for _, _, season in entries]
+        breaks = frozenset(points[i].recorded_at for i in range(1, len(points))
+                           if seasons[i] != seasons[i-1] or seasons[i] is None)
+        comparable = not breaks and seasons[0] is not None and all(p.trophies is not None for p in points)
+        delta = select_account_trophy_period(points, days=None).variation.delta if comparable else None
+        last, name, _ = entries[-1]
+        histories[tag] = RankedHistory(name, last.trophies, last.recorded_at, points, breaks, delta)
+    return histories

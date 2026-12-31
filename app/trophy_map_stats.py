@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from app.daily import DAILY, calendar_day
 from app.battle_archive import iter_trophy_battles
 from app.battle_stats import BattleResults, battle_outcome, brawler_choices, brawler_key, brawler_picks, selected_brawler_key
 from app.battle_time import parse_battle_time
@@ -15,7 +16,7 @@ from app.config import normalize_tag
 from app.presentation import as_dict, integer_or_none, present_mode, text_or
 from app.showdown_placements import ShowdownPlacements, showdown_rank, summarize_showdown_placements
 
-TROPHY_MAP_PERIODS = {"7": ("7 jours", 7), "30": ("30 jours", 30), "all": ("Tout le suivi", None)}
+TROPHY_MAP_PERIODS = {**DAILY, "7": ("7 jours", 7), "30": ("30 jours", 30), "all": ("Tout le suivi", None)}
 SURVIVOR_FORMATS = {"": "Tous", "solo": "Solo", "duo": "Duo", "trio": "Trio"}
 MODE_ICONS = {path.stem for path in (Path(__file__).parent / "static" / "mode-icons").glob("*.webp")}
 MODE_LABELS = {
@@ -125,8 +126,8 @@ class TrophyModeIndex:
     mode_rows: list[TrophyModeRow]
 
 
-def _trophy_battles(path: Path, player_tag: str, *, index_only=False) -> Iterator[_TrophyBattle]:
-    for item in iter_trophy_battles(path, player_tag):
+def _trophy_battles(path: Path, player_tag: str, *, index_only=False, day=None) -> Iterator[_TrophyBattle]:
+    for item in iter_trophy_battles(path, player_tag, window=day.window if day else None):
         battle, event = as_dict(item.get("battle")), as_dict(item.get("event"))
         name = text_or(event.get("map"), "")
         mode = trophy_battle_mode(battle, event) or "unknown"
@@ -144,13 +145,14 @@ def _trophy_battles(path: Path, player_tag: str, *, index_only=False) -> Iterato
         )
 
 
-def read_mode_index(path: Path, player_tag: str, filters: TrophyMapFilters = TrophyMapFilters()) -> TrophyModeIndex:
+def read_mode_index(path: Path, player_tag: str, filters: TrophyMapFilters = TrophyMapFilters(), *, day=None, now=None) -> TrophyModeIndex:
     """Conserve la lecture légère pour l’index sans filtre."""
     days = TROPHY_MAP_PERIODS[filters.period][1]
-    if not days and not filters.brawler and not filters.showdown_format:
+    day = day or calendar_day(filters.period, now=now)
+    if not days and not day and not filters.brawler and not filters.showdown_format:
         return TrophyModeIndex(_mode_rows(_trophy_battles(path, player_tag, index_only=True)))
-    entries = _trophy_battles(path, player_tag)
-    now = datetime.now(timezone.utc)
+    entries = _trophy_battles(path, player_tag, day=day)
+    now = now or datetime.now(timezone.utc)
     if filters.brawler:
         entries = list(entries)
         choices, aliases = brawler_choices(entry.picks for entry in entries)
@@ -191,11 +193,12 @@ def _sorted_options(options: dict[str, str]) -> dict[str, str]:
 
 
 def read_trophy_map_report(
-    path: Path, player_tag: str, filters: TrophyMapFilters, *, now: datetime | None = None
+    path: Path, player_tag: str, filters: TrophyMapFilters, *, day=None, now: datetime | None = None
 ) -> TrophyMapReport:
     """Applique les filtres à toutes les entrées, depuis la même lecture locale."""
     player_tag = normalize_tag(player_tag)
-    entries = list(_trophy_battles(path, player_tag))
+    day = day or calendar_day(filters.period, now=now)
+    entries = list(_trophy_battles(path, player_tag, day=day))
     mode_rows = _mode_rows(entries)
     brawlers, aliases = brawler_choices(entry.picks for entry in entries)
     selected_brawler = selected_brawler_key(filters.brawler, brawlers, aliases)

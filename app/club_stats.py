@@ -12,6 +12,8 @@ from app.clubs import preferences, utcnow
 from app.config import withdrawn, ConfigurationError, load_automatic_config
 from app.presentation import as_dict, battle_mode, present_mode, text_or
 from app.sqlite_backup import open_read_only
+from app.daily import calendar_day
+from app.ranked_history import day_rankings
 from app.trophy_chart import present_trophy_chart
 from app.trophy_history import TrophyPoint, select_account_trophy_period
 
@@ -84,7 +86,7 @@ def membership(points, *, limit=30):
     return seen, events[::-1][:limit]
 
 
-def player_data(path, members, start, end, *, profiles=True):
+def player_data(path, members, start, end, *, profiles=True, day=None):
     grouped = {label: defaultdict(Counter) for label in ("Brawlers", "Modes", "Cartes")}
     total = Counter()
     if path.is_file() and members:
@@ -109,10 +111,13 @@ def player_data(path, members, start, end, *, profiles=True):
                 """, tuple(members)):
                     members[tag]["prestige"] = prestige
             if "battles" in names:
+                # La clé primaire permet de borner la lecture des JSON sur les grands clubs.
+                field, prefix = ("battle_key", "time:") if day else ("battle_time", "")
                 for tag, raw in db.execute(f"""
                     SELECT player_tag,payload FROM battles WHERE player_tag IN ({marks})
-                    AND battle_time BETWEEN ? AND ?
-                """, (*members, start.isoformat(timespec="microseconds"), end.isoformat(timespec="microseconds"))):
+                    AND {field} BETWEEN ? AND ?
+                """, (*members, prefix + start.isoformat(timespec="microseconds"),
+                      prefix + end.isoformat(timespec="microseconds"))):
                     item = json.loads(raw)
                     battle, event = as_dict(item.get("battle")), as_dict(item.get("event"))
                     members[tag]["games"] += 1
@@ -134,9 +139,47 @@ def player_data(path, members, start, end, *, profiles=True):
     return BattleResults.from_counts(total), breakdown
 
 
-def report(path, club, points, days, now=None):
+def daily_leaders(path, members, day):
+    tracked = {tag: m for tag, m in members.items() if m["tracked"]}
+    if not tracked or not path.is_file():
+        return {}
+    with closing(open_read_only(path)) as db:
+        db.execute("BEGIN")
+        names = tables(db)
+        ranks = day_rankings(db, tracked, day) if "ranked_profile_points" in names else {}
+        for tag, history in ranks.items():
+            row = tracked[tag]
+            row["elo_delta"] = history.delta
+            row["elo_span"] = (history.points[0].recorded_at, history.observed_at)
+        # Relevés individuels même si la composition du club n’a été observée qu’une fois.
+        if "account_trophy_points" in names:
+            marks = ",".join("?" for _ in tracked)
+            lo, hi = (t.isoformat(timespec="microseconds") for t in day.window)
+            rows = db.execute(f"""
+                SELECT player_tag, recorded_at, trophies FROM account_trophy_points
+                WHERE player_tag IN ({marks}) AND recorded_at BETWEEN ? AND ?
+                UNION ALL
+                SELECT player_tag, recorded_at, trophies FROM account_trophy_points
+                WHERE id IN (SELECT max(id) FROM account_trophy_points
+                    WHERE player_tag IN ({marks}) AND recorded_at < ? GROUP BY player_tag)
+                ORDER BY player_tag, recorded_at
+            """, (*tracked, lo, hi, *tracked, lo))
+            points = defaultdict(list)
+            for tag, stamp, value in rows:
+                points[tag].append(TrophyPoint(datetime.fromisoformat(stamp), value))
+            for tag, samples in points.items():
+                history = select_account_trophy_period(tuple(samples), cutoff=day.start)
+                if history.variation.delta is not None:
+                    tracked[tag].update(delta=history.variation.delta, source="Profil",
+                                        span=(history.points[0].recorded_at, history.latest.recorded_at))
+    return {key: sorted((m for m in tracked.values() if m.get(key) is not None),
+                        key=lambda m: (-m[key], m["tag"])) for key in ("delta", "elo_delta")}
+
+
+def report(path, club, points, days, now=None, *, day=None):
     now = now or utcnow()
-    start = now - timedelta(days=days)
+    day = day or calendar_day(days, now=now)
+    start, end = day.window if day else (now - timedelta(days=days), now)
     seen, events = membership(points)
     tracked = individual_tags(path)
     members = {tag: dict(m, tracked=tag in tracked, games=0, results=Counter(), rank="", elo=None,
@@ -144,22 +187,26 @@ def report(path, club, points, days, now=None):
     samples = tuple(TrophyPoint(t, c["trophies"]) for c, t in points)
     periods = {n: select_account_trophy_period(samples, days=n, now=now) for n in (1, 7, 30)}
     changes = {n: period.variation.delta for n, period in periods.items()}
-    history = periods[days]
+    history = (select_account_trophy_period(tuple(p for p in samples if start <= p.recorded_at <= end),
+                                            cutoff=start) if day else periods[days])
     window = [(dict(c, members=list(roster(c).values())), t) for c, t in points
-              if history.points and history.points[0].recorded_at <= t <= now]
+              if history.points and history.points[0].recorded_at <= t <= end]
     if len(window) >= 2:
         first, last = roster(window[0][0]), roster(window[-1][0])
         for tag in first.keys() & last.keys() & members.keys():
             members[tag]["delta"] = last[tag]["trophies"] - first[tag]["trophies"]
-    totals, groups = player_data(path, members, start, now)
+            if day:
+                members[tag].update(source="Club", span=(window[0][1], window[-1][1]))
+    rush = daily_leaders(path, members, day) if day else {}
+    totals, groups = player_data(path, members, start, end, day=day)
     rows = list(members.values())
     for row in rows:
         results = BattleResults.from_counts(row.pop("results"))
         row.update(rate=results.winrate, decisive=results.decisive)
     measured = sorted((m for m in rows if m["delta"] is not None), key=lambda m: -m["delta"])
-    return dict(members=rows, totals=totals, groups=groups, changes=changes, events=events,
+    return dict(members=rows, rush=rush, totals=totals, groups=groups, changes=changes, events=events,
                 ranks=Counter(m["rank"] for m in rows if m["rank"]), tracked=sum(m["tracked"] for m in rows),
                 active=sum(m["games"] > 0 for m in rows), games=sum(m["games"] for m in rows),
                 leaders=[m for m in measured if m["delta"] > 0], down=sum(m["delta"] < 0 for m in measured),
-                measured=len(measured), history=history, chart=present_trophy_chart(history.points),
+                measured=len(measured), history=history, chart=present_trophy_chart(history.points, day=day),
                 window=window, seen=seen, periods=periods)
