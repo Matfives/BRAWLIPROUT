@@ -1,0 +1,42 @@
+{% macro plot(chart, title) %}
+{% if chart %}
+<svg viewBox="0 0 320 118" role="img" aria-label="{{ title }} · {{ chart.count }} observations, de {{ chart.top }} à {{ chart.bottom }}">
+  <path d="M36 12H306M36 57H306M36 102H306" stroke="#39362e" stroke-dasharray="4 3"/>
+  <g fill="#ccc6b8" font-size="12">{% if chart.top == chart.bottom %}<text x="1" y="61">{{ chart.top }}</text>{% else %}<text x="1" y="16">{{ chart.top }}</text><text x="1" y="106">{{ chart.bottom }}</text>{% endif %}</g>
+  <path d="{{ chart.path }}" fill="none" stroke="#ffd26a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+<footer><span>{{ chart.start|paris_datetime }}</span><span>{{ chart.end|paris_datetime }}</span></footer>
+{% else %}<p class="muted">Aucune position observée sur cette période.</p>{% endif %}
+{% endmacro %}
+{% macro records(boards, delta) %}
+<div class="club-boards">
+{% for label,b in boards.items() %}
+<article>
+  <header>{{ label }} <b>{{ '#' ~ b.rank if b.rank else {'absent':'Hors Top 200','error':'Erreur API','missing':'Indisponible'}[b.state] }}</b></header>
+  <div>Aujourd’hui {{ delta(b.today) }} · 7 j {{ delta(b.week) }}</div>
+  <div>Record observé {% if b.record %}<strong>#{{ b.record[0] }}</strong> · {{ b.record[1]|paris_datetime }}{% else %}—{% endif %}</div>
+  <small>{% if b.stamp %}Dernier essai · {{ b.stamp|paris_datetime }}{% else %}Aucun relevé{% endif %}</small>
+</article>
+{% endfor %}
+</div>
+{% endmacro %}
+{% macro charts(boards, span, request) %}
+<section class="history" id="historique">
+  <h2>Historique des classements</h2>
+  <nav aria-label="Période de l’historique" class="club-spans">
+  {% for n,label in [(1,'24 h'),(7,'7 j'),(30,'30 j'),(90,'90 j')] %}
+    <a href="{{ request.url.path }}?{{ request.url.include_query_params(history=n).query }}#historique" {% if span == n %}aria-current="true"{% endif %}>{{ label }}</a>
+  {% endfor %}
+  <a href="#mouvements">Effectif ↓</a></nav>
+  <p class="muted">La première place est en haut. Les écarts indiquent les places gagnées ou perdues depuis le premier classement du jour à Paris et sur 7 jours.</p>
+  <div class="club-boards">
+  {% for label,b in boards.items() %}
+    <article><header>{{ label }} <small>{{ b.chart.count if b.chart else 0 }} relevés classés</small></header>
+    {{ plot(b.chart,label) }}
+    <details><summary>Passages dans les Top · {{ b.passages|length }}</summary>
+    {% for t,action,levels in b.passages %}<p>{{ t|paris_datetime }} · {{ action }} · Top {{ levels|join(' / ') }}</p>{% else %}<p>Aucun franchissement observé.</p>{% endfor %}
+    </details></article>
+  {% endfor %}
+  </div>
+</section>
+{% endmacro %}

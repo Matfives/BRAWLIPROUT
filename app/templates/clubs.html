@@ -1,5 +1,7 @@
 {% extends 'base.html' %}
 {% from 'table_sort.html' import sort_heading, sort_key %}
+{% from 'club_history.html' import plot, records, charts %}
+{% block page_scripts %}<link rel="stylesheet" href="/static/club-history.css">{% endblock %}
 {% block title %}{{ club.name if club else 'Clubs' }} — {{ site_brand.name }}{% endblock %}
 {% block navigation %}<a href="/">Joueurs</a>{% endblock %}
 {% macro rate(value) %}{{ value | format_percent if value is not none else '—' }}{% endmacro %}
@@ -58,6 +60,7 @@
     {{ action(key, 'stop' if pref.tracking else 'follow', 'Arrêter mon suivi' if pref.tracking else 'Activer mon suivi') }}
   {% else %}<a href="/connexion?club={{ key[1:] }}&amp;days={{ days }}" class="ranked-reset">Se connecter pour suivre</a>{% endif %}
   </div>
+  {{ records(boards, delta) }}
 </section>
 <dl class="ranked-counts club-periods">
   <div><dt>Trophées</dt><dd>{{ club.trophies | format_number }}</dd></div>
@@ -66,6 +69,7 @@
     {% if changes[d] is not none %}<dd class="muted"><small>{{ periods[d].points[0].recorded_at|paris_datetime }} – {{ periods[d].latest.recorded_at|paris_datetime }}</small></dd>{% endif %}
     {% if periods[d].coverage %}<dd class="muted"><small>{{ periods[d].coverage }}</small></dd>{% endif %}</div>{% endfor %}
 </dl>
+{{ charts(boards, history_days, request) }}
 {% if ux_v2 %}
 <nav class="section-jumps" aria-label="Explorer le club">
   <a href="#effectif">Membres</a>{% if members %}<a href="#equipe">Classé collectif</a>{% endif %}<a href="#mouvements">Mouvements</a>
@@ -160,9 +164,17 @@
   {% else %}<p>Aucune participation classée sur cette période.</p>{% endif %}
 </section>
 {% endif %}
-<section class="history"{% if ux_v2 %} id="mouvements"{% endif %}><h2>Vie du club</h2>
-  <p class="muted">Dates d’observation du tracker. Un départ demande deux absences successives.</p>
-  {% for t,m,label in events %}<div class="club-line"><span>{{ label }} · {% if ux_v2 %}<a class="brawler-link" href="/joueurs/{{ m.tag[1:] }}">{% endif %}{{ m.name }} {{ m.tag }}{% if ux_v2 %}</a>{% endif %}{% if label == 'Changement de rôle' %} · {{ roles.get(m.role,m.role) }}{% endif %}</span>{{ t|paris_datetime }}</div>{% else %}<p>Aucun changement confirmé.</p>{% endfor %}
+<section class="history" id="mouvements"><h2>Vie du club · {{ history_days }} j</h2>
+  {% if headcount %}<div class="club-count"><h3>Évolution de l’effectif</h3>{{ plot(headcount, 'Membres') }}</div>{% endif %}
+  <p class="muted">Les dates encadrent chaque changement observé. Deux absences successives confirment un départ. Après une interruption, le suivi repart du premier relevé fiable.</p>
+  {% for lower,upper,m,label,old in movements %}
+    <div class="club-line"><span>{{ label }} · <a class="brawler-link" href="/joueurs/{{ m.tag[1:] }}">{{ m.name }} {{ m.tag }}</a>{% if old %} · {{ roles.get(old,old) }} → {{ roles.get(m.role,m.role) }}{% endif %}</span><small>{{ lower|paris_datetime }} → {{ upper|paris_datetime }}</small></div>
+  {% else %}<p>Aucun changement confirmé.</p>{% endfor %}
+  <h3>Ancienneté observée</h3>
+  {% for m in members %}
+    {% set pair = tenure.get(m.tag) %}
+    <div class="club-line"><strong>{{ m.name }} · {{ m.tag }}</strong><span>{% if not pair %}Indisponible{% elif pair[0] %}Arrivée entre le {{ pair[0]|paris_datetime }} et le {{ pair[1]|paris_datetime }}{% else %}Membre depuis au moins le {{ pair[1]|paris_datetime }}{% endif %}</span></div>
+  {% endfor %}
   {% if seen %}<details class="trophy-reports"><summary>Première et dernière observations</summary>
     {% for tag,pair in seen.items() %}<p>{{ tag }} · {{ pair[0]|paris_datetime }} → {{ pair[1]|paris_datetime }}</p>{% endfor %}
   </details>{% endif %}
