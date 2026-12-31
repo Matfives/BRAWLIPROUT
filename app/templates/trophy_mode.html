@@ -35,6 +35,7 @@
     {% set filter_url = detail_url if map_detail else mode_url %}
     {% set reset_url = detail_url ~ '?' ~ (dict(map=report.selected_map) | urlencode) if map_detail else mode_url %}
     {% include 'trophy_map_filters.html' %}
+    {% if rush_day and not report.totals.entries %}<p class="rush-note">Aucune partie archivée sur cette sélection.</p>{% endif %}
 
     <section class="map-history" aria-labelledby="mode-summary-title">
       <div class="section-heading">

@@ -162,7 +162,7 @@ def present_trophy_progress(delta: int, started_at: datetime, only_baseline: boo
     return f"{signed_delta} {unit} depuis {baseline}"
 
 
-def present_battles(items: list, player_tag: str, *, limit: int = 5, show_rank: bool = True) -> list[dict]:
+def present_battles(items: list, player_tag: str, *, limit: int = 5, show_rank: bool = True, zone=PARIS) -> list[dict]:
     # Les dates absentes restent à la fin, dans l'ordre de réception de l'API.
     dated_items = [(as_dict(item), parse_battle_time(as_dict(item).get("battleTime"))) for item in items]
     dated_items.sort(
@@ -188,9 +188,9 @@ def present_battles(items: list, player_tag: str, *, limit: int = 5, show_rank: 
                 result = f"{result} · {place}"
         change = integer_or_none(battle.get("trophyChange"))
         battles.append({
-            "datetime": date.astimezone(PARIS).isoformat() if date else None,
-            "date": date.astimezone(PARIS).strftime("%d/%m/%Y") if date else "Date non renseignée",
-            "time": date.astimezone(PARIS).strftime("%H:%M") if date else None,
+            "datetime": date.astimezone(zone).isoformat() if date else None,
+            "date": date.astimezone(zone).strftime("%d/%m/%Y") if date else "Date non renseignée",
+            "time": date.astimezone(zone).strftime("%H:%M") if date else None,
             "mode": present_mode(mode),
             "map": text_or(event.get("map"), "Carte non renseignée"),
             "brawlers": present_battle_brawlers(battle, player_tag),

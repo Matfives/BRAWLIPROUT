@@ -42,7 +42,8 @@
 {% else %}
   <div class="ps-head"><h1>Mes sessions <span>de jeu</span></h1><span class="ps-private">Privé</span></div>
 {% endif %}
-<p class="ps-info">Archives partielles · Heures de Paris · Une pause de 30 min entre deux parties archivées sépare les sessions.</p>
+<p class="ps-info">Archives partielles · {{ rush_day.zone.key if rush_day else "Heures de Paris" }} · Une pause de 30 min entre deux parties archivées sépare les sessions.</p>
+{% if rush_day %}<p class="ps-info">{{ rush_day.label }} · {{ rush_day.date }} · Sessions entières terminées ce jour.</p>{% endif %}
 <details class="ps-method"><summary>Comment lire ces données ?</summary>
   <p>La durée va du premier au dernier horodatage. Elle inclut les pauses, sans mesurer le temps joué. Une interruption de collecte peut couper une session ou masquer des parties. Minuit ne coupe pas la session. Le filtre retient la date de fin.</p>
   <p>V = victoire, D = défaite, N = égalité, ? = résultat inconnu. Le taux de victoire utilise uniquement V et D. Un tiret indique une valeur indisponible. Les séries s’arrêtent sur une égalité ou un résultat inconnu.</p>
@@ -53,7 +54,7 @@
 {% if picked %}<div class="ps-callout">Choisis une autre session à comparer avec celle du {{ stamp(picked.start) }}. <a href="/sessions-jeu">Annuler</a></div>{% endif %}
 <form class="ps-filters" method="get">
   {% if picked %}<input type="hidden" name="pick" value="{{ picked.key }}">{% endif %}
-  <label>Période<select name="days">{% for n in (7,30,90,0) %}<option value="{{ n }}"{% if days == n %} selected{% endif %}>{{ (n|string) ~ ' jours' if n else 'Toutes' }}</option>{% endfor %}</select></label>
+  <label>Période<select name="days">{% for key,(label,_) in daily_options.items() %}<option value="{{ key }}"{% if days == key %} selected{% endif %}>{{ label }}</option>{% endfor %}{% for n in (7,30,90,0) %}<option value="{{ n }}"{% if days == n %} selected{% endif %}>{{ (n|string) ~ ' jours' if n else 'Toutes' }}</option>{% endfor %}</select></label>
   <label>Type de jeu<select name="kind"><option value="">Tous</option>{% for k,v in kinds.items() %}<option value="{{ k }}"{% if kind == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
   <button class="ps-button gold">Filtrer</button>
 </form>

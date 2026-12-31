@@ -27,7 +27,8 @@ from app.account_prestige_trophies import (
 )
 from app.club_pages import club_router
 from app.weekly_pages import weekly_router
-from app.dashboard import Dashboard
+from app.dashboard import Dashboard, read_day
+from app.daily import DAILY, request_day
 from app.game_images import cached_club_tag, cached_icon, game_image, member_icon, player_icon, profile_club, rank_info
 from app.esport_pages import esport_router
 from app.admin_pages import admin_page_context, admin_router
@@ -110,6 +111,7 @@ from app.trophy_history import (
 from app.weekly_brawler_gains import WeeklyBrawlerGains, read_weekly_brawler_gains
 
 TROPHY_PERIODS = {
+    **DAILY,
     "7": ("7 jours", 7),
     "30": ("30 jours", 30),
     "all": ("Tout le suivi", None),
@@ -192,6 +194,7 @@ async def invalid_request(_request: Request, _error: RequestValidationError) -> 
 
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context, legal_context])
 templates.env.globals.update(
+    daily_options=DAILY,
     site_brand=site_brand, public_page=public_page, public_pages=PUBLIC_PAGES, structured_data=structured_data,
     ux_v2=os.getenv("BRAWL_UX_V2", "1") != "0",
     cached_club_tag=cached_club_tag, cached_icon=cached_icon, game_image=game_image, rank_info=rank_info,
@@ -292,7 +295,7 @@ async def _profile_context(
 
 @local_pages.get("/tableau-de-bord", response_class=HTMLResponse, name="local_dashboard")
 @app.get("/tableau-de-bord", response_class=HTMLResponse, dependencies=[Depends(require_account_scope)])
-async def dashboard(request: Request, refresh: bool = False, player_tag: str | None = None):
+async def dashboard(request: Request, refresh: bool = False, player_tag: str | None = None, period: str = "7"):
     collector = request.app.state.collector
     scope = request.state.player_scope
     if scope.account_id is not None:
@@ -304,6 +307,16 @@ async def dashboard(request: Request, refresh: bool = False, player_tag: str | N
         if refresh and player_tag is not None and player_tag != scope.tag:
             raise HTTPException(409, "Ton profil principal a changé. Recharge le tableau de bord.", headers=NO_STORE)
     player_tag = scope.tag
+    day = request_day(request, period)
+    if day:
+        context = dict(rush_day=day, config_error=scope.config_error)
+        if player_tag:
+            try:
+                context.update(await asyncio.to_thread(read_day, collector.archive_path, player_tag, day, overview=True))
+                context["chart"] = present_trophy_chart(context["history"].points, day=day)
+            except (sqlite3.Error, ValueError):
+                context["archive_error"] = True
+        return templates.TemplateResponse(request=request, name="daily_dashboard.html", context=context, headers=NO_STORE)
     result = collector.latest(player_tag) if player_tag is not None else None
     prior_success = result.fetched_at if result and result.complete else result.last_success_at if result else None
     config_error = None
@@ -551,7 +564,9 @@ async def update_favorite(request: Request, tag: str):
 async def account_trophy_history(request: Request, period: str = "7", series: str = "account"):
     period = period if period in TROPHY_PERIODS else "7"
     prestige_view = series == "prestige"
+    day = request_day(request, period)
     context = {
+        "rush_day": day,
         "period": period,
         "periods": TROPHY_PERIODS,
         "prestige_view": prestige_view,
@@ -566,15 +581,16 @@ async def account_trophy_history(request: Request, period: str = "7", series: st
     else:
         read_history = read_account_prestige_trophy_history if prestige_view else read_account_trophy_history
         try:
-            history = await asyncio.to_thread(
-                read_history, request.app.state.collector.archive_path,
-                player_tag, days=TROPHY_PERIODS[period][1],
-            )
+            path = request.app.state.collector.archive_path
+            if day:
+                history = await asyncio.to_thread(read_day, path, player_tag, day, prestige=prestige_view)
+            else:
+                history = await asyncio.to_thread(read_history, path, player_tag, days=TROPHY_PERIODS[period][1])
         except sqlite3.Error:
             context["archive_error"] = True
         else:
             context["history"] = history
-            context["chart"] = present_trophy_chart(history.points, daily=True)
+            context["chart"] = present_trophy_chart(history.points, daily=not day, day=day)
 
     return templates.TemplateResponse(
         request=request,
@@ -617,6 +633,7 @@ async def ranked_history(
         "config_error": None,
         "archive_error": False,
         "filters": filters,
+        "rush_day": request_day(request, filters.period),
         "period_options": {key: label for key, (label, _) in RANKED_PERIODS.items()},
         "comparison_sort": comparison_sort,
         "comparison_sorts": COMPARISON_SORTS,
@@ -633,14 +650,14 @@ async def ranked_history(
                 player_tag,
                 filters,
                 comparison_sort=comparison_sort,
-                page=page,
+                page=page, day=context["rush_day"],
             )
         except sqlite3.Error:
             context["archive_error"] = True
         else:
             context["report"] = report
             context["chart"] = present_trophy_chart(
-                report.history.points, breaks=report.history.season_breaks
+                report.history.points, breaks=report.history.season_breaks, day=context["rush_day"]
             )
             context["mode_icons"] = MODE_ICONS
             context["ranked_previews"] = {
@@ -648,7 +665,8 @@ async def ranked_history(
             }
             context["map_options"] = {name: name for name in report.maps}
             context["battles"] = present_battles(
-                report.recent, player_tag, limit=RANKED_HISTORY_LIMIT, show_rank=False
+                report.recent, player_tag, limit=RANKED_HISTORY_LIMIT, show_rank=False,
+                zone=context["rush_day"].zone if context["rush_day"] else PARIS
             )
 
     return templates.TemplateResponse(
@@ -677,8 +695,10 @@ async def _trophy_map_context(request: Request, filters: TrophyMapFilters, *, in
         "config_error": None,
         "archive_error": False,
         "filters": filters,
+        "rush_day": request_day(request, filters.period),
         "period_options": {key: label for key, (label, _) in TROPHY_MAP_PERIODS.items()},
         "format_options": SURVIVOR_FORMATS,
+        "period_options_pairs": TROPHY_MAP_PERIODS,
     }
     scope = request.state.player_scope
     player_tag = scope.tag
@@ -688,9 +708,9 @@ async def _trophy_map_context(request: Request, filters: TrophyMapFilters, *, in
         try:
             path = request.app.state.collector.archive_path
             if index:
-                context["report"] = await asyncio.to_thread(read_mode_index, path, player_tag, filters)
+                context["report"] = await asyncio.to_thread(read_mode_index, path, player_tag, filters, day=context["rush_day"])
                 return context
-            report = await asyncio.to_thread(read_trophy_map_report, path, player_tag, filters)
+            report = await asyncio.to_thread(read_trophy_map_report, path, player_tag, filters, day=context["rush_day"])
         except sqlite3.Error:
             context["archive_error"] = True
         else:
@@ -741,7 +761,11 @@ async def _trophy_mode_response(request: Request, filters: TrophyMapFilters, *, 
     title = "Carte à trophées" if map_detail else mode_label or "Mode à trophées"
     not_found = None
     if report is not None:
-        if mode_label is None:
+        if context["rush_day"] and (mode_label is None or (map_detail and not report.selected_map_exists)):
+            # Le filtre journalier n’a lu que les matchs de la journée. Garder les filtres accessibles.
+            mode_label = mode_label or "Mode à trophées"
+            title = filters.map_name if map_detail else mode_label
+        elif mode_label is None:
             not_found = "Aucune partie archivée dans ce mode."
         elif map_detail:
             if report.selected_map_exists:
@@ -1213,6 +1237,13 @@ async def brawler_detail(
 async def searched_brawler_detail(
     request: Request, tag: str, brawler_id: str, q: str = "", sort: str = "trophies", period: str = "7",
 ):
+    if period in DAILY:
+        player = _searched_tag(request, tag)
+        if isinstance(player, Response):
+            return player
+        if tag != player[1:]:
+            return RedirectResponse(canonical_player_path(request, player), status_code=303, headers=NO_STORE)
+        return await _brawler_detail_response(request, brawler_id, q, sort, period, archive_tag=player)
     lookup = await _lookup_player(request, tag)
     if isinstance(lookup, Response):
         return lookup
@@ -1221,9 +1252,10 @@ async def searched_brawler_detail(
 
 async def _brawler_detail_response(
     request: Request, brawler_id: str, q: str, sort: str, period: str, view: str = "",
-    *, lookup: tuple[str, CollectionResult] | None = None,
+    *, lookup: tuple[str, CollectionResult] | None = None, archive_tag: str | None = None,
 ):
-    searched_tag = lookup[0] if lookup is not None else None
+    day = request_day(request, period)
+    searched_tag = lookup[0] if lookup is not None else archive_tag
     list_params = _roster_params(q, sort)
     roster_url = _brawler_roster_path(request, searched_tag)
     if list_params:
@@ -1241,8 +1273,11 @@ async def _brawler_detail_response(
     goal, archived, goal_error = None, None, False
     valid_id = 1 <= selected_id <= SQLITE_MAX_INTEGER
     if valid_id:
-        if lookup is None:
-            player_tag, profile, profile_error = await _cached_profile(request, require_token=False)
+        if searched_tag is None:
+            if day:
+                player_tag = request.state.player_scope.tag
+            else:
+                player_tag, profile, profile_error = await _cached_profile(request, require_token=False)
             if player_tag is not None:
                 try:
                     goal, archived = await asyncio.to_thread(
@@ -1252,8 +1287,10 @@ async def _brawler_detail_response(
                 except sqlite3.Error:
                     goal_error = True
         else:
-            player_tag, result = lookup
-            profile, profile_error = result.profile, result.profile_error
+            player_tag = searched_tag
+            if lookup:
+                _, result = lookup
+                profile, profile_error = result.profile, result.profile_error
             try:
                 observations = await asyncio.to_thread(
                     read_brawler_trophy_observations, collector.archive_path, player_tag, selected_id,
@@ -1263,6 +1300,9 @@ async def _brawler_detail_response(
                 pass  # Le profil peut encore fournir le prestige.
 
     brawler = _brawler_from_profile(profile, selected_id)
+    if day and archived:
+        brawler = present_brawlers({"brawlers": [{"id": selected_id, "name": archived.brawler_name,
+                                                   "trophies": archived.latest.trophies}]})[0]
     current_prestige = _known_prestige(brawler, archived)
     goal_progress = _goal_progress(goal, brawler, archived, current_prestige) if goal is not None else None
     if brawler is None and goal is not None:
@@ -1294,19 +1334,20 @@ async def _brawler_detail_response(
     history: BrawlerHistory | PrestigeGoalHistory
     if cumulative_view:
         timeline = archived.timeline if archived is not None else ()
-        history = await asyncio.to_thread(calculate_goal_history, timeline, days=days)
-        chart = present_trophy_chart(history.points, target_trophies=goal.target_trophies)
+        history = await asyncio.to_thread(calculate_goal_history, timeline, days=days, day=day)
+        chart = present_trophy_chart(history.points, target_trophies=goal.target_trophies, day=day)
     else:
         history = BrawlerHistory()
         try:
-            history = await asyncio.to_thread(read_brawler_history, collector.archive_path, player_tag, selected_id, days=days)
+            history = await asyncio.to_thread(read_brawler_history, collector.archive_path, player_tag, selected_id, days=days, day=day)
         except sqlite3.Error:
             history_error = True
-        chart = present_trophy_chart(history.points)
+        chart = present_trophy_chart(history.points, day=day)
     trophy_battle_count, items = None, []
     try:
         trophy_battle_count, items = await asyncio.to_thread(
-            read_brawler_battle_summary, collector.archive_path, player_tag, selected_id, brawler["name"]
+            read_brawler_battle_summary, collector.archive_path, player_tag, selected_id, brawler["name"],
+            window=day.window if day else None,
         )
     except (sqlite3.Error, OSError, ValueError):
         battles_error = True
@@ -1324,12 +1365,13 @@ async def _brawler_detail_response(
             "brawler_name": brawler_display_name(selected_id, brawler["name"]),
             "period": period,
             "periods": TROPHY_PERIODS,
+            "rush_day": day,
             "history": history,
             "chart": chart,
             "cumulative_view": cumulative_view,
             "history_error": history_error,
             "trophy_battle_count": trophy_battle_count,
-            "battles": present_battles(items, player_tag, limit=BRAWLER_HISTORY_LIMIT),
+            "battles": present_battles(items, player_tag, limit=BRAWLER_HISTORY_LIMIT, zone=day.zone if day else PARIS),
             "battle_history_limit": BRAWLER_HISTORY_LIMIT,
             "battles_error": battles_error,
             "goal": goal,

@@ -1,0 +1,6 @@
+<nav class="period-picker rush-picker" aria-label="Période du tableau de bord">
+  {% for key,(label,_) in daily_options.items() %}
+  <a href="?period={{ key }}"{% if rush_day and rush_day.key == key %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+  <a href="{{ player_url('dashboard') }}"{% if not rush_day %} aria-current="page"{% endif %}>7 jours</a>
+</nav>

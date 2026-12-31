@@ -23,9 +23,10 @@
     {{ trophy_period_picker(periods, period, {'series': 'prestige'} if prestige_view else none) }}
   </header>
 
+  {% include 'day_note.html' %}
   {% if prestige_view and history.last_observation and history.last_observation.trophies is none %}
   {% set incomplete_at = history.last_observation.recorded_at %}
-  <div class="notice section-notice" role="status">{{ icon('alert') }}<div><strong>Dernier relevé incomplet</strong><p><time datetime="{{ incomplete_at.isoformat() }}">{{ incomplete_at | paris_datetime }}</time></p></div></div>
+  <div class="notice section-notice" role="status">{{ icon('alert') }}<div><strong>Dernier relevé incomplet</strong><p><time datetime="{{ incomplete_at.isoformat() }}">{{ rush_day.stamp(incomplete_at) if rush_day else incomplete_at | paris_datetime }}</time></p></div></div>
   {% endif %}
   {% if config_error %}
   <div class="notice" role="status">{{ icon('alert') }}<div><strong>Tag joueur indisponible</strong><p>{{ config_error }}</p></div></div>
@@ -37,18 +38,18 @@
     <div>
       <dt>{{ 'Dernier total complet' if prestige_view else 'Dernier total enregistré' }}</dt>
       <dd>{{ latest.trophies | format_number }}</dd>
-      <dd class="account-trophy-date"><time datetime="{{ latest.recorded_at.isoformat() }}">{{ latest.recorded_at | paris_datetime }}</time></dd>
+      <dd class="account-trophy-date"><time datetime="{{ latest.recorded_at.isoformat() }}">{{ rush_day.stamp(latest.recorded_at) if rush_day else latest.recorded_at | paris_datetime }}</time></dd>
     </div>
     <div>
       <dt>Variation sur la période</dt>
-      <dd>{{ trophy_variation(history.variation) }}</dd>
-      {% if history.variation.delta is not none %}<dd class="account-trophy-date">Du {{ history.points[0].recorded_at | paris_datetime }} au {{ latest.recorded_at | paris_datetime }}</dd>{% endif %}
+      <dd>{{ trophy_variation(history.variation, rush_day) }}</dd>
+      {% if history.variation.delta is not none %}<dd class="account-trophy-date">{% if rush_day %}{{ rush_day.stamp(history.points[0].recorded_at) }} – {{ rush_day.stamp(latest.recorded_at) }}{% else %}Du {{ history.points[0].recorded_at | paris_datetime }} au {{ latest.recorded_at | paris_datetime }}{% endif %}</dd>{% endif %}
       {% if history.coverage %}<dd class="account-trophy-date">{{ history.coverage }}</dd>{% endif %}
     </div>
     {% if ux_v2 %}
     {% set peak = history.points | rejectattr('trophies','none') | max(attribute='trophies') %}
     {% if peak %}<div><dt>Record des relevés affichés</dt><dd>{{ peak.trophies | format_number }}</dd>
-      <dd class="account-trophy-date">{{ peak.recorded_at | paris_datetime }}</dd></div>{% endif %}
+      <dd class="account-trophy-date">{{ rush_day.stamp(peak.recorded_at) if rush_day else peak.recorded_at | paris_datetime }}</dd></div>{% endif %}
     {% endif %}
   </dl>
   {% if prestige_view and history.first_complete_at %}
@@ -57,7 +58,8 @@
   <section class="history chart-panel" aria-label="Courbe et relevés des trophées">
     {% set chart_title = 'Courbe des trophées de prestige' if prestige_view else 'Courbe des trophées du compte' %}
     {% if prestige_view %}{% set chart_gap_label = 'Relevé incomplet' %}{% endif %}
-    {% if ux_v2 and period != 'all' %}<p class="comparison-hint">Période glissante. La variation peut inclure le relevé de référence juste avant la période. Dates en heure de Paris.</p>{% endif %}
+    {% if ux_v2 and not rush_day and period != 'all' %}<p class="comparison-hint">Période glissante. La variation peut inclure le relevé de référence juste avant la période. Dates en heure de Paris.</p>{% endif %}
+    {% if rush_day %}<p class="comparison-hint">Courbe du jour. L’écart utilise le dernier total connu à minuit ou le premier relevé disponible ensuite.</p>{% endif %}
     {% include 'trophy_chart.html' %}
   </section>
   {% else %}

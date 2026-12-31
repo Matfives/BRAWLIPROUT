@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% from 'brawler_portrait.html' import portrait with context %}
+{% from 'ux/components.html' import glyph %}
+{% block title %}Daily Rush · {{ rush_day.label }} — {{ site_brand.name }}{% endblock %}
+{% macro change(value) %}
+<strong class="{{ 'positive' if value and value > 0 else 'negative' if value else '' }}">{{ '%+d'|format(value) if value is not none and value else '0' if value == 0 else '—' }}</strong>
+{% endmacro %}
+{% block content %}
+<header class="intro">
+  <div><h1>Tableau de bord <span>· Daily Rush</span></h1>
+    <p class="rush-note">{{ player_scope.tag }} · {{ rush_day.date }} · {{ rush_day.zone.key }}</p>
+  </div>
+  {% include 'day_picker.html' %}
+</header>
+{% if archive_error or config_error %}
+<p class="notice" role="alert">Archives du profil indisponibles.</p>
+{% else %}
+{% set query = '?' ~ (dict(period=rush_day.key, tz=rush_day.zone.key)|urlencode) %}
+<section class="rush-metrics" aria-label="Bilan journalier">
+  <a href="{{ player_url('account_trophy_history') }}{{ query }}">
+    <span>{{ glyph('cup') }} Trophées nets</span>{{ change(history.variation.delta) }}
+    <small>{{ 'Écart indisponible' if history.latest and history.variation.delta is none else history.coverage or ('Voir les relevés' if history.latest else 'Aucun relevé') }}</small>
+  </a>
+  <a href="{{ player_url('ranked_history') }}{{ query }}">
+    <span>{{ glyph('rank') }} ELO classé</span>{{ change(rank.delta) }}
+    <small>{% if rank.delta is not none %}{{ rush_day.stamp(rank.points[0].recorded_at) }} – {{ rush_day.stamp(rank.observed_at) }}{% else %}Relevés insuffisants ou saisons non comparables{% endif %}</small>
+  </a>
+  <div>
+    <span>{{ glyph('battle') }} Parties archivées</span>
+    <strong>{{ results.total or '—' }}</strong>
+    <small>{% if results.total %}{{ results.victories }} victoires · {{ results.defeats }} défaites{% else %}Aucune partie datée{% endif %}</small>
+  </div>
+  <div>
+    <span>{{ glyph('target') }} Taux de victoire</span>
+    <strong>{{ results.winrate | format_percent if results.decisive else '—' }}</strong>
+    <small>{{ results.decisive ~ ' résultats décisifs' if results.decisive else 'Aucun résultat décisif' }}</small>
+  </div>
+</section>
+<p class="rush-note">Archives potentiellement partielles · Tous modes confondus. Les égalités et résultats inconnus sont exclus du taux.</p>
+<div class="rush-layout">
+  <section class="history chart-panel">
+    <div class="section-heading"><h2>Évolution des trophées</h2><a class="brawler-link" href="{{ player_url('account_trophy_history') }}{{ query }}">Détails →</a></div>
+    {% if history.latest %}
+    <p class="rush-note">{{ rush_day.stamp(history.points[0].recorded_at) }} – {{ rush_day.stamp(history.latest.recorded_at) }}</p>
+    {% set chart_title = 'Trophées du compte' %}
+    {% include 'trophy_chart.html' %}
+    {% else %}<p class="rush-note">Aucun total enregistré sur la journée.</p>{% endif %}
+  </section>
+  <section class="history">
+    <div class="section-heading"><h2>Progression par brawler</h2></div>
+    {% for row in progress %}
+    <a class="rush-line" href="{{ player_url('brawler_detail', brawler_id=row.id) }}{{ query }}#historique-trophees">
+      {{ portrait(row.id) }}
+      <span>{{ brawler_display_name(row.id, row.name) }}<small>{{ rush_day.stamp(row.first) }}{% if row.first != row.last %} – {{ rush_day.stamp(row.last) }}{% endif %}</small></span>
+      {% if row.progress.reached_prestige %}Prestige {{ row.progress.reached_prestige }}{% else %}{{ change(row.progress.delta) }}{% endif %}
+    </a>
+    {% else %}<p class="rush-note">Aucun relevé de brawler sur la journée.</p>{% endfor %}
+  </section>
+</div>
+<p class="rush-note">Les trophées sont enregistrés lors des changements. L’écart utilise le dernier total connu à minuit, sinon le premier relevé du jour. Une référence ancienne peut inclure des changements antérieurs. Un tiret indique une donnée indisponible.</p>
+<nav class="section-jumps" aria-label="Détails du jour">
+  <a href="{{ player_url('ranked_history') }}{{ query }}">Courbe ELO</a>
+  <a href="{{ player_url('trophy_modes') }}{{ query }}">Modes à trophées</a>
+  {% if player_scope.account_id is not none %}<a href="/sessions-jeu?{{ dict(days=rush_day.key,tz=rush_day.zone.key)|urlencode }}">Sessions</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

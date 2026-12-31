@@ -1,12 +1,15 @@
 import asyncio
 import sqlite3
 
+from urllib.parse import urlencode
+
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from app.account_pages import NO_STORE, current_session, read_account_form, require_csrf
 from app.brawl_api import BrawlAPIError
 from app.club_stats import observations, report, roster
+from app.daily import request_day
 from app.clubs import change, option, preferences
 from app.config import ConfigurationError, normalize_tag
 
@@ -26,14 +29,15 @@ def club_router(templates):
 
     @router.api_route("/clubs", methods=["GET", "HEAD"])
     @router.get("/clubs/{code}")
-    async def show(request: Request, code: str = "", tag: str | None = None, days: int = 7):
+    async def show(request: Request, code: str = "", tag: str | None = None, days: str = "7"):
         if request.method == "HEAD" and (code or tag is not None):
             # Le HEAD éditorial ne doit jamais provoquer de recherche de club.
             raise HTTPException(405, headers={"Allow": "GET"})
         service = request.app.state.collector.clubs
         session = await asyncio.to_thread(current_session, request)
-        days = days if days in (1, 7, 30) else 7
-        context = dict(days=days, interval=service.interval, limit=option("USER_LIMIT", 3), saved={},
+        day = request_day(request, days)
+        days = day.key if day else int(days) if days in ("1", "7", "30") else 7
+        context = dict(days=days, rush_day=day, interval=service.interval, limit=option("USER_LIMIT", 3), saved={},
                        roles={"president": "Président", "vicePresident": "Vice-président",
                               "senior": "Aîné", "member": "Membre"})
         status = 200
@@ -43,11 +47,15 @@ def club_router(templates):
             if code or tag is not None:
                 key = club_tag(code or tag)
                 if code != key[1:]:
-                    return RedirectResponse(f"/clubs/{key[1:]}?days={days}", 303, headers=NO_STORE)
+                    suffix = "&" + urlencode({"tz": day.zone.key}) if day else ""
+                    return RedirectResponse(f"/clubs/{key[1:]}?days={days}{suffix}", 303, headers=NO_STORE)
                 points = await asyncio.to_thread(observations, service.path, key)
                 active = key in await asyncio.to_thread(preferences, service.path)
                 context.update(key=key, pref=context["saved"].get(key, {}), active_tracking=active)
-                if active and points:
+                if day and not points:
+                    context["error"] = "Aucun relevé de club archivé pour cette analyse."
+                    return templates.TemplateResponse(request=request, name="clubs.html", context=context, headers=NO_STORE)
+                if (day or active) and points:
                     club, stamp = points[-1]
                 else:
                     try:
@@ -58,7 +66,7 @@ def club_router(templates):
                         club, stamp = points[-1]
                         context["error"] = "Actualisation indisponible. Dernier relevé connu."
                 club = dict(club, members=list(roster(club).values()))
-                context.update(await asyncio.to_thread(report, service.path, club, points, days))
+                context.update(await asyncio.to_thread(report, service.path, club, points, days, day=day))
                 context.update(club=club, stamp=stamp)
         except ConfigurationError:
             context["error"], status = "Service de clubs indisponible.", 503

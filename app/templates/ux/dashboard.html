@@ -42,6 +42,7 @@
   {% endif %}
   {% if profile_error %}<div class="notice" role="alert">{{ icon('alert') }}<div><strong>Profil indisponible</strong><p>{{ profile_error }}</p></div></div>{% endif %}
   {% if weekly_gains_error %}<div class="notice" role="alert">Lecture des statistiques indisponible. Réessaie plus tard.</div>{% endif %}
+  {% include 'day_picker.html' %}
   <nav class="db-shortcuts" aria-label="Dans mon tableau de bord">
     <a href="{{ player_url('ranked_history') }}">{{ glyph('rank') }} Classé{% if board.rank_name %} · {{ board.rank_name }}{% endif %}{% if board.rank.elo is not none %} · {{ board.rank.elo | format_number }} ELO{% endif %}</a>
     <a href="#history-title">Dernières parties</a>

@@ -1,0 +1,35 @@
+/* Daily Rush */
+.rush-picker { width:fit-content; max-width:100%; margin-block:12px }
+.rush-note, .rush-line small, .rush-metrics small {
+  color:var(--ux-soft,var(--muted)); font-size:13px; font-weight:400; line-height:1.55; margin:6px 0;
+}
+.rush-metrics, .rush-layout, .rush-ranks { display:grid; gap:14px; grid-template-columns:repeat(4,minmax(0,1fr)) }
+.rush-metrics { margin-bottom:14px }
+.rush-metrics > * {
+  padding:clamp(14px,1.5vw,24px); border-radius:16px; border:1px solid var(--border);
+  background:linear-gradient(130deg,#ffcb4b0d,transparent 90%),var(--surface);
+  color:inherit; text-decoration:none; display:flex; flex-direction:column; gap:6px;
+}
+.rush-metrics > :nth-child(2) { background:linear-gradient(130deg,#b894ff14,transparent 90%),var(--surface) }
+.rush-metrics span { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:14px; font-weight:600 }
+.rush-metrics svg { color:var(--gold); width:20px; height:20px; flex:none }
+.rush-metrics > :nth-child(2) svg { color:#c5a5ff }
+.rush-metrics strong { font-size:clamp(26px,2.4vw,36px); letter-spacing:-.03em }
+.rush-metrics small { margin:0 }
+.rush-layout { grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); align-items:start }
+.rush-ranks { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.rush-ranks h3 { margin:12px 0; color:var(--accent,var(--gold)); font-size:16px }
+.rush-line { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--border); text-decoration:none; color:inherit }
+.rush-line span { flex:1; min-width:0; font-weight:600 }
+.rush-line small { display:block; font-size:12px; margin:2px 0 0 }
+.rush-line:hover, .rush-metrics a:hover { color:var(--gold); border-color:var(--gold) }
+.rush-line b { color:var(--muted); font-size:14px }
+@media(max-width:850px) {
+  main .period-picker a { white-space:nowrap; flex-basis:auto }
+  main .rush-layout .section-heading { flex-direction:row; align-items:center; justify-content:space-between }
+  .rush-layout,.rush-ranks { grid-template-columns:minmax(0,1fr); gap:0 }
+  .rush-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  .rush-metrics span { font-size:13px }
+  .rush-picker { width:100% }
+  .rush-picker a { flex:1; text-align:center }
+}
