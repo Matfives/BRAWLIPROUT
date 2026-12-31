@@ -12,10 +12,13 @@ SEED = """
 import json
 from pathlib import Path
 from app import accounts, rotation_history
+from app.club_rankings import save
 from app.battle_archive import save_battles
 db = Path('/data/battles.sqlite3')
 accounts.create_account(db, 'MapFixture', 'mot-de-passe-de-test')
 save_battles(db, '#TEST', json.loads(Path('/tmp/log.json').read_text())['items'][:1])
+save(db, "FR", 1767225600, "ok", [("#TEST", 1, 1500000)])
+save(db, "global", 1767225600, "error", [])
 history = rotation_history.connect(rotation_history.history_path(db))
 for i, hour in enumerate((2,3,3)):
     row = dict(slotId=5, event=dict(id=42, mode='test', map='Fixture'),
@@ -28,6 +31,11 @@ import sqlite3
 from fastapi.testclient import TestClient
 from app.main import app
 assert TestClient(app).get('/map-center').status_code == 200
+main = sqlite3.connect('file:/data/battles.sqlite3?mode=ro', uri=True)
+assert main.execute('SELECT * FROM club_rank_runs ORDER BY zone').fetchall() == [
+    ("FR", 1767225600, "ok"), ("global", 1767225600, "error")]
+assert main.execute('SELECT * FROM club_rank_points').fetchall() == [("#TEST", "FR", 1767225600, 1, 1500000)]
+main.close()
 db = sqlite3.connect('file:/data/rotations.sqlite3?mode=ro', uri=True)
 assert db.execute('SELECT first_seen,last_seen FROM occurrence').fetchall()==[(1767225600,1767227400)]
 assert db.execute('SELECT count(*) FROM revision').fetchone()==(1,)

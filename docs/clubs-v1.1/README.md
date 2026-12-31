@@ -38,7 +38,7 @@ Mesure Windows Python 3.14 sur base neuve, tags de dix caractères, 200 clubs st
 
 ## Activation et retour arrière
 
-Collecte désactivée par défaut. La [proposition de restauration](restauration.md) attend validation. Le planificateur refuse de démarrer tant que les tables sont inconnues du validateur. Ne pas activer avant validation, adaptation, essai de reprise et confirmation du contrat Supercell.
+Collecte désactivée par défaut. Le [validateur de restauration](restauration.md) prend en charge les deux tables facultatives. Le planificateur teste le validateur embarqué avant toute collecte et refuse un schéma local partiel ou incompatible. Avant activation, vérifier les copies autonomes sur l’hôte et le poste de reprise, tester la restauration isolée et confirmer le contrat Supercell.
 
 Après ces contrôles, configurer BRAWL_CLUB_RANK_ENABLED=1 et BRAWL_CLUB_RANK_INTERVAL_MINUTES=30 (minimum 5), conserver la clé de collecte existante et redémarrer le service applicatif. Contrôler les métriques « classements clubs », les deux états et la fraîcheur. Pour arrêter, remettre la valeur à 0 et redémarrer. Les archives restent consultables. Pour revenir au code précédent, conserver la base, suivre la procédure de restauration liée et ne pas supprimer de table.
 
@@ -57,5 +57,5 @@ Les fixtures de tests/test_club_history.py utilisent httpx.MockTransport. Pour r
 ## Résultats
 
 - Suite existante `python -m pytest tests -q -rs` pendant le développement, 957 réussites, 27 ignorés et un avertissement de dépréciation Starlette. Les exclusions couvrent des mesures facultatives, Discord, Caddy, OpenSSL, systemd et les liens symboliques Windows. Les tests applicatifs incluent Clubs, Analytics, Esport et Map Center.
-- Nouvelle exécution ciblée sur test_clubs.py, test_daily_rush.py et test_club_history.py, 34 réussites dont 9 nouveaux cas. Couverture des bornes, retours, ruptures, rôles, minuit parisien, égalité du record, fraîcheur, curseur encodé, doublons, réponse courte, 429 et 503. La copie SQLite conserve les positions. La restauration en quarantaine les refuse comme prévu. Le test vérifie que le planificateur reste bloqué même si la variable est forcée.
+- Nouvelle exécution ciblée sur test_clubs.py, test_daily_rush.py et test_club_history.py, 34 réussites dont 9 nouveaux cas. Couverture des bornes, retours, ruptures, rôles, minuit parisien, égalité du record, fraîcheur, curseur encodé, doublons, réponse courte, 429 et 503. La copie SQLite conserve les positions. Le refus initial de la quarantaine a été corrigé depuis cette première recette. La [qualification du correctif](restauration.md) couvre désormais les archives anciennes et nouvelles avec ou sans rotations, ainsi que le rejet des schémas incompatibles.
 - `node --test tests/test_insights.cjs tests/test_analytics_script.cjs tests/test_daily_rush.cjs` donne 8 réussites. Edge a vérifié huit vues Clubs sans débordement horizontal ni erreur JavaScript. Les autres pages sont couvertes par les suites applicatives, sans nouvelle inspection visuelle exhaustive.
