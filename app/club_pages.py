@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse
 
 from app.account_pages import NO_STORE, current_session, read_account_form, require_csrf
 from app.brawl_api import BrawlAPIError
+from app.club_history import history
 from app.club_stats import observations, report, roster
 from app.daily import request_day
 from app.clubs import change, option, preferences
@@ -52,11 +53,15 @@ def club_router(templates):
                 points = await asyncio.to_thread(observations, service.path, key)
                 active = key in await asyncio.to_thread(preferences, service.path)
                 context.update(key=key, pref=context["saved"].get(key, {}), active_tracking=active)
-                if day and not points:
+                browsing = "history" in request.query_params
+                cached = service.cache.get(key) if browsing else None
+                if not points and (day or (browsing and not cached)):
                     context["error"] = "Aucun relevé de club archivé pour cette analyse."
                     return templates.TemplateResponse(request=request, name="clubs.html", context=context, headers=NO_STORE)
-                if (day or active) and points:
+                if (day or active or browsing) and points:
                     club, stamp = points[-1]
+                elif cached:
+                    club, stamp = cached[1]
                 else:
                     try:
                         club, stamp = await service.fetch(key)
@@ -67,6 +72,9 @@ def club_router(templates):
                         context["error"] = "Actualisation indisponible. Dernier relevé connu."
                 club = dict(club, members=list(roster(club).values()))
                 context.update(await asyncio.to_thread(report, service.path, club, points, days, day=day))
+                period = request.query_params.get("history", "7")
+                span = int(period) if period in ("1", "7", "30", "90") else 7
+                context.update(await asyncio.to_thread(history, service.path, key, points, service.interval, span))
                 context.update(club=club, stamp=stamp)
         except ConfigurationError:
             context["error"], status = "Service de clubs indisponible.", 503

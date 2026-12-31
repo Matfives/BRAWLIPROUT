@@ -26,6 +26,7 @@ from app.account_prestige_trophies import (
     AccountPrestigeTrophyHistory, prestige_trophy_total, read_account_prestige_trophy_history,
 )
 from app.club_pages import club_router
+from app.club_rankings import run as run_club_rankings
 from app.weekly_pages import weekly_router
 from app.dashboard import Dashboard, read_day
 from app.daily import DAILY, request_day
@@ -127,6 +128,7 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(recover, collector.archive_path)
     await asyncio.to_thread(observe_following, collector.archive_path)
     streaming = asyncio.create_task(collector.streaming.run(), name="streaming-schedule")
+    rankings = asyncio.create_task(run_club_rankings(collector.clubs), name="club-rankings")
     clubs = asyncio.create_task(collector.clubs.run(), name="club-schedule")
     schedule = asyncio.create_task(
         collect_periodically(collector, load_collect_interval()), name="brawl-collect-schedule"
@@ -135,9 +137,10 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         schedule.cancel()
+        rankings.cancel()
         clubs.cancel()
         streaming.cancel()
-        await asyncio.gather(schedule, clubs, streaming, return_exceptions=True)
+        await asyncio.gather(schedule, clubs, rankings, streaming, return_exceptions=True)
         await collector.aclose()
 
 

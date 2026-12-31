@@ -1,0 +1,34 @@
+[data-view] section.intro.club-intro {
+  background:radial-gradient(ellipse at 0 0,#44351b,transparent 58%),#121316;
+  border-color:#574727;
+}
+[data-view] section.club-intro .eyebrow {color:#ffd26a}
+.club-boards {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;
+  grid-column:1/-1; margin-top:16px; width:100%;
+}
+.club-boards article,.club-count {
+  padding:16px; background:#0e0f12; border:1px solid #39362e; border-radius:14px;
+  line-height:1.65; font-size:14px; color:#dedbd4; min-width:0;
+}
+.club-boards header,.club-boards footer,.club-count footer {
+  display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center;
+}
+.club-boards header {font-size:17px; font-weight:700; color:#fff}
+.club-boards b,.club-boards summary {color:#ffd26a}
+.club-boards b {font-size:20px}
+.club-boards footer,.club-count footer,.club-boards small {color:#bbb7af; font-size:12px; font-weight:400}
+.club-boards summary {cursor:pointer; padding-top:12px}
+.club-boards details[open] {max-height:240px; overflow:auto}
+.club-count {max-width:560px}
+.club-boards svg,.club-count svg {width:100%; display:block}
+.club-spans {display:flex; gap:6px; flex-wrap:wrap}
+.club-spans a {padding:10px 12px; background:#242428; color:#eee; border-radius:10px; text-decoration:none}
+.club-spans a[aria-current] {background:#ffd26a; color:#141414; font-weight:700}
+#historique,#mouvements {scroll-margin-top:80px}
+@media(max-width:760px) {
+  .club-boards {grid-template-columns:minmax(0,1fr); gap:8px}
+  .club-boards article,.club-count {padding:12px; font-size:13px}
+  .club-spans a {padding:10px 8px; font-size:13px}
+  #mouvements .club-line {display:grid; gap:4px; font-size:14px}
+}
