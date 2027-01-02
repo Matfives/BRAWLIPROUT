@@ -50,10 +50,11 @@ from app.battle_archive import (
 from app.brawler_catalog import brawler_catalog, brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import (
-    ROOT_DIR, ConfigurationError, Settings, load_collect_interval, load_database_path, normalize_tag, withdrawn,
+    ROOT_DIR, ConfigurationError, Settings, community_meta_enabled, load_collect_interval, load_database_path,
+    normalize_tag, withdrawn,
 )
 from app.equipment_catalog import read_equipment_totals
-from app import map_center
+from app import community_meta, map_center
 from app.map_previews import find_map_preview, read_map_preview
 from app.player_collection import PlayerCollection, brawler_equipment, brawler_rarity, summarize_player_collection
 from app.player_pages import (
@@ -197,6 +198,7 @@ async def invalid_request(_request: Request, _error: RequestValidationError) -> 
 
 templates = Jinja2Templates(directory=ROOT_DIR / "app" / "templates", context_processors=[player_page_context, admin_page_context, analytics_context, legal_context])
 templates.env.globals.update(
+    community_meta_enabled=community_meta_enabled,
     daily_options=DAILY,
     site_brand=site_brand, public_page=public_page, public_pages=PUBLIC_PAGES, structured_data=structured_data,
     ux_v2=os.getenv("BRAWL_UX_V2", "1") != "0",
@@ -813,6 +815,31 @@ async def trophy_mode_map(
     return await _trophy_mode_response(request, filters, map_detail=True)
 
 
+@app.get("/community-meta", response_class=HTMLResponse)
+def community_meta_page(request: Request):
+    if not community_meta_enabled():
+        raise HTTPException(404, "Page introuvable.", headers=NO_STORE)
+    params = request.query_params
+    period = params.get("period", "7")
+    mode, arena, brawler = (params.get(k, "") for k in ("mode", "map", "brawler"))
+    if period not in community_meta.PERIODS or len(mode) > 64 or len(arena) > 305 or len(brawler) > 10:
+        raise HTTPException(400, "Filtres invalides.", headers=NO_STORE)
+    path = request.app.state.collector.archive_path
+    scope = account_player(request)
+    tag = scope.tag if scope and not withdrawn(scope.tag) else None
+    now = datetime.now(timezone.utc)
+    try:
+        snapshot = community_meta.cache.read(path, now)
+    except (sqlite3.Error, OSError):
+        snapshot = None
+    rotations = map_center.view(map_center.cache_path(path), now.timestamp())
+    context = community_meta.page(snapshot, rotations, period, mode, arena, brawler, tag)
+    return templates.TemplateResponse(
+        request=request, name="community_meta.html", context=context,
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
 @app.get("/map-center", response_class=HTMLResponse)
 def map_center_page(request: Request):
     path = map_center.cache_path(request.app.state.collector.archive_path)
@@ -835,6 +862,8 @@ def map_center_card(request: Request, key: str):
     card = cards[-1] if cards[0]["status"] == "expired" else cards[0]
     scope = account_player(request)
     context.update(card=card, personal_links=bool(scope and scope.tag and not withdrawn(scope.tag)))
+    if card["mode"] in community_meta.SUPPORTED_MODES:
+        context["meta_map"] = community_meta.arena_key(card["map_id"], card["name"])
     if card["mode"] in TROPHY_MODES:
         mode = "showdown" if card["mode"] in SHOWDOWN_FORMATS else card["mode"]
         params = {"format": SHOWDOWN_FORMATS[card["mode"]]} if card["mode"] in SHOWDOWN_FORMATS else {}

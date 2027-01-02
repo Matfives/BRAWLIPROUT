@@ -66,14 +66,18 @@ def load_collect_interval() -> float:
 
 
 def map_center_auto_enabled() -> bool:
-    return _rotation_flag("BRAWL_MAP_CENTER_AUTO_ENABLED")
+    return _feature_flag("BRAWL_MAP_CENTER_AUTO_ENABLED")
 
 
 def map_center_history_enabled() -> bool:
-    return _rotation_flag("BRAWL_MAP_CENTER_HISTORY_ENABLED")
+    return _feature_flag("BRAWL_MAP_CENTER_HISTORY_ENABLED")
 
 
-def _rotation_flag(name):
+def community_meta_enabled() -> bool:
+    return _feature_flag("BRAWL_COMMUNITY_META_ENABLED")
+
+
+def _feature_flag(name):
     raw = os.environ.get(name)
     if raw is None:
         try:
