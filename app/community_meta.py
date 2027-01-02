@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import lru_cache
 from itertools import groupby
-from math import sqrt
 from pathlib import Path
 from threading import Lock
 
@@ -19,14 +18,14 @@ from app.battle_time import parse_battle_time
 from app.battle_types import TROPHY_MODES, is_trophy_battle, trophy_battle_mode
 from app.brawler_catalog import brawler_catalog, brawler_display_name, brawler_name_key, catalog_names
 from app.config import ConfigurationError, normalize_tag, withdrawn
+from app.meta_score import (
+    MIN_GAMES, MIN_PERSONAL, MIN_PLAYERS, TIERS, Row, Weighted, exclusion, trophy_tier, wilson_lower,
+)
 from app.presentation import present_mode
 from app.trophy_map_stats import MODE_LABELS
 
 PERIODS = {"1": "24 heures", "7": "7 jours", "30": "30 jours"}
 SUPPORTED_MODES = TROPHY_MODES - {"duels", "showdown"}
-MIN_GAMES = 30
-MIN_PLAYERS = 5
-MIN_PERSONAL = 10
 TTL = timedelta(minutes=10)
 PAGE_SIZE = 512
 READ_PAGE = """
@@ -80,6 +79,7 @@ class Observation:
     source: str
     brawler: str
     outcome: str
+    trophies: int | None
 
 
 def _observation(source, when, payload):
@@ -127,8 +127,12 @@ def _observation(source, when, payload):
     else:
         brawler = str(key) if 0 < key < 2**31 else None
     if brawler:
+        # Compteur de cette sélection uniquement. Aucun rapprochement avec le profil.
+        trophies = integer_or_none(pick.get("trophies"))
+        if trophies is not None and not 0 <= trophies < 2**63:
+            trophies = None
         return Observation(tuple(sorted(seen)), mode, arena_key(map_id, name), name,
-                           source, brawler, battle_outcome(battle, event))
+                           source, brawler, battle_outcome(battle, event), trophies)
 
 
 @dataclass(slots=True)
@@ -137,10 +141,11 @@ class Sample:
     decisive_games: int = 0
     outcomes: Counter = field(default_factory=Counter)
     personal: dict[str, Counter] = field(default_factory=dict)
-    contributors: set[str] = field(default_factory=set)
+    weighted: Weighted = field(default_factory=Weighted)
 
     def record(self, picks):
         self.games += 1
+        self.weighted.record(picks)
         decisive = False
         for pick in picks:
             self.outcomes[pick.outcome] += 1
@@ -149,8 +154,6 @@ class Sample:
             self.personal[pick.source][pick.outcome] += 1
             if pick.outcome in ("victory", "defeat"):
                 decisive = True
-                if len(self.contributors) < MIN_PLAYERS:
-                    self.contributors.add(pick.source)
         self.decisive_games += decisive
 
 
@@ -159,11 +162,19 @@ class Bucket:
     games: int = 0
     samples: dict[str, Sample] = field(default_factory=lambda: defaultdict(Sample))
 
+    def record(self, picks):
+        self.games += 1
+        by_brawler = defaultdict(list)
+        for pick in picks:
+            by_brawler[pick.brawler].append(pick)
+        for key, choices in by_brawler.items():
+            self.samples[key].record(choices)
+
 
 @dataclass(slots=True)
 class Snapshot:
     at: datetime
-    buckets: dict[tuple[int, str, str], Bucket] = field(default_factory=lambda: defaultdict(Bucket))
+    buckets: dict[tuple[str, int, str, str], Bucket] = field(default_factory=lambda: defaultdict(Bucket))
     maps: dict[str, str] = field(default_factory=dict)
 
 
@@ -191,13 +202,14 @@ def build_snapshot(path: Path, now: datetime) -> Snapshot:
                     or any((p.mode, p.arena) != (first.mode, first.arena) for p in picks)):
                 continue
             snapshot.maps[first.arena] = first.name
-            bucket = snapshot.buckets[band, first.mode, first.arena]
-            bucket.games += 1
-            by_brawler = defaultdict(list)
+            # L'ensemble conserve les inconnus et déduplique aussi les matchs multi-tranches.
+            snapshot.buckets["", band, first.mode, first.arena].record(picks)
+            tiers = defaultdict(list)
             for pick in picks:
-                by_brawler[pick.brawler].append(pick)
-            for key, choices in by_brawler.items():
-                bucket.samples[key].record(choices)
+                if pick.trophies is not None:
+                    tiers[trophy_tier(pick.trophies)].append(pick)
+            for tier, choices in tiers.items():
+                snapshot.buckets[tier, band, first.mode, first.arena].record(choices)
     return snapshot
 
 
@@ -226,114 +238,135 @@ cache = MetaCache()
 
 
 def _wilson(results):
-    """Borne basse de Wilson utilisée seulement pour ordonner les choix éligibles."""
-    n = results.decisive
-    p, z = results.victories / n, 1.96
-    correction = z**2 / n
-    return (p + correction / 2 - z * sqrt((p * (1 - p) + correction / 4) / n)) / (1 + correction)
+    return wilson_lower(results.victories / results.decisive, results.decisive)
 
 
-@dataclass(frozen=True)
-class Row:
-    key: str
-    name: str
-    games: int
-    decisive_games: int
-    community: BattleResults
-    personal: BattleResults
-    eligible: bool
-
-    @property
-    def gap(self):
-        if self.personal.decisive and self.community.decisive:
-            return self.personal.winrate - self.community.winrate
-
-    @property
-    def score(self):
-        return _wilson(self.community) if self.eligible else 0
-
-    @property
-    def recommended(self):
-        return (self.eligible and self.personal.decisive >= MIN_PERSONAL
-                and self.personal.winrate > 50 and self.community.winrate > 50)
-
-
-def _row(key, samples, tag):
-    outcomes, personal, contributors = Counter(), Counter(), set()
+def _row(key, samples, tag, total_weight, coverage):
+    outcomes, personal = Counter(), Counter()
+    weighted = Weighted()
     games = decisive = 0
     for sample in samples:
         games += sample.games
         decisive += sample.decisive_games
         outcomes.update(sample.outcomes)
-        personal.update(sample.personal.get(tag, {}))
-        contributors.update(sample.contributors)
-    return Row(key, brawler_display_name(int(key), f"Brawler #{key}"), games, decisive,
-               BattleResults.from_counts(outcomes), BattleResults.from_counts(personal),
-               decisive >= MIN_GAMES and len(contributors) >= MIN_PLAYERS)
+        if tag in sample.personal:
+            personal.update(sample.personal[tag])
+        weighted.add(sample.weighted)
+    raw = BattleResults.from_counts(outcomes)
+    usage = weighted.total / total_weight if weighted.known else None
+    return Row(key, brawler_display_name(int(key), f"Brawler #{key}"), games, decisive, raw,
+               BattleResults.from_counts(personal), weighted, usage, exclusion(weighted, raw, coverage))
 
 
 def _ranking(buckets, brawler, tag):
     selected = defaultdict(list)
-    games = 0
+    games = total = known = 0
+    weight = 0
     for bucket in buckets:
         games += bucket.games
         for key, sample in bucket.samples.items():
-            selected[key].append(sample)
+            total += sample.outcomes.total()
+            known += sample.weighted.known
+            weight += sample.weighted.total
+            if not brawler or brawler == key:
+                selected[key].append(sample)
 
-    # Le filtre brawler masque des lignes sans changer la population de référence.
-    total = sum(s.outcomes.total() for samples in selected.values() for s in samples)
-    rows = [_row(key, samples, tag) for key, samples in selected.items() if not brawler or brawler == key]
-    rows.sort(key=lambda r: (not r.eligible, -r.score, -r.games, r.name, r.key))
+    # Le filtre brawler préserve les deux dénominateurs d'usage.
+    rows = [_row(key, samples, tag, weight, known / total) for key, samples in selected.items()]
+    rows.sort(key=lambda r: (not r.eligible, -(r.score or 0), -r.games, r.name, r.key))
+    top = [r for r in rows if r.eligible][:3]
     advice = sorted((r for r in rows if r.recommended),
-                    key=lambda r: r.score + _wilson(r.personal), reverse=True)[:3]
-    return dict(rows=rows, games=games, picks=total, advice=advice)
+                    key=lambda r: r.score / 100 + _wilson(r.personal), reverse=True)[:3]
+    return dict(rows=rows, games=games, picks=total, known=known, weight=weight, advice=advice,
+                top=top, filtered=bool(brawler))
 
 
-def report(snapshot, period, mode="", arena="", brawler="", tag=None):
-    modes, names = {}, {}
-    buckets = []
-    for (band, kind, place), bucket in snapshot.buckets.items():
+class Rankings:
+    """Regroupements d'une requête. Chaque repli de mode est calculé une seule fois."""
+
+    def __init__(self, snapshot, period, tier="", brawler="", tag=None):
+        self.brawler = brawler
+        self.tag = tag
+        self._results = {}
+        self.groups = defaultdict(list)
+        for (level, band, mode, arena), bucket in snapshot.buckets.items():
+            if level == tier and band <= int(period):
+                self.groups[mode, arena].append(bucket)
+                self.groups[mode, ""].append(bucket)
+                self.groups["", arena].append(bucket)
+                self.groups["", ""].append(bucket)
+
+    def get(self, mode, arena):
+        key = mode, arena
+        if key not in self._results:
+            self._results[key] = _ranking(self.groups[key], self.brawler, self.tag)
+        return self._results[key]
+
+    def choices(self, mode, arena):
+        local = self.get(mode, arena)
+        if mode and arena and not local["top"]:
+            wider = self.get(mode, "")
+            if wider["top"]:
+                return dict(wider, fallback=True, local_games=local["games"])
+        return dict(local, fallback=False, local_games=local["games"])
+
+
+def report(snapshot, period, mode="", arena="", brawler="", tag=None, tier=""):
+    return Rankings(snapshot, period, tier, brawler, tag).get(mode, arena)
+
+
+def live_cards(rotations):
+    if (not rotations["updated"] or rotations["error"]
+            or rotations["now"] - rotations["updated"] >= rotations["ttl"]):
+        return []
+    return [card for card in rotations["cards"]
+            if card["status"] == "live" and card["mode"] in SUPPORTED_MODES]
+
+
+def attach_choices(cards, rankings):
+    for card in cards:
+        key = arena_key(card["map_id"], card["name"])
+        card["arena"] = key
+        card["meta"] = rankings.choices(card["mode"], key)
+
+
+def page(snapshot, rotations, period, mode, arena, brawler, tag, tier=""):
+    if snapshot is None:
+        return {"unavailable": True}
+    rankings = Rankings(snapshot, period, tier, brawler, tag)
+    data = rankings.get(mode, arena).copy()
+    modes, names, maps = {}, {}, snapshot.maps.copy()
+    for (level, _, kind, _), bucket in snapshot.buckets.items():
+        if level:
+            continue
         modes[kind] = MODE_LABELS.get(kind) or present_mode(kind)
         for key in bucket.samples:
             if key not in names:
                 names[key] = brawler_display_name(int(key), f"Brawler #{key}")
-        if band <= int(period) and (not mode or kind == mode) and (not arena or place == arena):
-            buckets.append(bucket)
-    return dict(_ranking(buckets, brawler, tag),
-                modes=modes, maps=snapshot.maps.copy(), names=names, as_of=snapshot.at,
-                periods=PERIODS, min_games=MIN_GAMES, min_players=MIN_PLAYERS,
-                min_personal=MIN_PERSONAL)
 
-
-def page(snapshot, rotations, period, mode, arena, brawler, tag):
-    if snapshot is None:
-        return {"unavailable": True}
-    data = report(snapshot, period, mode, arena, brawler, tag)
-    fresh = (rotations["updated"] and not rotations["error"]
-             and rotations["now"] - rotations["updated"] < rotations["ttl"])
     live = {}
-    for card in rotations["cards"]:
-        if not fresh or card["status"] != "live" or card["mode"] not in SUPPORTED_MODES:
-            continue
+    for card in live_cards(rotations):
         key = arena_key(card["map_id"], card["name"])
         kind = card["mode"]
-        data["maps"].setdefault(key, card["name"])
-        data["modes"].setdefault(kind, card["label"])
-        buckets = [snapshot.buckets.get((int(days), kind, key)) for days in PERIODS if int(days) <= int(period)]
-        local = _ranking(filter(None, buckets), brawler, tag)
-        choice = next(iter(local["advice"]), None)
-        if not choice:
-            choice = next((r for r in local["rows"] if r.eligible and r.community.winrate > 50), None)
-        live[kind, key] = dict(card, arena=key, games=local["games"], choice=choice)
-    duplicates = Counter(data["maps"].values())
-    for key, name in data["maps"].items():
+        maps.setdefault(key, card["name"])
+        modes.setdefault(kind, card["label"])
+        if (not mode or mode == kind) and (not arena or arena == key):
+            live[kind, key] = card
+    attach_choices(live.values(), rankings)
+    selected_card = live.get((mode, arena))
+    data.update(modes=modes, names=names, maps=maps, place_name=maps.get(arena))
+    duplicates = Counter(maps.values())
+    for key, name in maps.items():
         if duplicates[name] > 1:
             suffix = "sans ID" if key.startswith("name:") else "#" + key
-            data["maps"][key] = f"{name} · {suffix}"
+            maps[key] = f"{name} · {suffix}"
     for field, value in (("modes", mode), ("maps", arena), ("names", brawler)):
         options = data[field]
         if value and value not in options:
             options[value] = "Indisponible sur la période"
         data[field] = dict(sorted(options.items(), key=lambda pair: pair[1].casefold()))
-    return dict(data, live=live.values(), period=period, selected_mode=mode, arena=arena,
-                brawler=brawler, personalized=bool(tag))
+    return dict(data, live=sorted(live.values(), key=lambda c: c["end"]), selected_card=selected_card,
+                analysis=rankings.choices(mode, arena), period=period, selected_mode=mode, arena=arena,
+                brawler=brawler, personalized=bool(tag), tier=tier, tiers=TIERS, periods=PERIODS,
+                min_games=MIN_GAMES, min_players=MIN_PLAYERS, min_personal=MIN_PERSONAL,
+                as_of=snapshot.at, now=rotations["now"], ttl=rotations["ttl"], updated=rotations["updated"])

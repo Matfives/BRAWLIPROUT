@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% from "map_center_parts.html" import picture, mode, schedule, freshness %}
+{% from "meta_picks.html" import picks %}
 {% block title %}Map Center · {{ site_brand.name }}{% endblock %}
 {% block page_scripts %}
 <link rel="stylesheet" href="/static/map-center.css">
+{% if community_meta_enabled() %}<link rel="stylesheet" href="/static/community-meta.css">{% endif %}
 <script defer src="/static/map-center.js"></script>
 {% endblock %}
 {% block content %}
@@ -35,9 +37,10 @@
     </div>
   </div>
   <div id="mc-events">
+    {% if meta_unavailable %}<p role="status">Community Meta indisponible. Les horaires restent accessibles.</p>{% endif %}
     <div class="mc-grid">
       {% for card in cards %}
-      <article data-start="{{ card.start }}" data-end="{{ card.end }}" data-mode="{{ card.mode }}">
+      <article data-start="{{ card.start }}" data-end="{{ card.end }}" data-mode="{{ card.mode }}"{% if card.meta %} class="meta-frame"{% endif %}>
         <a class="mc-card" href="{{ request.url_for('map_center_card', key=card.key).path }}">
           {{ picture(card) }}
           <div class="mc-info">
@@ -46,6 +49,12 @@
             {{ schedule(card) }}
           </div>
         </a>
+        {% if card.meta %}
+        <a class="meta-link" data-meta-live="{{ card.end }}" href="/community-meta?{{ dict(mode=card.mode, map=card.arena)|urlencode }}">
+          <div class="meta-caption">Community Meta · 7 jours <span>Analyse →</span></div>
+          {{ picks(card.meta) }}
+        </a>
+        {% endif %}
       </article>
       {% endfor %}
     </div>

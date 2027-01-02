@@ -1,112 +1,146 @@
 {% extends "base.html" %}
 {% from "battle_filters.html" import filter_select %}
 {% from "table_sort.html" import sort_heading, sort_key %}
-{% from "map_center_parts.html" import mode %}
-{% block title %}Community Meta · {{ site_brand.name }}{% endblock %}
-{% block page_scripts %}<link rel="stylesheet" href="/static/community-meta.css">{% endblock %}
-{% macro portrait(row) %}
-  {% set image = brawler_portrait_path(row.key|int) %}
-  {% if image %}<img src="/static/{{ image }}" alt="" width="42" height="42" loading="lazy">{% endif %}
-{% endmacro %}
+{% from "map_center_parts.html" import picture, mode, schedule %}
+{% from "meta_picks.html" import picks as podium, portrait, number %}
+{% block title %}{{ place_name ~ ' · ' if place_name else '' }}Community Meta · {{ site_brand.name }}{% endblock %}
+{% block page_scripts %}
+<link rel="stylesheet" href="/static/map-center.css">
+<link rel="stylesheet" href="/static/community-meta.css">
+<script defer src="/static/map-center.js"></script>
+{% endblock %}
 {% macro rate(result) -%}
   {{ result.winrate|format_percent if result.decisive else '—' }}
   <small>{{ result.victories|format_number }} V / {{ result.decisive|format_number }} déc.</small>
 {%- endmacro %}
 {% block content %}
-<div class="cm">
-  <header class="intro">
-    <div>
-      <h1>Community <span>Meta</span></h1>
-      <p>Parties à trophées des profils suivis par BSTracker. Cet échantillon ne représente pas la méta mondiale.</p>
-    </div>
-    {% if as_of %}<small>Calcul du {{ as_of|paris_datetime }} · Paris</small>{% endif %}
-  </header>
+<div class="mc cm" data-now="{{ now }}" data-updated="{{ updated }}" data-ttl="{{ ttl }}">
   {% if unavailable %}
-    <section class="empty-state" role="status"><h2>Archive indisponible</h2><p>Réessaie dans quelques instants.</p></section>
+    <section class="mc-blank" role="status"><h1>Archive indisponible</h1><p>Réessaie dans quelques instants.</p><a class="mc-back" href="/map-center">Map Center →</a></section>
   {% else %}
-  <section class="cm-rotations" aria-labelledby="cm-live">
-    <div class="section-heading">
-      <h2 id="cm-live">En rotation</h2>
-      <a href="/map-center">Map Center →</a>
-    </div>
-    {% if live %}
-    <p>Choisis une carte pour adapter le classement et tes conseils. Volumes sur {{ periods[period] }}.</p>
-    <div class="cm-track" tabindex="0" role="group" aria-label="Cartes en rotation">
-      {% for card in live %}
-      <a href="?{{ dict(period=period, mode=card.mode, map=card.arena, brawler=brawler)|urlencode }}#cm-filters"
-         {% if selected_mode == card.mode and arena == card.arena %}aria-current="true"{% endif %}>
-        {{ mode(card) }}
-        <strong>{{ card.name }}</strong>
-        {% set choice = card.choice %}
-        {% if choice %}
-        <span class="cm-name">{{ portrait(choice) }}<span>{{ choice.name }}
-          {% if choice.recommended %}<small>Toi · {{ choice.personal.winrate|format_percent }} sur {{ choice.personal.decisive|format_number }} déc.</small>{% endif %}
-          <small>BSTracker · {{ choice.community.winrate|format_percent }} sur {{ choice.community.decisive|format_number }} déc.</small>
-        </span></span>
-        {% else %}<small>Pas de choix au-dessus des seuils</small>{% endif %}
-        <small>{{ card.games|format_number }} parties · fin {{ card.end_utc }}</small>
-      </a>
-      {% endfor %}
-    </div>
-    {% else %}<p>Aucune rotation en cours confirmée par le Map Center. Les filtres restent disponibles.</p>{% endif %}
-  </section>
-  <form id="cm-filters" class="roster-filters" method="get" action="/community-meta#cm-filters" aria-label="Filtres de la méta">
+  {% set detail = selected_mode and arena %}
+  {% set home = '/community-meta?' ~ (dict(period=period, tier=tier)|urlencode) %}
+  {% if detail %}
+    <nav class="cm-links">
+      <a href="{{ home }}">← Toutes les rotations</a>
+      {% if selected_card %}<a href="/map-center/cartes/{{ selected_card.key }}">Plan et horaires →</a>
+      {% else %}<a href="/map-center">Map Center →</a>{% endif %}
+    </nav>
+  {% else %}
+    <header class="mc-head">
+      <h1>Community <span>Meta</span></h1>
+      <p>Quel brawler jouer maintenant ?</p>
+      <a class="mc-back" href="/map-center">Map Center →</a>
+    </header>
+  {% endif %}
+  <details class="cm-filters-panel">
+  <summary>Filtres · {{ periods[period] }} · {{ tiers[tier] }}{% if selected_mode and not detail %} · {{ modes[selected_mode] }}{% endif %}{% if arena and not detail %} · {{ maps[arena] }}{% endif %}{% if brawler %} · {{ names[brawler] }}{% endif %}</summary>
+  <form id="cm-filters" class="roster-filters" method="get" action="/community-meta" aria-label="Filtres de la méta">
     {{ filter_select('period', 'Période', periods, period) }}
+    {{ filter_select('tier', 'Trophées du brawler', tiers, tier) }}
     {{ filter_select('mode', 'Mode', modes, selected_mode, 'Tous') }}
     {{ filter_select('map', 'Carte', maps, arena, 'Toutes') }}
     {{ filter_select('brawler', 'Brawler', names, brawler, 'Tous') }}
-    <div class="ranked-filter-actions">
+    <div class="cm-actions">
       <button class="refresh-button roster-apply" type="submit">Appliquer</button>
-      <a class="ranked-reset" href="/community-meta">Réinitialiser</a>
+      <a href="/community-meta">Effacer</a>
     </div>
   </form>
-  {% if not rows %}
-    <section class="empty-state" role="status">
-      <h2>{{ 'Aucune partie exploitable sur 30 jours' if not names else 'Aucun résultat pour ces filtres' }}</h2>
-      <p>0 partie pour cette sélection. {{ 'Les journaux à trophées doivent identifier la carte, les participants et le brawler joué.' if not names else 'Élargis la période ou retire un filtre.' }}</p>
+  </details>
+  {% if detail %}
+    <section class="cm-focus" data-mode="{{ selected_mode }}">
+      {% if selected_card %}
+        <article class="mc-detail" data-start="{{ selected_card.start }}" data-end="{{ selected_card.end }}">
+          {{ picture(selected_card, false) }}
+          <div class="mc-info">
+            {{ mode(selected_card) }}
+            <h1>{{ selected_card.name }}</h1>
+            {{ schedule(selected_card) }}
+          </div>
+        </article>
+      {% else %}
+        <header class="cm-offline"><small>{{ modes[selected_mode] }} · Historique</small><h1>{{ maps[arena] }}</h1><p>Aucune rotation en cours confirmée pour cette carte.</p></header>
+      {% endif %}
+      <div class="cm-detail-picks">{{ podium(analysis, true) }}</div>
     </section>
   {% else %}
+    <div class="section-heading">
+      <h2>En rotation <span class="count" data-meta-count>{{ live|length }}</span></h2>
+      <a href="#cm-board">Tous les résultats ↓</a>
+    </div>
+    {% if live %}
+    <div class="mc-grid">
+      {% for card in live %}
+      <article class="meta-frame" data-mode="{{ card.mode }}" data-start="{{ card.start }}" data-end="{{ card.end }}" data-meta-live="{{ card.end }}">
+        <a class="cm-card" href="/community-meta?{{ dict(mode=card.mode, map=card.arena, period=period, tier=tier, brawler=brawler)|urlencode }}">
+          <div class="mc-card">
+            {{ picture(card) }}
+            <div class="mc-info">
+              {{ mode(card) }}
+              <h2>{{ card.name }}</h2>
+              {{ schedule(card) }}
+            </div>
+          </div>
+          <div class="meta-link">{{ podium(card.meta) }}<div class="meta-more">Voir l’analyse →</div></div>
+        </a>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+      <div class="mc-blank"><h2>Aucune rotation confirmée pour cette sélection</h2><p>Les résultats archivés restent accessibles ci-dessous.</p></div>
+    {% endif %}
+  {% endif %}
+  {% if live %}<p data-meta-reload hidden>Les horaires ont changé ou doivent être confirmés. <a href="{{ home }}">Recharger les rotations</a></p>{% endif %}
+  <p class="cm-disclaimer">Parties à trophées des profils suivis par BSTracker · {{ periods[period] }} · calcul du {{ as_of|paris_datetime }} (Paris). Cet échantillon ne représente pas la méta mondiale.</p>
+  <details class="cm-method">
+    <summary>Comment lire le Meta Score et la fiabilité ?</summary>
+    <p>Les cartes affichent le taux de victoire pondéré. Le score sur 100 combine 70 % de performance corrigée par la borne basse de Wilson et 30 % de part des sélections pondérées. Il ne prédit pas tes chances de gagner.</p>
+    <p>Poids des trophées inscrits dans le combat par tranche de 1 000 · 0,50 puis 1 puis 1,50 et +0,25 à chaque tranche suivante. Les choix sans compteur restent dans les taux bruts uniquement, sauf si une tranche est sélectionnée.</p>
+    <p>Une sélection par profil suivi et par combat. Victoires divisées par victoires et défaites. Les égalités et inconnus comptent dans l’utilisation. Sa référence inclut tous les brawlers de la sélection, même quand un seul est affiché.</p>
+    <p>Une partie partagée compte une fois dans les volumes. L’effectif est réduit quand les poids sont inégaux ou que plusieurs profils jouent le même brawler ensemble. Seuil modéré dès {{ min_games }} parties effectives et {{ min_players }} profils, élevé dès 100 et 10. Il faut au moins 70 % de couverture des choix du contexte et des décisions du brawler. Aucun profil ne peut dépasser 40 % du poids décisif.</p>
+    <p>Sans candidat sur la carte, le mode entier peut servir de repli. Aucun choix du mode ne complète une liste partielle. L’écart compare les taux bruts en points. Ton profil est inclus dans la communauté.</p>
+  </details>
   <section class="cm-advice" aria-labelledby="cm-picks">
     <div class="section-heading">
-      <h2 id="cm-picks">Pour toi</h2>
-      <a href="#cm-board">Voir le classement ↓</a>
+      <h2 id="cm-picks">Pour toi · {{ 'repli sur le mode' if analysis.fallback else 'sur cette carte' if detail else 'sélection actuelle' }}</h2>
+      {% if personalized %}<a href="{{ personal_url or player_url('trophy_modes') }}">Mes statistiques{% if period == '1' or not personal_url %} · tout le suivi{% endif %}{% if tier %} · toutes tranches{% endif %} →</a>{% endif %}
     </div>
     {% if not personalized %}
       <p><a href="/tableau-de-bord">Accède à ton profil principal</a> pour comparer tes résultats et obtenir des conseils.</p>
-    {% elif advice %}
-      <p>Plus de 50 % de victoires pour toi et la communauté, avec les seuils requis sur cette sélection.</p>
+    {% elif analysis.advice %}
+      <p>Ton taux brut et le taux pondéré de la communauté dépassent 50 %. Voici vos taux bruts pour comparaison.</p>
       <div class="cm-choices">
-      {% for row in advice %}
-        <article>
+      {% for row in analysis.advice %}
+        <div class="cm-choice">
           <div class="cm-name">{{ portrait(row) }}<strong>{{ row.name }}</strong></div>
           <div>Toi <b>{{ rate(row.personal) }}</b></div>
           <div>BSTracker <b>{{ rate(row.community) }}</b></div>
-        </article>
+        </div>
       {% endfor %}
       </div>
     {% else %}
-      <p>Aucun conseil pour ces filtres. Il faut au moins {{ min_personal }} décisions personnelles, un échantillon communautaire suffisant et plus de 50 % de victoires des deux côtés.</p>
+      <p>Aucun conseil pour ces filtres. Il faut {{ min_personal }} décisions personnelles, un score communautaire disponible et plus de 50 % de victoires pour toi (brut) et pour la communauté (pondéré).</p>
     {% endif %}
   </section>
   <section class="history" aria-labelledby="cm-board">
     <div class="section-heading">
-      <h2 id="cm-board">Brawlers · {{ periods[period] }}{% if selected_mode %} · {{ modes[selected_mode] }}{% endif %}{% if arena %} · {{ maps[arena] }}{% endif %}</h2>
-      <strong>{{ games|format_number }} parties uniques · {{ picks|format_number }} sélections tous brawlers</strong>
+      <h2 id="cm-board">{{ 'Résultats de la carte' if detail else 'Tous les résultats' }} · {{ periods[period] }}</h2>
+      <strong>{{ games|format_number }} parties uniques · {{ picks|format_number }} sélections</strong>
     </div>
-    <p>Par défaut, les échantillons suffisants sont classés selon la borne basse de Wilson. Les autres sont affichés par volume.</p>
-    <details>
-      <summary>Calcul des taux et seuils</summary>
-      <p>Victoires divisées par les décisions (victoires + défaites). Les égalités et résultats inconnus comptent uniquement dans les volumes et sélections. Une sélection par profil suivi et par partie, même si plusieurs profils jouent le même brawler.</p>
-      <p>Sélection = part des choix de ce brawler parmi tous les choix sur la période, le mode et la carte. Le filtre brawler conserve ce total. Une partie commune compte une seule fois dans chaque volume de parties.</p>
-      <p>Seuil communautaire par brawler · {{ min_games }} parties distinctes avec décision et {{ min_players }} profils distincts ayant une décision. La borne de Wilson à 95 % favorise les résultats étayés. Ces seuils ne garantissent pas une victoire.</p>
-      <p>Ton profil est inclus dans la communauté. Écart en points = ton taux moins celui de BSTracker. Conseils dès {{ min_personal }} décisions personnelles, classés selon la somme des deux bornes de Wilson.</p>
-    </details>
+    {% if not rows %}
+      <div class="mc-blank" role="status">
+        <h2>{{ 'Aucune partie exploitable sur 30 jours' if not names else 'Aucun résultat pour ces filtres' }}</h2>
+        <p>{{ 'Les journaux doivent identifier la carte, les participants et le brawler.' if not names else 'Élargis la période ou retire un filtre.' }}</p>
+      </div>
+    {% else %}
+    <p>{{ known|format_number }} sélections avec trophées sur {{ picks|format_number }} · {{ (100 * known / picks)|format_percent }} de couverture. Les taux pondérés sont suivis des taux bruts. Les effectifs comptent chaque sélection une fois, quel que soit son poids.</p>
     <div class="roster-panel">
       <table class="roster-table" aria-labelledby="cm-board" data-sortable>
         <thead><tr>
           {{ sort_heading('Brawler', 'text') }}
+          {{ sort_heading('Meta Score') }}
           {{ sort_heading('Victoires') }}
-          {{ sort_heading('Sélection') }}
+          {{ sort_heading('Utilisation') }}
           {{ sort_heading('Parties') }}
           {% if personalized %}{{ sort_heading('Ton taux') }}{{ sort_heading('Écart') }}{% endif %}
         </tr></thead>
@@ -116,20 +150,28 @@
         <tr>
           <th scope="row" {{ sort_key(row.name) }}>
             <div class="cm-name">{{ portrait(row) }}<div>{{ row.name }}
-              <small class="{{ 'cm-ok' if row.eligible else 'cm-low' }}">{{ 'Seuil atteint' if row.eligible else 'Insuffisant' }}</small>
+              <small class="{{ 'cm-ok' if row.eligible else 'cm-low' }}">{{ row.reliability }}</small>
+              {% if row.reason %}<small>{{ row.reason }}</small>{% endif %}
             </div></div>
           </th>
-          <td data-label="Victoires" {{ sort_key(result.winrate) }}>{{ rate(result) }}</td>
-          <td data-label="Sélection" {{ sort_key(result.total) }}>
-            {{ (100 * result.total / picks)|format_percent }}
-            <small>{{ result.total|format_number }} / {{ picks|format_number }}</small>
+          <td data-label="Meta Score" {{ sort_key(row.score) }}>{{ number(row.score) if row.eligible else '—' }}<small>sur 100</small></td>
+          <td data-label="Victoires" {{ sort_key(row.weighted.winrate) }}>
+            {{ row.weighted.winrate|format_percent if row.weighted.decisions else '—' }}
+            <small>{{ row.weighted.decisions|format_number }} déc.</small>
+            <small>Brut · {{ rate(result) }}</small>
+          </td>
+          <td data-label="Utilisation" {{ sort_key(row.usage) }}>
+            {{ (100 * row.usage)|format_percent if row.usage is not none else '—' }}
+            <small>{{ row.weighted.known|format_number }} / {{ known|format_number }} choix</small>
+            <small>Brut · {{ (100 * result.total / picks)|format_percent }}</small>
+            <small>{{ result.total|format_number }} / {{ picks|format_number }} choix</small>
           </td>
           <td data-label="Parties" {{ sort_key(row.games) }}>{{ row.games|format_number }}
             <small>{{ row.decisive_games|format_number }} avec décision</small>
+            <small>{{ number(row.weighted.effective) }} effectives</small>
           </td>
           {% if personalized %}
           <td data-label="Ton taux" {{ sort_key(row.personal.winrate) }}>{{ rate(row.personal) }}
-            {% if row.personal.total != row.personal.decisive %}<small>{{ row.personal.total|format_number }} parties</small>{% endif %}
             {% if row.personal.decisive < min_personal %}<small class="cm-low">Insuffisant</small>{% endif %}
           </td>
           <td data-label="Écart" {{ sort_key(row.gap) }}>
@@ -141,8 +183,8 @@
         </tbody>
       </table>
     </div>
+    {% endif %}
   </section>
-  {% endif %}
   {% endif %}
 </div>
 {% endblock %}
