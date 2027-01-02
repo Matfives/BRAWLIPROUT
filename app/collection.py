@@ -15,7 +15,7 @@ from typing import Literal
 import httpx
 
 from app.account_prestige_trophies import save_account_prestige_trophies
-from app.accounts import read_primary_tags
+from app.accounts import read_primary_tags, scheduled_player_tags
 from app.api_pause import ApiPause
 from app.battle_archive import ArchiveWrite, save_battles
 from app.brawl_api import BrawlAPIError, BrawlClient
@@ -340,9 +340,7 @@ async def _collect_cycle(collector: Collector, interval_seconds: float) -> float
         if cycle is not None:
             cycle.error = "Lecture des profils principaux indisponible."
         tags = set()
-    if legacy_tag is not None:
-        tags.add(legacy_tag)
-    tags = {tag for tag in tags if not withdrawn(tag)}
+    tags = scheduled_player_tags(tags, legacy_tag)
     if cycle is not None:
         cycle.planned = len(tags) if not cycle.error else None
 
