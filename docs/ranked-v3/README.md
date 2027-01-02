@@ -2,7 +2,7 @@
 
 La page conserve le cadre de navigation, la typographie, les couleurs du Classé, le graphique ELO et les portraits de BSTracker. Le joueur peut passer du bilan aux performances, aux matchups, aux compositions et au journal par des liens partageables. Le dernier rang connu et son record restent globaux. Le reste du bilan suit la sélection. La vue classique conserve le journal par manche, les tris, les cartes et les coéquipiers.
 
-[Audit initial et sources](audit.md) · [Reconstitution, statistiques et limites](methode.md) · [Tests et benchmarks](validation.md)
+[Qualification avant publication et diagnostic](publication.md) · [Audit initial et sources](audit.md) · [Reconstitution, statistiques et limites](methode.md) · [Tests et benchmarks](validation.md)
 
 ## Captures sur données fictives
 

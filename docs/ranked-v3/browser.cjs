@@ -1,4 +1,4 @@
-// Playwright sur les réponses de qualification.py. Tout le trafic est intercepté.
+// Playwright sur les réponses de qualification.py. Seuls les huit emblèmes publics sont autorisés.
 const { chromium } = require("playwright");
 const path = require("node:path");
 const assert = require("node:assert/strict");
@@ -11,8 +11,16 @@ fs.mkdirSync(out, {recursive:true});
     const page = await browser.newPage({hasTouch:true, reducedMotion:"reduce", timezoneId:"Europe/Paris"});
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
-    await page.route("**/*", route => {
+    const badges = new Map();
+    const leagues = ["Bronze","Silver","Gold","Diamond","Mythic","Legendary","Masters","Pro"];
+    let offline = false;
+    await page.route("**/*", async route => {
       const url = new URL(route.request().url());
+      if (leagues.some(name=>url.href==="https://cdn.brawlify.com/ranked/regular/"+name+".png")) {
+        if (offline) return route.abort();
+        if (!badges.has(url.href)) badges.set(url.href,await route.fetch({maxRedirects:0}));
+        return route.fulfill({response:badges.get(url.href)});
+      }
       if (url.origin !== "https://ranked.test") return route.abort();
       if (url.pathname.startsWith("/static/")) return route.fulfill({path:path.join("app",url.pathname)});
       let view = url.pathname.slice(1);
@@ -22,11 +30,30 @@ fs.mkdirSync(out, {recursive:true});
       }
       return route.fulfill({path:path.join(".pytest_cache/ranked-v3",view+".html")});
     });
+    for (const league of leagues) {
+      for (const view of ["classic","v3"]) {
+        await page.goto("https://ranked.test/"+view+"-"+league);
+        const info = await page.locator(view==="classic"?".db-ring img":".rv-medal img").first().evaluate(img =>
+          [img.src,img.naturalWidth,img.naturalHeight,img.parentElement.classList.contains("loaded")]);
+        assert.equal(info[0],"https://cdn.brawlify.com/ranked/regular/"+league+".png");
+        assert(info[1]>0 && info[2]>0 && info[3]);
+        console.log(view,league,info.slice(1,3));
+      }
+    }
+    offline=true;
+    await page.goto("https://ranked.test/overview");
+    assert(await page.locator(".rv-unavailable>svg").isVisible());
+    offline=false;
     for (const width of [390,1440,360,768,1024,1920]) {
       await page.setViewportSize({width,height:width<500 ? 844 : 1000});
       for (const tab of ["overview","performance","matchups","teams","history","sparse","empty"]) {
         await page.goto("https://ranked.test/"+tab);
         await page.evaluate(()=>document.fonts.ready);
+        if (!["sparse","empty"].includes(tab)) {
+          assert(await page.locator(".rv-medal .loaded img").isVisible());
+          assert(await page.locator(".rv-medal>svg").isHidden());
+          assert(await page.locator(".rv-medal").evaluate(e=>e.querySelector("img").width<=e.clientWidth));
+        }
         const check = async () => {
           const overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
           assert(overflow<=0, tab+" "+width+" débordement "+overflow);

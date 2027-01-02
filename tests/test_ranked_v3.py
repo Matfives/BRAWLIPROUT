@@ -211,3 +211,37 @@ def test_legacy_and_missing_dates(archive_path):
     save_battles(archive_path, TAG, [*items, undated, undated])
     stats = report(archive_path)["stats"]
     assert stats["rounds"].total == 3 and not stats["series"].total
+
+
+def test_aggregate_read_only_diagnostic(archive_path, monkeypatch):
+    from scripts.ranked_v3_coverage import coverage
+
+    save_battles(archive_path, TAG, list(games("VDV")))
+    save_battles(archive_path, "#OTHER", list(games("D")))
+    before = archive_path.read_bytes()
+    assert coverage(archive_path) == dict(rounds=4, covered=3, bo1=0, bo3=1, unresolved=1, coverage_percent=75)
+    monkeypatch.setenv("BRAWL_WITHDRAWN_TAGS", "#OTHER")
+    assert coverage(archive_path)["coverage_percent"] == 100
+    assert archive_path.read_bytes() == before
+
+
+def test_cache_change_with_open_wal(archive_path):
+    import sqlite3
+    from contextlib import closing
+    from app.ranked_v3.archive import _load
+
+    with closing(sqlite3.connect(archive_path)) as writer:
+        writer.execute("PRAGMA journal_mode=WAL")
+        save_battles(archive_path, TAG, list(games("V")))
+        assert report(archive_path)["stats"]["unresolved"] == 1
+        # SQLite peut créer ses fichiers auxiliaires à la première ouverture.
+        report(archive_path)
+        hits = _load.cache_info().hits
+        report(archive_path)
+        assert _load.cache_info().hits == hits+1
+        save_battles(archive_path, TAG, list(games("VV")))
+        assert report(archive_path)["stats"]["bo3"] == 1
+        misses = _load.cache_info().misses
+        save_battles(archive_path, "#OTHER", list(games("D")))
+        assert report(archive_path)["stats"]["bo3"] == 1
+        assert _load.cache_info().misses == misses+1

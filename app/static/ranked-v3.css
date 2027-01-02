@@ -41,9 +41,9 @@
   background:linear-gradient(150deg,#ffffff15,#11131866);
   border:2px solid currentColor; box-shadow:inset 0 0 0 5px #1a1928;
 }
-.rv-medal .game-icon { position:absolute; width:76%; height:76%; background:none; border:none }
+.rv-medal .game-icon[data-size="68"] { position:absolute; width:76%; height:76%; background:none; border:none }
 .rv-medal .game-icon:not(.loaded) { opacity:0 }
-.rv-medal:has(.loaded)>svg { visibility:hidden }
+.rv-medal:has(img):not(.rv-unavailable)>svg { visibility:hidden }
 .rv .rv-medal .ux-icon { width:56%; height:56%; stroke-width:1.5 }
 .rv-hero strong,.rv-records strong { display:block; line-height:1.25; font-size:clamp(22px,2.1vw,34px); letter-spacing:-.03em; margin:4px 0 }
 .rv-rank strong { color:var(--glint,var(--accent)) }
