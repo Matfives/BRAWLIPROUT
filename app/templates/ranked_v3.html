@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "ux/components.html" import glyph %}
+{% from "battle_filters.html" import filter_select %}
+{% block title %}Analyse du Classé — {{ site_brand.name }}{% endblock %}
+{% block page_scripts %}
+<link rel="stylesheet" href="/static/ranked-v3.css">
+<script defer src="/static/ranked-v3.js"></script>
+{% endblock %}
+{% block content %}
+<div class="rv">
+  <header class="intro">
+    <div><h1>Parties <span>classées</span></h1></div>
+    {% if player_scope.tag %}
+    <a class="refresh-button recap-action" href="/recaps?tag={{ player_scope.tag[1:] }}&amp;type_bilan=classe">Récap Classé</a>
+    {% endif %}
+  </header>
+  {% include 'trophy_archive_notice.html' %}
+  {% if stats is defined %}
+    {% set url = player_url('ranked_history') %}
+    {% set rank, emblem = rank_info(history.rank) %}
+    {% set series, rounds = stats.series, stats.rounds %}
+    {% macro rate(s) -%}{{ s.winrate|format_percent if s.decisive else '—' }}{%- endmacro %}
+    {% macro fraction(a,b) -%}{{ (100*a/b)|format_percent if b else '—' }}{%- endmacro %}
+    {% macro bar(value, color='') %}
+    <span class="rv-track {{ color }}"><svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect width="{{ value or 0 }}" height="1" fill="currentColor"/></svg></span>
+    {% endmacro %}
+    <section class="rv-hero" data-league="{{ emblem.split('/')[-1].removesuffix('.png') }}" aria-label="Dernier classement connu">
+      <div class="rv-rank">
+        <div class="rv-medal">
+          {% if ux_v2 %}{{ glyph("rank") }}{% else %}{{ icon("trophy",44) }}{% endif %}
+          {% if emblem %}{{ game_icon(emblem,rank,68) }}{% endif %}
+        </div>
+        <div><small>{% if player_name %}{{ player_name }} · {% endif %}{{ player_scope.tag }}</small><strong>{{ rank or 'Rang inconnu' }}</strong>
+          <small>Record · {{ best_rank or '—' }}</small></div>
+      </div>
+      <div><small>ELO actuel</small><strong>{{ history.elo|format_number if history.elo is not none else '—' }}</strong>
+        <small>{% if history.observed_at %}<time datetime="{{ history.observed_at.isoformat() }}">{{ history.observed_at.astimezone(zone).strftime('%d/%m/%y · %H:%M') }}</time>{% else %}Aucun relevé{% endif %}</small></div>
+      {% for label, totals in [('Victoires par série',series),('Par manche',rounds)] %}
+      <div><small>{{ label }}</small><strong>{{ rate(totals) }}</strong>
+        <small><b class="positive">{{ totals.victories|format_number }} V</b> · <b class="negative">{{ totals.defeats|format_number }} D</b></small></div>
+      {% endfor %}
+    </section>
+    <div class="rv-tools">
+      <nav class="rv-period" aria-label="Période">
+        {% for key, label in period_options.items() %}
+        <a href="{{ url }}?{{ dict(query,period=key)|urlencode }}"{% if query.period == key %} aria-current="true"{% endif %}>{{ 'Tout' if key == 'all' else label }}</a>
+        {% endfor %}
+      </nav>
+      <details class="rv-filters">
+        <summary>{% if ux_v2 %}{{ glyph("find") }}{% endif %} Filtres
+          {% for key, options in choices.items() if query[key] %} · {{ options.get(query[key],query[key]) }}{% endfor %}
+        </summary>
+        <form method="get" action="{{ url }}" class="roster-filters ranked-filters">
+          <input type="hidden" name="tab" value="{{ tab }}">
+          <input type="hidden" name="unit" value="{{ unit }}">
+          {{ filter_select('period','Période',period_options,query.period) }}
+          {% for name,label in [('mode','Mode'),('map','Carte'),('brawler','Brawler joué'),('opponent','Brawler adverse'),('season','Saison estimée'),('elo','ELO avant la série · estimé')] if choices[name] or query[name] %}
+            {{ filter_select(name,label,choices[name],query[name],'Tout') }}
+          {% endfor %}
+          <button type="submit" class="refresh-button">Appliquer</button>
+          <a class="ranked-reset" href="{{ url }}?tab={{ tab }}&amp;unit={{ unit }}">Réinitialiser</a>
+        </form>
+      </details>
+    </div>
+    <nav class="rv-tabs" id="analyse" aria-label="Analyse du Classé">
+      {% for key, label in tabs.items() %}
+      <a href="{{ url }}?{{ dict(query,tab=key)|urlencode }}#analyse"{% if tab == key %} aria-current="page"{% endif %}>
+        {% if ux_v2 %}{{ glyph(['grid','target','battle','team','week'][loop.index0]) }}{% endif %}{{ label }}
+      </a>
+      {% endfor %}
+    </nav>
+    <div class="rv-loading" role="status" hidden>Chargement de l’analyse…</div>
+    {% if not rounds.total %}
+      <div class="empty-state"><h2>{{ 'Aucune manche pour ces filtres' if has_archive else 'Aucune manche classée archivée' }}</h2>
+      {% if has_archive %}<a class="ranked-reset" href="{{ url }}?tab={{ tab }}">Réinitialiser les filtres</a>
+      {% else %}<p>Le bilan apparaîtra après la collecte des premières parties classées.</p>{% endif %}</div>
+    {% endif %}
+    {% if tab == 'overview' and (rounds.total or history.points) %}
+      {% include "ranked_v3_overview.html" %}
+    {% elif rounds.total and tab == 'history' %}
+      {% include "ranked_v3_journal.html" %}
+    {% elif rounds.total %}
+      {% include "ranked_v3_compare.html" %}
+    {% endif %}
+    <footer class="rv-foot">
+      <span>Les séries sont estimées. Aucune confirmation officielle dans l’archive.</span>
+      <a href="{{ url }}?{{ dict(view='classic',period=query.period,mode=query.mode,map=query.map,brawler=query.brawler)|urlencode }}">Vue classique et coéquipiers →</a>
+    </footer>
+  {% endif %}
+</div>
+{% endblock %}

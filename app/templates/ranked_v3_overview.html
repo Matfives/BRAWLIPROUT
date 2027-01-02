@@ -1,0 +1,53 @@
+<div class="rv-overview">
+  <section class="rv-panel chart-panel">
+    <div class="rv-heading">
+      <h2>Évolution de l’ELO</h2>
+      {% if history.delta is not none %}<strong class="{{ 'positive' if history.delta >= 0 else 'negative' }}">{{ '%+d'|format(history.delta) }} ELO</strong>{% endif %}
+    </div>
+    <p>Profil global · {{ period_options[query.period] }}{% if query.season %} · Saison {{ query.season }}{% endif %}</p>
+    {% if chart and chart.points|length > 1 %}
+      {% set chart_title, chart_unit, chart_gap_label = 'Évolution de l’ELO','ELO','ELO indisponible' %}
+      {% include 'trophy_chart.html' %}
+      {% if history.season_breaks %}<p>Saison inconnue ou différente, la courbe s’interrompt.</p>{% endif %}
+    {% else %}<p class="rv-hint">Deux relevés ELO sont nécessaires pour tracer la courbe.</p>{% endif %}
+  </section>
+  <section class="rv-panel">
+    <div class="rv-heading"><h2>Scores en BO3</h2><span class="count">{{ stats.bo3|format_number }}</span></div>
+    <p>Répartition des séries au meilleur des trois</p>
+    {% if stats.bo3 %}
+    {% for score in ['2–0','2–1','1–2','0–2'] %}
+      {% set n = stats.scores[score] %}
+      <div class="rv-score"><b>{{ score }}</b>{{ bar(100*n/stats.bo3, 'positive' if loop.index < 3 else 'negative') }}<span>{{ n|format_number }}</span><strong>{{ fraction(n,stats.bo3) }}</strong></div>
+    {% endfor %}
+    {% else %}<p class="rv-hint">Aucun BO3 complet identifiable.</p>{% endif %}
+    <div class="rv-records">
+      <div><small>Victoires de suite</small><strong class="positive">{{ stats.streaks.victory or '—' }}</strong></div>
+      <div><small>Défaites de suite</small><strong class="negative">{{ stats.streaks.defeat or '—' }}</strong></div>
+    </div>
+    <p>Records sur les séries résolues, BO1 compris.</p>
+  </section>
+</div>
+<section class="rv-panel">
+  <div class="rv-heading"><h2>Moments clés</h2><small>BO3 résolus</small></div>
+  <div class="rv-moments">
+    {% for label, hint, s in [('Conversion','Après avoir gagné la première manche décisive',stats.conversion),('Comeback','Après avoir perdu la première manche décisive',stats.comeback),('Belle','Manche décisive à 1–1',stats.final)] %}
+    <div>
+      <div class="rv-heading"><b>{{ label }}</b><strong>{{ rate(s) }}</strong></div>
+      {{ bar(s.winrate) }}
+      <small>{{ hint }} · {{ s.victories }}/{{ s.decisive }}</small>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+<section class="rv-panel">
+  <div class="rv-heading"><h2>Couverture de l’historique</h2><strong>{{ fraction(stats.covered,rounds.total) }}</strong></div>
+  {{ bar(100*stats.covered/rounds.total if rounds.total else 0) }}
+  <p>Manches regroupées · {{ stats.covered|format_number }} / {{ rounds.total|format_number }}</p>
+  <p>Séries reconstituées avec confiance élevée · {{ series.total|format_number }} ({{ series.total-stats.bo3 }} BO1 et {{ stats.bo3 }} BO3)</p>
+  <p>Groupes non résolus · {{ stats.unresolved|format_number }}</p>
+  <details><summary>Comment lire ces résultats ?</summary>
+  <p>Les taux divisent les victoires par les victoires et défaites. Égalités exclues · {{ rounds.draws }}. Résultats inconnus exclus · {{ rounds.unknown }}. Un tiret indique un manque de données.</p>
+  <p>Le journal ne fournit pas de lien officiel entre les manches. Les estimations reposent sur les six joueurs, leurs choix, la carte, le mode, le contexte de rang et le temps de jeu. Un groupe incomplet peut correspondre à plusieurs séries. Il interrompt les suites de victoires ou de défaites.</p>
+  <p>La couverture mesure la part de manches regroupées. Elle ne mesure pas l’exactitude des scores. Les filtres de saison et d’ELO se limitent aux relevés proches exploitables.</p>
+  </details>
+</section>
