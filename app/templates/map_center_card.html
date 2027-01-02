@@ -25,6 +25,9 @@
       <h1>{{ card.name }}</h1>
       <p class="mc-id">{{ 'Identifiant de carte · #' ~ card.map_id if card.map_id else 'Identifiant de carte indisponible' }}</p>
       <p>Rotation officielle · Supercell</p>
+      {% if meta_map and community_meta_enabled() %}
+      <a class="mc-back" href="/community-meta?{{ dict(mode=card.mode, map=meta_map)|urlencode }}">Community Meta · Voir les brawlers</a>
+      {% endif %}
     </div>
   </header>
   <div class="mc-detail-sections">
