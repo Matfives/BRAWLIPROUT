@@ -33,6 +33,7 @@ def isolated_config(monkeypatch, tmp_path):
     monkeypatch.delenv("BRAWL_COLLECT_INTERVAL_SECONDS", raising=False)
     monkeypatch.delenv("BRAWL_MAP_CENTER_AUTO_ENABLED", raising=False)
     monkeypatch.delenv("BRAWL_MAP_CENTER_HISTORY_ENABLED", raising=False)
+    monkeypatch.delenv("BRAWL_RANKED_V3_ENABLED", raising=False)
     monkeypatch.delenv("BRAWL_COMMUNITY_META_ENABLED", raising=False)
     monkeypatch.delenv("BRAWL_LOCAL_DASHBOARD_ENABLED", raising=False)
     monkeypatch.delenv("BRAWL_SECURE_COOKIES", raising=False)

@@ -73,6 +73,10 @@ def map_center_history_enabled() -> bool:
     return _feature_flag("BRAWL_MAP_CENTER_HISTORY_ENABLED")
 
 
+def ranked_v3_enabled() -> bool:
+    return _feature_flag("BRAWL_RANKED_V3_ENABLED")
+
+
 def community_meta_enabled() -> bool:
     return _feature_flag("BRAWL_COMMUNITY_META_ENABLED")
 

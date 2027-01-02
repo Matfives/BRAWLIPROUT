@@ -1,0 +1,94 @@
+{% from "brawler_portrait.html" import portrait with context %}
+{% macro line(row, kind='') %}
+  {% set s = row.stats %}
+  {% set target = dict(query, opponent=row.picks[-1],brawler=row.picks[0] if kind=='pair' else query.brawler) if kind in ['pair','foe'] else dict(query, brawler=row.key) if kind=='hero' else dict(query,mode=row.key,map='') if kind=='mode' else dict(query,map=row.key) if kind=='map' else none %}
+  <div class="rv-line">
+    <div class="rv-picks">
+      {% for key in row.picks %}
+        {% if kind=='pair' and loop.index==2 %}<small>vs</small>{% endif %}{{ portrait(key) }}
+      {% endfor %}
+      {% if kind=='mode' and row.key in mode_icons %}<img width="34" height="34" alt="" src="/static/mode-icons/{{ row.key }}.webp">{% endif %}
+    </div>
+    <div class="rv-detail">
+      {% if target %}<a href="{{ url }}?{{ target|urlencode }}#analyse">{{ row.label }}</a>{% else %}<b>{{ row.label }}</b>{% endif %}
+      <small>{{ s.total }} {{ 'série' if unit=='series' else 'manche' }}{{ 's' if s.total>1 else '' }} · {{ s.victories }} V · {{ s.defeats }} D</small>
+    </div>
+    <div class="rv-value"><b>{{ rate(s) }}</b>{{ bar(s.winrate, 'positive' if s.winrate and s.winrate>50 else 'negative' if s.decisive and s.winrate<50 else '') }}<small>{{ row.confidence }}</small></div>
+  </div>
+{% endmacro %}
+{% macro listing(title, rows, kind='') %}
+<section class="rv-panel">
+  <h3>{{ title }}</h3>
+  {% for row in rows %}{{ line(row,kind) }}
+  {% else %}<p class="rv-hint">Aucun résultat admissible dans cette catégorie.</p>{% endfor %}
+</section>
+{% endmacro %}
+{% macro detail(title, rows, kind='') %}
+{% if rows %}
+<details class="rv-panel"><summary>{{ title }} · {{ rows|length }}</summary>
+  <div class="rv-list">
+  {% for row in rows[:40] %}{{ line(row,kind) }}{% endfor %}
+  </div>
+  {% if rows|length > 40 %}<p>Les 40 rencontres les plus fréquentes sont affichées. Affine les filtres pour cibler les autres.</p>{% endif %}
+</details>
+{% endif %}
+{% endmacro %}
+<div class="rv-heading rv-section">
+  <h2>{{ tabs[tab] }}</h2>
+  <nav class="rv-period" aria-label="Unité statistique">
+    {% for key,label,total in [('series','Séries',series.total),('round','Manches',rounds.total)] %}
+    <a href="{{ url }}?{{ dict(query,unit=key)|urlencode }}#analyse"{% if key==unit %} aria-current="true"{% endif %}>{{ label }} · {{ total }}</a>
+    {% endfor %}
+  </nav>
+</div>
+{% if unit=='series' and not series.total %}
+<p class="rv-panel">Aucune série résolue pour cette sélection. <a href="{{ url }}?{{ dict(query,unit='round')|urlencode }}#analyse">Analyser les manches →</a></p>
+{% else %}
+<p class="rv-note">Classement dès 5 décisions, ajusté selon le volume. {% if unit=='round' %}Les manches d’un même BO3 peuvent être liées.{% else %}Chaque série résolue compte une fois.{% endif %}</p>
+{% if tab == 'performance' %}
+<div class="rv-columns">
+  {{ listing('Meilleurs brawlers',heroes.best,'hero') }}
+  {{ listing('Meilleurs modes',modes.best,'mode') }}
+  {{ listing('Meilleures cartes',maps.best,'map') }}
+  <section class="rv-panel"><h3>Derniers jours joués</h3>
+    {% for date, s in trend|reverse %}
+      <div class="rv-day"><b>{{ date.strftime('%d/%m/%y') }}</b>{{ bar(s.winrate) }}<small>{{ s.victories }}/{{ s.decisive }}</small><b>{{ rate(s) }}</b></div>
+    {% else %}<p>Dates indisponibles.</p>{% endfor %}
+  </section>
+</div>
+{{ detail('Comparer les brawlers',heroes.detail,'hero') }}
+{{ detail('Comparer les modes',modes.detail,'mode') }}
+{{ detail('Comparer les cartes',maps.detail,'map') }}
+{% elif tab == 'matchups' %}
+<p class="rv-note">Le taux décrit les résultats de l’équipe face à une composition. Il ne prouve ni duel individuel ni contre assuré. Sélectionne un adversaire pour comparer les brawlers joués.</p>
+<div class="rv-columns">
+  {{ listing('Adversaires favorables',opponents.best,'foe') }}
+  {{ listing('Adversaires difficiles',opponents.worst,'foe') }}
+</div>
+{% if pairs %}
+<section class="rv-panel"><h3>Brawler joué face à l’adversaire</h3>
+  <div class="rv-list">{% for row in pairs[:8] %}{{ line(row,'pair') }}{% endfor %}</div>
+  {% if pairs|length>8 %}<p>Les 8 situations les plus fréquentes. Filtre par brawler ou adversaire pour affiner la comparaison.</p>{% endif %}
+</section>
+{% endif %}
+{{ detail('Adversaires par fréquence',opponents.detail,'foe') }}
+{% else %}
+{% for title, group in [('Trios alliés',allies),('Trios adverses',enemies)] %}
+  <h3 class="rv-section">{{ title }}</h3>
+  <div class="rv-columns">
+    {{ listing('Meilleurs résultats' if loop.first else 'Les plus favorables',group.best) }}
+    {{ listing('Moins bons résultats' if loop.first else 'Les plus difficiles',group.worst) }}
+  </div>
+  {{ detail('Trios par fréquence',group.detail) }}
+{% endfor %}
+{{ listing('Meilleures associations alliées',duos.best) }}
+{{ detail('Duos par fréquence',duos.detail) }}
+{% endif %}
+{% if (tab=='teams' and not allies.detail) or (tab=='matchups' and not pairs) %}
+<p class="rv-hint">Aucune composition complète avec six joueurs identifiables.</p>
+{% endif %}
+<details class="rv-panel"><summary>Fiabilité et méthode de classement</summary>
+<p>Moins de 5 décisions, échantillon insuffisant. De 5 à 19, recul limité. Dès 20, échantillon documenté. Le pourcentage affiché est le taux brut hors égalités et inconnus.</p>
+<p>Les tops utilisent la borne basse de Wilson à 95 %, les difficultés la borne haute. Les catégories opposées ne retiennent que les taux au-dessus ou en dessous de 50 %. Compare à mode, carte et niveau proches.</p>
+</details>
+{% endif %}
