@@ -34,7 +34,7 @@ def test_volume(client_factory, archive_path, monkeypatch):
             when = now - timedelta(seconds=40*(i*50+player))
             event = events[i % len(events)]
             hero = (i // 4 + player) % 12
-            team = [dict(tag=tag, brawler=dict(id=16000000+hero)),
+            team = [dict(tag=tag, brawler=dict(id=16000000+hero, trophies=1200)),
                     dict(tag="#A1"), dict(tag="#A2")]
             won = (i // 48 + player) % 10 < 8 - hero // 2
             entries.append(dict(battleTime=when.isoformat(), event=event,

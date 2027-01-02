@@ -1,0 +1,45 @@
+{% macro number(value) -%}{{ ('%.1f'|format(value))|replace('.', ',') }}{%- endmacro %}
+{% macro portrait(row) %}
+  {% set image = brawler_portrait_path(row.key|int) %}
+  {% if image %}<img src="/static/{{ image }}" alt="" width="50" height="50" loading="lazy">{% endif %}
+{% endmacro %}
+
+{% macro picks(result, detailed=false) %}
+  <div class="meta-source">
+    <b{% if result.fallback %} class="meta-fallback"{% endif %}>{{ 'Repli sur le mode' if result.fallback else 'Sur cette carte' }}</b>
+    <small>{{ result.games|format_number }} parties · {{ result.known|format_number }}/{{ result.picks|format_number }} choix pondérés</small>
+  </div>
+  {% if result.top %}
+    <ol class="meta-picks">
+    {% for row in result.top %}
+      <li>
+        <div class="meta-avatar">{{ portrait(row) }}{% if not result.filtered %}<span>{{ loop.index }}</span>{% endif %}</div>
+        <strong>{{ row.name }}</strong>
+        <div class="meta-score">{{ number(row.score) }}<small> / 100</small></div>
+        <small>Meta Score</small>
+        <b>{{ row.weighted.winrate|format_percent }}</b>
+        <small>Victoires pond.</small>
+        <span class="meta-confidence" data-high="{{ 1 if row.reliability == 'Élevée' else 0 }}">{{ row.reliability }}</span>
+        <small>{{ row.weighted.decisions|format_number }} déc.</small>
+        {% if detailed %}
+          <div class="meta-breakdown">
+            <span>Performance corrigée <b>{{ (row.weighted.lower * 100)|format_percent }}</b></span>
+            <span>Utilisation pondérée <b>{{ (row.usage * 100)|format_percent }}</b></span>
+            <span>Parties effectives <b>{{ number(row.weighted.effective) }}</b></span>
+            <span>Profils contributeurs <b>{{ row.weighted.by_player|length }}</b></span>
+          </div>
+        {% endif %}
+      </li>
+    {% endfor %}
+    </ol>
+    {% if result.fallback %}
+      <p class="meta-note">Aucun choix fiable sur la carte ({{ result.local_games|format_number }} parties). Résultats du mode entier.</p>
+    {% endif %}
+    {% if detailed %}
+      {% set first = result.top[0] %}
+      <p class="meta-why"><b>Pourquoi {{ first.name }} ?</b> Sa performance corrigée apporte {{ number(first.weighted.lower * 70) }} points sur 70 et sa fréquence de sélection {{ number(first.usage * 30) }} sur 30. Le score est calculé avant arrondi.</p>
+    {% endif %}
+  {% else %}
+    <p class="meta-note">{{ 'Trophées historiques indisponibles. Seuls les résultats bruts sont affichés.' if result.picks and not result.known else 'Échantillon insuffisant sur la carte et dans le mode.' }}</p>
+  {% endif %}
+{% endmacro %}
