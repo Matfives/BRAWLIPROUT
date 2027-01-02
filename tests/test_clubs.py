@@ -7,10 +7,12 @@ import httpx
 import pytest
 
 from app import accounts
+from app.account_deletion import AccountDeletion
 from app.battle_archive import save_battles
 from app.brawl_api import BrawlAPIError
 from app.club_stats import club_admin, membership, observations, report
 from app.clubs import change, preferences, utcnow, validate_club
+from app.collection import _collect_cycle
 from app.ranked_history import save_ranked_profile
 from app.sqlite_backup import InvalidBackup, backup_database, prepare_restored_database, verify_database
 from test_admin_analytics import PASSWORD, sign_in
@@ -123,6 +125,71 @@ def test_participations_and_coverage(archive_path):
     assert data["totals"].winrate == pytest.approx(200/3)
     assert data["members"][0]["elo"] == 0 and data["members"][2]["rate"] is None
     assert (data["active"], data["tracked"], data["games"]) == (2,1,3)
+
+
+def test_tracking_changes_on_cached_club(client_factory, archive_path):
+    client, calls = client_factory(lambda r: httpx.Response(200, json=sample()))
+    token = accounts.create_account(archive_path, "ComptePrive", PASSWORD)
+
+    def check(*tags):
+        page = client.get("/clubs/ABC")
+        assert page.status_code == 200 and "no-store" in page.headers["cache-control"]
+        assert page.context["tracked"] == len(tags)
+        assert "ComptePrive" not in page.text and "NomPrive" not in page.text
+        for member in page.context["members"]:
+            row = page.text.split(f'data-member="{member["name"]}"')[1].split("</tr>")[0]
+            assert ("Individuel" if member["tag"] in tags else "Club seul") in row
+        assert len(calls) == 1
+
+    check()
+    assert accounts.set_favorite(archive_path, token, "abc0", name="NomPrive")
+    check()
+    assert accounts.save_primary_profile(archive_path, token, " abc0 ", "NomPrive")
+    check("#ABC0")
+    other = accounts.create_account(archive_path, "Second", PASSWORD)
+    assert accounts.save_primary_profile(archive_path, other, "#ABC0", "NomPrive")
+    assert accounts.save_primary_profile(archive_path, token, "abc1", "NomPrive", expected_tag="#ABC0")
+    check("#ABC0", "#ABC1")
+    accounts.end_session(archive_path, token)
+    AccountDeletion(archive_path).confirm_legacy(other, PASSWORD, "SUPPRIMER", ip="192.0.2.1")
+    check("#ABC1")
+
+
+def test_saved_roster_matches_normalized_tracking(client_factory, archive_path, monkeypatch):
+    client, calls = client_factory()
+    token = accounts.create_account(archive_path, "Compte", PASSWORD)
+    change(archive_path, token, "#ABC", "follow", (sample(), utcnow()))
+    assert club_admin(archive_path) == (1, 3, 0)
+    with closing(sqlite3.connect(archive_path)) as db, db:
+        db.execute("UPDATE brawliprout_accounts SET primary_tag=' abc0 '")
+    assert club_admin(archive_path) == (1, 3, 1)
+    monkeypatch.setenv("BRAWL_PLAYER_TAG", "abc1")
+    monkeypatch.delenv("BRAWL_API_TOKEN")
+    page = client.get("/clubs/ABC?history=30")
+    assert [m["tracked"] for m in page.context["members"]] == [True, True, False]
+    monkeypatch.setenv("BRAWL_WITHDRAWN_TAGS", "abc0")
+    page = client.get("/clubs/ABC")
+    assert "#ABC0" not in page.text and page.context["tracked"] == 1
+    monkeypatch.delenv("BRAWL_PLAYER_TAG")
+    assert club_admin(archive_path) == (1, 2, 0)
+    assert not calls
+
+
+def test_club_and_collector_share_one_target(collector_factory, archive_path):
+    # Le tag historique de la fixture figure aussi dans une ancienne ligne de compte.
+    accounts.create_account(archive_path, "Ancien", PASSWORD)
+    with closing(sqlite3.connect(archive_path)) as db, db:
+        db.execute("UPDATE brawliprout_accounts SET primary_tag='2abc123'")
+    club = sample()
+    club["members"][0]["tag"] = "#2ABC123"
+    collector, calls = collector_factory()
+    asyncio.run(_collect_cycle(collector, 900))
+    assert len(calls) == 2
+    assert {r.url.raw_path for r in calls} == {
+        b"/v1/players/%232ABC123", b"/v1/players/%232ABC123/battlelog",
+    }
+    data = report(archive_path, club, [], 7)
+    assert [m["tag"] for m in data["members"] if m["tracked"]] == ["#2ABC123"]
 
 
 def test_quarantine_keeps_clubs_but_stops_collection(archive_path, tmp_path):
