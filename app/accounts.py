@@ -16,7 +16,7 @@ from unicodedata import normalize
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
-from app.config import withdrawn, normalize_tag
+from app.config import ConfigurationError, normalize_tag, withdrawn
 
 SESSION_SECONDS = 7 * 24 * 60 * 60
 ACTIVITY_INTERVAL_SECONDS = 5 * 60
@@ -486,6 +486,21 @@ def read_primary_tags(path: Path) -> set[str]:
         if str(error) == "no such table: brawliprout_accounts":
             return set()
         raise
+
+
+def scheduled_player_tags(primary_tags, legacy: str | None) -> set[str]:
+    """Profils inscrits à la collecte, indépendamment du dernier succès API."""
+    tags = set()
+    for raw in primary_tags:
+        if not isinstance(raw, str):
+            continue
+        try:
+            tags.add(normalize_tag(raw))
+        except ConfigurationError:
+            continue
+    if legacy:
+        tags.add(legacy)  # Déjà normalisé par la configuration.
+    return {tag for tag in tags if not withdrawn(tag)}
 
 
 def read_favorites(path: Path, account_id: int, *, tag: str | None = None) -> list[FavoritePlayer]:

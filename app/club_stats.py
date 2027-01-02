@@ -7,9 +7,9 @@ from datetime import datetime, timedelta
 
 from app.battle_archive import RANKED_BATTLE_TYPES
 from app.battle_stats import BattleResults, battle_outcome, brawler_picks
-from app.accounts import read_primary_tags
+from app.accounts import read_primary_tags, scheduled_player_tags
 from app.clubs import preferences, utcnow
-from app.config import withdrawn, ConfigurationError, load_automatic_config
+from app.config import withdrawn, ConfigurationError, load_player_tag
 from app.presentation import as_dict, battle_mode, present_mode, text_or
 from app.sqlite_backup import open_read_only
 from app.daily import calendar_day
@@ -25,12 +25,10 @@ def tables(db):
 def individual_tags(path):
     tags = read_primary_tags(path)
     try:
-        _, legacy = load_automatic_config()
+        legacy = load_player_tag()
     except ConfigurationError:
         legacy = None
-    if legacy:
-        tags.add(legacy)
-    return {tag for tag in tags if not withdrawn(tag)}
+    return scheduled_player_tags(tags, legacy)
 
 
 def club_admin(path):
