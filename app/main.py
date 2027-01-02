@@ -822,7 +822,9 @@ def community_meta_page(request: Request):
     params = request.query_params
     period = params.get("period", "7")
     mode, arena, brawler = (params.get(k, "") for k in ("mode", "map", "brawler"))
-    if period not in community_meta.PERIODS or len(mode) > 64 or len(arena) > 305 or len(brawler) > 10:
+    tier = params.get("tier", "")
+    if (period not in community_meta.PERIODS or tier not in community_meta.TIERS
+            or len(mode) > 64 or len(arena) > 305 or len(brawler) > 10):
         raise HTTPException(400, "Filtres invalides.", headers=NO_STORE)
     path = request.app.state.collector.archive_path
     scope = account_player(request)
@@ -833,7 +835,21 @@ def community_meta_page(request: Request):
     except (sqlite3.Error, OSError):
         snapshot = None
     rotations = map_center.view(map_center.cache_path(path), now.timestamp())
-    context = community_meta.page(snapshot, rotations, period, mode, arena, brawler, tag)
+    context = community_meta.page(snapshot, rotations, period, mode, arena, brawler, tag, tier)
+    if (tag and mode in community_meta.SUPPORTED_MODES and snapshot is not None
+            and any(row.personal.total for row in context["analysis"]["rows"])):
+        personal_mode = "showdown" if mode in SHOWDOWN_FORMATS else mode
+        query = {"brawler": brawler}
+        route = "trophy_mode"
+        if context["place_name"] and not context["analysis"]["fallback"]:
+            query["map"] = context["place_name"]
+            route = "trophy_mode_map"
+        if period in ("7", "30"):
+            query["period"] = period
+        if mode in SHOWDOWN_FORMATS:
+            query["format"] = SHOWDOWN_FORMATS[mode]
+        url = request.url_for(route, mode=personal_mode).path
+        context["personal_url"] = f"{url}?{urlencode(query)}"
     return templates.TemplateResponse(
         request=request, name="community_meta.html", context=context,
         headers={"Cache-Control": "private, no-store"},
@@ -842,10 +858,18 @@ def community_meta_page(request: Request):
 
 @app.get("/map-center", response_class=HTMLResponse)
 def map_center_page(request: Request):
-    path = map_center.cache_path(request.app.state.collector.archive_path)
+    archive = request.app.state.collector.archive_path
+    now = datetime.now(timezone.utc)
+    context = map_center.view(map_center.cache_path(archive), now.timestamp())
+    if community_meta_enabled() and (cards := community_meta.live_cards(context)):
+        try:
+            snapshot = community_meta.cache.read(archive, now)
+            community_meta.attach_choices(cards, community_meta.Rankings(snapshot, "7"))
+        except (sqlite3.Error, OSError):
+            context["meta_unavailable"] = True
     return templates.TemplateResponse(
         request=request, name="map_center.html", headers={"Cache-Control": "private, no-store"},
-        context=map_center.view(path, datetime.now(timezone.utc).timestamp()),
+        context=context,
     )
 
 

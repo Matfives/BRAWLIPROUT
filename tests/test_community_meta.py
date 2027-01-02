@@ -17,7 +17,7 @@ SHELLY = 16000000
 
 
 def battle(when=NOW, tag="#P0", key=SHELLY, result="victory", mode="gemGrab", arena=15000007):
-    me = {"tag": tag, "name": "PrivateName", "brawler": {"id": key}}
+    me = {"tag": tag, "name": "PrivateName", "brawler": {"id": key, "trophies": 1200}}
     other = {"tag": "#OPP", "brawler": {"id": SHELLY}}
     return {"battleTime": when.isoformat(),
             "event": {"mode": mode, "map": "Hard Rock Mine", "id": arena},
@@ -196,19 +196,24 @@ def test_private_advice_live_links_and_public_view(client_factory, archive_path,
     assert response.status_code == 200 and "no-store" in response.headers["cache-control"]
     assert "7 V / 10 déc." in response.text and "27 V / 30 déc." in response.text
     assert "-20,0 pts" in response.text and "cm-choices" in response.text
-    assert "Toi · 70 % sur 10 déc." in response.text
-    assert 'aria-current="true"' in response.text and "Next" not in response.text
+    assert "Pourquoi Shelly" in response.text and "70 %" in response.text
+    assert "Plan et horaires" in response.text and "Next" not in response.text
+    stats = client.get(response.context["personal_url"])
+    assert stats.status_code == 200 and stats.context["report"].selected_map == "Hard Rock Mine"
+    assert stats.context["filters"].period == "7"
     assert "/community-meta?mode=gemGrab&amp;map=15000007" in client.get("/map-center/cartes/gemGrab-15000007").text
     client.cookies.clear()
     public = client.get(PAGE + "?tag=P0").text
     assert "méta mondiale" in public and "30 parties uniques" in public
-    assert "BSTracker · 90 % sur 30 déc." in public and "Toi ·" not in public
+    assert "90 %" in public and "30 déc." in public and "Ton taux" not in public
     filtered = client.get(PAGE + "?brawler=16000001").text
-    assert "Pas de choix au-dessus des seuils" in filtered and "90 %" not in filtered
+    assert "Échantillon insuffisant" in filtered and "90 %" not in filtered
     for secret in ("cm-choices", "7 V / 10 déc.", "#P0", "PrivateName", "CamilleTest", token):
         assert secret not in public
     assert path.read_bytes() == before
     map_center.save_cache(path, dict(state, updated=state["updated"] - map_center.TTL))
+    with patch.object(meta.cache, "read", side_effect=AssertionError):
+        assert "meta-picks" not in client.get("/map-center").text
     stale = client.get(PAGE).text
     assert "Aucune rotation" in stale and "30 parties uniques" in stale
     assert "Aucun résultat" in client.get(PAGE + "?mode=heist").text

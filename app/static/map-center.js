@@ -6,11 +6,18 @@
   const empty = one("#mc-empty");
   const mode = one("#mc-mode");
   const sort = one("#mc-sort");
+  const metaCount = one("[data-meta-count]");
+  const metaFilters = one(".cm-filters-panel");
+  if (metaFilters) {
+    const wide = window.matchMedia("(min-width: 1200px)");
+    metaFilters.open = wide.matches;
+    wide.addEventListener("change", () => { metaFilters.open = wide.matches; });
+  }
   const updated = Number(root.dataset.updated) * 1000;
   const clock = new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZoneName: "short"
   });
-  const cards = [...root.querySelectorAll("article")].map(node => {
+  const cards = [...root.querySelectorAll("article[data-start][data-end]")].map(node => {
     const start = Date.parse(node.dataset.start);
     const end = Date.parse(node.dataset.end);
     node.querySelectorAll(".mc-hours time").forEach((field, index) => {
@@ -70,9 +77,14 @@
 
   function render() {
     const now = baseline + performance.now() - loaded;
+    const stale = now - updated >= Number(root.dataset.ttl) * 1000 || now < updated;
+    for (const panel of root.querySelectorAll("[data-meta-live]")) {
+      panel.hidden = stale || Date.parse(panel.dataset.metaLive) <= now;
+    }
+    const reload = one("[data-meta-reload]");
+    if (reload) reload.hidden = !stale && cards.every(card => card.end > now);
     if (ageField) {
       const age = Math.floor((now - updated) / 60000);
-      const stale = now - updated >= Number(root.dataset.ttl) * 1000 || age < 0;
       ageField.classList.toggle("mc-stale", stale);
       changeText(ageField, stale ? "Données anciennes · " + clock.format(updated)
         : "Mis à jour " + (age ? "il y a " + age + " min" : "à l’instant"));
@@ -84,7 +96,7 @@
       const state = end <= now ? "expired" : start > now ? "next" : "live";
       if (state !== "expired") counts[state]++;
       if (state === tab) available.add(node.dataset.mode);
-      node.hidden = !!empty && (state !== tab || !!mode.value && mode.value !== node.dataset.mode);
+      if (empty) node.hidden = state !== tab || !!mode.value && mode.value !== node.dataset.mode;
       if (node.hidden) continue;
       visible++;
       node.dataset.state = state;
@@ -101,6 +113,7 @@
       changeText(timer, (future ? "Début dans " : "Fin dans ") + (days ? days + " j " : "") +
         time.map(n => String(n).padStart(2, "0")).join(":"));
     }
+    if (metaCount) changeText(metaCount, String(visible));
     if (!empty) return;
     for (const button of tabs) {
       if (button.dataset.tab !== "rank") changeText(button.querySelector("span"), String(counts[button.dataset.tab]));
@@ -153,7 +166,7 @@
     empty.querySelector("button").addEventListener("click", remember);
     remember();
   } else {
-    if (location.hash) one(".mc-back").hash = location.hash;
+    if (location.hash && one(".mc-back")) one(".mc-back").hash = location.hash;
     render();
   }
   setInterval(render, 1000);
