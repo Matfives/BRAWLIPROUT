@@ -12,6 +12,7 @@
     <div>
       <h1 id="page-title">Parties <span>classées</span></h1>
       {% include 'public_stats_player.html' %}
+      {% if ranked_classic %}<a class="brawler-link" href="{{ player_url('ranked_history') }}">Retour à l’analyse du Classé</a>{% endif %}
     </div>
     {% if player_scope and player_scope.tag %}<a class="refresh-button recap-action" href="/recaps?tag={{ player_scope.tag[1:] }}&amp;type_bilan=classe">Récap Classé</a>{% endif %}
   </section>
@@ -45,6 +46,7 @@
   {% if report is not none %}
   {% set ranked_url = player_url('ranked_history') %}
   {% set base_query = dict(period=filters.period, brawler=report.selected_brawler, mode=filters.mode, map=filters.map_name, comparison_sort=comparison_sort) %}
+  {% if ranked_classic %}{% set base_query = dict(base_query, view="classic") %}{% endif %}
   {% set ranked_query = dict(base_query, teammate=report.selected_teammate) if report.selected_teammate else base_query %}
   {% if ux_v2 %}
   <details class="ranked-options">
@@ -53,6 +55,7 @@
     </summary>
   {% endif %}
   <form class="roster-filters ranked-filters" method="get" action="{{ ranked_url }}" aria-label="Filtres des entrées classées">
+    {% if ranked_classic %}<input type="hidden" name="view" value="classic">{% endif %}
     {{ filter_select('period', 'Période', period_options, filters.period) }}
     {{ filter_select('brawler', 'Brawler joué', report.brawlers, report.selected_brawler, 'Tous les brawlers') }}
     {{ filter_select('mode', 'Mode', report.modes, filters.mode, 'Tous les modes') }}
@@ -61,7 +64,7 @@
     {{ filter_select('teammate', 'Coéquipier', report.teammate_options, report.selected_teammate, 'Tous les coéquipiers') }}
     <div class="ranked-filter-actions">
       <button class="refresh-button roster-apply" type="submit">Appliquer</button>
-      <a class="ranked-reset" href="{{ ranked_url }}">Réinitialiser</a>
+      <a class="ranked-reset" href="{{ ranked_url }}{% if ranked_classic %}?view=classic{% endif %}">Réinitialiser</a>
     </div>
   </form>
   {% if ux_v2 %}</details>{% endif %}

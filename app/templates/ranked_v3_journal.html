@@ -1,0 +1,50 @@
+{% from "brawler_portrait.html" import portrait with context %}
+<div class="rv-heading rv-section">
+  <h2>Historique</h2><small>Heures en {{ zone.key }}</small>
+</div>
+<section class="rv-panel rv-log">
+  {% for group in journal %}
+  {% set head = group.rounds[0] %}
+  <details>
+    <summary>
+      <span class="rv-result {{ 'positive' if group.outcome=='victory' else 'negative' if group.outcome else '' }}">
+        {{ group.score or '—' }}<small>{{ group.kind or 'À vérifier' }}</small>
+      </span>
+      <span class="rv-info">
+        <b>{{ head.arena or 'Carte inconnue' }}</b>
+        <small>{{ choices.mode.get(head.mode,'Mode inconnu') }} · {{ head.at.astimezone(zone).strftime('%d/%m/%y à %H:%M') if head.at else 'Date inconnue' }}</small>
+      </span>
+      <span class="rv-picks">
+        {% if head.allies %}
+        {% for team in [head.allies,head.foes] %}
+          {% if not loop.first %}<small>vs</small>{% endif %}
+          {% for key in team %}{{ portrait(key) }}{% endfor %}
+        {% endfor %}
+        {% elif head.hero %}{{ portrait(head.hero) }} {{ names[head.hero] }}{% else %}Équipes indisponibles{% endif %}
+      </span>
+      <span class="rv-state">{{ group.confidence }}<small>{{ group.rounds|length }} manche{{ 's' if group.rounds|length>1 else '' }}</small></span>
+    </summary>
+    <div class="rv-rounds">
+      {% if group.reason %}<strong>{{ group.reason }}</strong>{% endif %}
+      {% if head.hero %}<p>Brawler joué · {{ names[head.hero] }}</p>{% endif %}
+      {% for team in [head.allies,head.foes] if team %}
+        <p>{{ 'Alliés' if loop.first else 'Adversaires' }} · {% for key in team %}{{ names[key] }}{{ ' / ' if not loop.last }}{% endfor %}</p>
+      {% endfor %}
+      {% for r in group.rounds %}
+      <div class="rv-heading">
+        <span>{{ loop.index }} · {{ r.at.astimezone(zone).strftime('%H:%M:%S') if r.at else '—' }}</span>
+        <small>{{ r.seconds ~ ' s' if r.seconds>0 else 'Durée inconnue' }}</small>
+        <b class="{{ 'positive' if r.result=='victory' else 'negative' if r.result=='defeat' else '' }}">{{ labels[r.result] }}</b>
+      </div>
+      {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
+</section>
+{% if pages > 1 %}
+<nav class="rv-period" aria-label="Pages de l’historique">
+  {% if page>1 %}<a href="{{ url }}?{{ dict(query,page=page-1)|urlencode }}#analyse">Précédente</a>{% endif %}
+  <span>Page {{ page }} sur {{ pages }}</span>
+  {% if page<pages %}<a href="{{ url }}?{{ dict(query,page=page+1)|urlencode }}#analyse">Suivante</a>{% endif %}
+</nav>
+{% endif %}

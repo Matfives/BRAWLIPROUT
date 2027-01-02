@@ -50,7 +50,7 @@ from app.battle_archive import (
 from app.brawler_catalog import brawler_catalog, brawler_display_name, brawler_portrait_path
 from app.collection import CollectionResult, Collector, collect_periodically
 from app.config import (
-    ROOT_DIR, ConfigurationError, Settings, community_meta_enabled, load_collect_interval, load_database_path,
+    ROOT_DIR, ConfigurationError, Settings, community_meta_enabled, ranked_v3_enabled, load_collect_interval, load_database_path,
     normalize_tag, withdrawn,
 )
 from app.equipment_catalog import read_equipment_totals
@@ -84,6 +84,7 @@ from app.presentation import (
     prestige_level_total,
 )
 from app.proxy_network import validate_configured_proxy_network
+from app.ranked_v3.report import ranked_dashboard
 from app.ranked_stats import COMPARISON_SORTS, RANKED_PERIODS, RankedFilters, read_ranked_report
 from app.skin_catalog import (
     SKIN_IMAGES_PATH,
@@ -645,6 +646,25 @@ async def ranked_history(
     }
     scope = request.state.player_scope
     player_tag = scope.tag
+    enabled = ranked_v3_enabled()
+    context["ranked_classic"] = enabled
+    if enabled and request.query_params.get("view") != "classic" and not teammate:
+        if player_tag is None:
+            context["config_error"] = scope.config_error
+        else:
+            try:
+                context.update(await asyncio.to_thread(
+                    ranked_dashboard, request.app.state.collector.archive_path, player_tag,
+                    filters, dict(request.query_params), context["rush_day"], page,
+                ))
+                latest = request.app.state.collector.latest(player_tag)
+                context["player_name"] = latest.profile.get("name") if latest and latest.profile else None
+                context["mode_icons"] = MODE_ICONS
+            except (sqlite3.Error, OSError):
+                context["archive_error"] = True
+        return templates.TemplateResponse(
+            request=request, name="ranked_v3.html", context=context, headers={"Cache-Control": "no-store"},
+        )
     if player_tag is None:
         context["config_error"] = scope.config_error
     else:

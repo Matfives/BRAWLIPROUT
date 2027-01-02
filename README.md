@@ -6,6 +6,8 @@
 
 [Sprint Product UX V2](docs/product-ux-v2/README.md) · [Comparaison visuelle](docs/product-ux-v2/galerie.html)
 
+[Ranked V3 · analyse compétitive, limites et captures](docs/ranked-v3/README.md) · Désactivé par défaut (`BRAWL_RANKED_V3_ENABLED=0`).
+
 [Community Meta V1.1 · rotations, Meta Score et validation](docs/community-meta-v1.1/README.md) · [Méthode V1](docs/community-meta-v1/README.md) · Désactivé par défaut (`BRAWL_COMMUNITY_META_ENABLED=0`).
 
 Avec un profil principal, le logo et une connexion sans autre destination ouvrent le tableau de bord. **Recherche** conserve l’accès à l’accueil, aux favoris et aux fiches publiques. La progression se lit sur les dates réelles des relevés. La référence est le dernier total complet à la limite choisie ou avant, sinon le premier disponible sur la période.
