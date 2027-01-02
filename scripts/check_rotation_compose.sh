@@ -28,6 +28,7 @@ mkdir discord_bot
 openssl rand -hex 36 > api.fake
 openssl rand -hex 36 > bot.fake
 chmod 444 api.fake bot.fake
+unset BRAWL_COMMUNITY_META_ENABLED
 cat > .env <<EOF
 BRAWL_HOSTNAME=fixture.invalid
 DISCORD_API_FILE=$work/api.fake
@@ -134,10 +135,15 @@ PY
   echo "Liaison 204, bot et proxy inchangés"
 }
 check
+test "$(dc exec -T app printenv BRAWL_COMMUNITY_META_ENABLED)" = 0
+echo 'BRAWL_COMMUNITY_META_ENABLED=1' >> .env
 dc up -d --no-deps --no-build --force-recreate --wait app
 check
+test "$(dc exec -T app printenv BRAWL_COMMUNITY_META_ENABLED)" = 1
+sed -i 's/^BRAWL_COMMUNITY_META_ENABLED=1$/BRAWL_COMMUNITY_META_ENABLED=0/' .env
 printf 'services:\n  app:\n    image: %s\n' bstracker-before-rotations > rollback.yaml
 dc -f rollback.yaml config --quiet
 dc -f rollback.yaml up -d --no-deps --no-build --pull never --force-recreate --wait app
 test "$(docker inspect -f '{{.Image}}' "$(dc ps -q app)")" = "$(docker image inspect -f '{{.Id}}' bstracker-before-rotations)"
+test "$(dc exec -T app printenv BRAWL_COMMUNITY_META_ENABLED)" = 0
 check
